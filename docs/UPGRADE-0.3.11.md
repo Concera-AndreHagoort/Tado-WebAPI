@@ -1,0 +1,2 @@
+# Upgrade to 0.4.0-dev
+Back up the database, apply migrations/006.sql as a database administrator, then activate with the upgrade script. Existing API keys remain valid. Browser sessions use hashed random credentials and HTTPS-only HttpOnly SameSite Strict cookies. Optional external configuration: browser_session => ['lifetime_seconds' => 2592000, 'idle_seconds' => 604800]. Sign out revokes the current browser session; deleting an API key cascades to its sessions. Mobile navigation collapses below 600px. Live browser and database testing is required.

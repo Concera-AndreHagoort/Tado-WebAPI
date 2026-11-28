@@ -1,0 +1,3 @@
+# Upgrade to 0.3.8-dev
+
+Back up the database, apply migrations/005.sql as database administrator, then use the existing upgrade script. The migration adds user_preferences only. Existing history and tolerance records are unchanged. User mode is the default; switch using the header button. Advanced mode reveals Devices, Providers, API Explorer and the Performance and Configuration tabs in each entity dialog. The preference is stored for the authenticated user. Roles are unchanged. Physical thermostat writes remain unsupported. Device graphs show connectivity, not individual temperature. Settling and comfort minimum remain report-only settings.

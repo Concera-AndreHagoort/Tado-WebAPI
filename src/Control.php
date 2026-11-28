@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+namespace Climate;
+
+/** Validate provider-independent heating commands and translate to tado overlays. */
+final class Control
+{
+    public static function overlay(array $body): ?array
+    {
+        $mode = $body['mode'] ?? null;
+        if ($mode === 'schedule') return null;
+        if ($mode === 'off') return ['setting'=>['type'=>'HEATING','power'=>'OFF'],'termination'=>['type'=>'MANUAL']];
+        $t = $body['temperature'] ?? null;
+        if ($mode !== 'manual' || (!is_int($t) && !is_float($t)) || !is_finite($t) || $t < 5 || $t > 25 || floor($t*2) != $t*2) {
+            throw new \InvalidArgumentException('Invalid heating setpoint (5–25°C, half-degree steps)');
+        }
+        $termination = match ($body['override'] ?? null) {
+            'schedule' => ['type'=>'TADO_MODE'],
+            'permanent' => ['type'=>'MANUAL'],
+            'timer' => ['type'=>'TIMER','durationInSeconds'=>self::duration($body['minutes'] ?? null)],
+            default => throw new \InvalidArgumentException('Invalid override'),
+        };
+        return ['setting'=>['type'=>'HEATING','power'=>'ON','temperature'=>['celsius'=>$t]],'termination'=>$termination];
+    }
+
+    private static function duration(mixed $minutes): int
+    {
+        if (!is_int($minutes) || $minutes < 15 || $minutes > 1440 || $minutes % 15 !== 0) throw new \InvalidArgumentException('Invalid timer duration');
+        return $minutes * 60;
+    }
+
+    /** Verify observed overlay, not merely HTTP acceptance. */
+    public static function verified(?array $overlay, array $state): bool
+    {
+        if ($overlay === null) return array_key_exists('overlay', $state) && $state['overlay'] === null;
+        $actual = $state['overlay'] ?? [];
+        if (($actual['setting']['power'] ?? null) !== $overlay['setting']['power']) return false;
+        if (($actual['termination']['type'] ?? null) !== $overlay['termination']['type']) return false;
+        if ($overlay['setting']['power'] === 'OFF') return true;
+        return isset($actual['setting']['temperature']['celsius']) && abs($actual['setting']['temperature']['celsius'] - $overlay['setting']['temperature']['celsius']) < 0.01;
+    }
+}

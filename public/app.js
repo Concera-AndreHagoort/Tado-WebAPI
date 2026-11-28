@@ -1,0 +1,715 @@
+'use strict';
+const $ = id => document.getElementById(id);
+let key = '', generation = 0, sessionActive = false;
+/** Update authenticated navigation and controls. */
+function authUI(connected) { $('tado').hidden = !connected; $('navigation').hidden = !connected; if (!connected) {
+    for (const p of ['dashboard', 'devices', 'providers', 'api'])
+        $(p).hidden = true;
+}
+else if (['dashboard', 'devices', 'providers', 'api'].every(p => $(p).hidden))
+    showPage('dashboard'); $('auth-form').hidden = connected; $('disconnect').hidden = !connected; $('dashboard-refresh').hidden = !connected; $('sync-message').hidden = !connected; }
+/** Clear in-memory credentials and rendered account data. */
+function resetAuth() { closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('sync-message').textContent = '';  $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren(); $('inventory').replaceChildren(); $('device-list').replaceChildren(); $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
+/** Read and remove API key from the browser URL. */
+function urlKey() { const url = new URL(window.location.href); const fragment = new URLSearchParams(url.hash.slice(1)); const present = fragment.has('api_key') || url.searchParams.has('api_key'); if (!present)
+    return null; const value = fragment.get('api_key') ?? url.searchParams.get('api_key'); fragment.delete('api_key'); url.searchParams.delete('api_key'); url.hash = fragment.toString(); history.replaceState(null, '', url.pathname + url.search + url.hash); return value; }
+/** Validate credentials and load the dashboard. */
+async function connect(value) { resetAuth(); key = value.trim(); $('key').value = ''; $('rooms').replaceChildren(); $('inventory').replaceChildren(); $('device-list').replaceChildren(); $('response').textContent = ''; if (!/^[a-f0-9]{64}$/.test(key)) {
+    key = '';
+    $('status').textContent = 'Invalid API key format';
+    return;
+}
+    const current = generation;
+    try {
+        await request('/api/v1/session', 'POST');
+        if (current !== generation) return;
+        key = ''; sessionActive = true;
+        await load();
+    } catch (error) { if (current === generation) { resetAuth(); $('status').textContent = error.message; } }
+}
+/** Execute an authenticated API request and collect response metadata. */
+async function request(path, method = 'GET', body) { const requestGeneration = generation; const started = performance.now(); const r = await fetch(path, { method, referrerPolicy: 'no-referrer', cache: 'no-store', credentials: 'same-origin', headers: { ...(key ? { Authorization: 'Bearer ' + key } : {}), 'X-Climate-CSRF': '1', 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); const j = await r.json(); if (!r.ok) {
+    if (r.status === 401 && sessionActive && requestGeneration === generation) { resetAuth(); $('status').textContent = 'Session expired; please connect again'; }
+    const e = Error(j.title || 'Request failed');
+    e.payload = j;
+    e.httpStatus = r.status;
+    throw e;
+} return Object.assign(j, { httpStatus: r.status, elapsed: Math.round(performance.now() - started) }); }
+/** Create a DOM element using safe text content. */
+function node(tag, text, cls) { const e = document.createElement(tag); e.textContent = text; if (cls)
+    e.className = cls; return e; }
+/** Load simulator zones and provider status. */
+async function load() { const current = generation; try {
+    const j = await request('/api/v1/zones');
+    if (current !== generation)
+        return;
+    $('rooms').replaceChildren();
+    for (const z of j.data) {
+        const card = node('article', '', 'room ' + z.mode);
+        card.append(node('h2', z.name), node('div', z.temperature === null ? '—' : z.temperature.toFixed(1) + '°', 'temp'), node('p', 'Target ' + z.target_temperature + '° · ' + z.mode));
+        const controls = node('div', '', 'controls');
+        for (const [label, path, body] of [['−', 'setpoint', { temperature: z.target_temperature - .5 }], ['+', 'setpoint', { temperature: z.target_temperature + .5 }], ['Off', 'mode', { mode: 'off' }], ['Schedule', 'mode', { mode: 'schedule' }]]) {
+            const b = node('button', label);
+            b.onclick = async () => { const current = generation; try {
+                await request('/api/v1/zones/' + encodeURIComponent(z.id) + '/' + path, 'PUT', body);
+                if (current === generation)
+                    await load();
+            }
+            catch (e) {
+                if (current === generation)
+                    $('status').textContent = e.message;
+            } };
+            controls.append(b);
+        }
+        card.append(controls);
+        $('rooms').append(card);
+    }
+    await readMode(current);
+    if (current !== generation) return;
+    authUI(true);
+    applyMode();
+    $('status').textContent = 'Connected to Climate Gateway';
+    await tadoStatus();
+    await loadInventory();
+}
+catch (e) {
+    if (current !== generation)
+        return;
+    resetAuth();
+    $('status').textContent = e.message;
+} }
+$('connect').onclick = () => connect($('key').value);
+$('disconnect').onclick = async () => { try { await request('/api/v1/session', 'DELETE'); resetAuth(); $('key').value = ''; $('status').textContent = 'Disconnected'; } catch (error) { $('status').textContent = 'Sign out failed: ' + error.message; } };
+$('execute').onclick = async () => { $('copy').disabled = true; const current = generation; try {
+    const path = $('custom-path').value || $('endpoint').value;
+    if (!/^\/api\/v1\/[a-zA-Z0-9_/?=&.-]+$/.test(path))
+        throw Error('Invalid API path');
+    const result = await request(path, $('method').value, !$('body-field').hidden && $('body').value ? JSON.parse($('body').value) : undefined);
+    if (current === generation) {
+        const { httpStatus, elapsed, ...payload } = result;
+        renderJson(payload);
+        $('response-meta').textContent = 'HTTP ' + httpStatus + ' · ' + elapsed + ' ms';
+    }
+}
+catch (e) {
+    if (current === generation) {
+        if (e.payload) { renderJson(e.payload); } else { $('response').textContent = e.message; $('copy').disabled = true; }
+        $('response-meta').textContent = e.httpStatus ? 'HTTP ' + e.httpStatus : 'Request failed';
+    }
+} };
+/** Refresh provider status without cloud discovery. */
+async function tadoStatus() { const current = generation; try {
+    const { data: d } = await request('/api/v1/tado/status');
+    if (current !== generation)
+        return;
+    $('tado-status').textContent = d.connected ? 'Connected (stored authorization)' : 'Not connected';
+    $('quota-text').textContent = d.quota_used + ' / ' + d.quota_limit;
+    $('quota').max = d.quota_limit || 1;
+    $('quota').value = d.quota_used;
+    $('interval').textContent = d.minimum_refresh_interval + ' seconds';
+    $('last-discovery').textContent = d.cache_at ? new Date(d.cache_at * 1000).toLocaleString() : 'Never';
+    $('tado-start').hidden = d.connected;
+    $('tado-poll').hidden = !d.authorization_pending;
+    $('tado-refresh').disabled = !d.connected;
+    $('tado-force').disabled = !d.connected || !d.allow_force_discovery;
+    $('tado-disconnect').hidden = !d.connected;
+}
+catch (e) {
+    if (current === generation)
+        $('tado-status').textContent = e.message;
+} }
+let busy = false;
+for (const action of ['start', 'poll', 'refresh', 'force', 'disconnect'])
+    $('tado-' + action).onclick = async () => { if (busy)
+        return; if (action === 'disconnect' && !confirm('Disconnect tado and remove stored authorization?'))
+        return; busy = true; $('tado-message').textContent = 'Working…'; $('tado').setAttribute('aria-busy', 'true'); const current = generation; try {
+        const j = await request('/api/v1/tado/' + (action === 'force' ? 'refresh?force=true' : action), 'POST');
+        if (current !== generation)
+            return;
+        const d = j.data;
+        if (action === 'start') {
+            const url = new URL(d.verification_uri_complete || d.verification_uri);
+            if (url.protocol !== 'https:')
+                throw Error('Invalid authorization URL');
+            $('tado-link').href = url.href;
+            $('tado-link').hidden = false;
+            $('tado-message').textContent = 'Authorize using code ' + d.user_code + ' then click Check authorization.';
+        }
+        else {
+            $('tado-message').textContent = d.status || (d.cached ? 'Cached discovery' : 'Live discovery completed');
+            if (d.status === 'connected' || action === 'disconnect')
+                $('tado-link').hidden = true;
+        }
+        $('tado-data').textContent = action === 'start' ? '' : JSON.stringify(d, null, 2);
+        await tadoStatus();
+    await loadInventory();
+    }
+    catch (e) {
+        if (current === generation)
+            $('tado-message').textContent = e.message;
+    }
+    finally {
+        busy = false;
+        $('tado').removeAttribute('aria-busy');
+    } };
+for (const [method, path] of [['GET', 'status'], ['GET', 'discover'], ['POST', 'start'], ['POST', 'poll'], ['POST', 'refresh'], ['POST', 'refresh?force=true'], ['POST', 'disconnect']]) {
+    const o = node('option', method + ' /api/v1/tado/' + path);
+    o.value = '/api/v1/tado/' + path;
+    o.dataset.method = method;
+    $('endpoint').append(o);
+}
+/** Switch the visible application page. */
+function showPage(page) { if (!advanced && page !== 'dashboard') page = 'dashboard'; for (const p of ['dashboard', 'devices', 'providers', 'api'])
+    $(p).hidden = p !== page; for (const b of document.querySelectorAll('[data-page]')) {
+    if (b.dataset.page === page)
+        b.setAttribute('aria-current', 'page');
+    else
+        b.removeAttribute('aria-current');
+} }
+for (const b of document.querySelectorAll('[data-page]'))
+    b.onclick = () => { showPage(b.dataset.page); if (b.dataset.page === 'performance') loadSavedTolerance(true); if (b.dataset.page === 'providers') tadoStatus(); };
+/** Restore a non-sensitive display preference, falling back to the OS theme. */
+function initializeTheme() {
+    let preference;
+    try { preference = localStorage.getItem('climate-theme'); } catch (error) { /* Storage may be disabled. */ }
+    document.documentElement.dataset.theme = ['light', 'dark'].includes(preference)
+        ? preference : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+}
+initializeTheme();
+$('theme').onclick = () => {
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+    try { localStorage.setItem('climate-theme', root.dataset.theme); } catch (error) { /* Optional preference. */ }
+};
+/** Show request body only for applicable methods. */
+function updateMethod() { $('body-field').hidden = ['GET', 'DELETE'].includes($('method').value); }
+$('endpoint').onchange = () => { $('method').value = $('endpoint').selectedOptions[0].dataset.method || 'GET'; $('custom-path').value = $('endpoint').value; updateMethod(); };
+$('method').onchange = updateMethod;
+$('endpoint').onchange();
+/** Render JSON using text nodes only; never interpret provider data as HTML. */
+function renderJson(payload) {
+    const output = $('response');
+    const json = JSON.stringify(payload, null, 2);
+    output.replaceChildren();
+    const pattern = /("(?:\\.|[^"\\])*"(?:\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+    let offset = 0;
+    for (const match of json.matchAll(pattern)) {
+        output.append(document.createTextNode(json.slice(offset, match.index)));
+        const token = match[0];
+        output.append(node('span', token, token.startsWith('"') ? 'json-string' : 'json-value'));
+        offset = match.index + token.length;
+    }
+    output.append(document.createTextNode(json.slice(offset)));
+    $('copy').disabled = false;
+}
+$('copy').onclick = async () => { try {
+    await navigator.clipboard.writeText($('response').textContent);
+    $('response-meta').textContent += ' · Copied';
+}
+catch (e) {
+    $('response-meta').textContent = 'Clipboard unavailable';
+} };
+
+
+/** Determine the operational tile state; OFF takes precedence over demand. */
+function zoneTileState(zone) {
+    if (zone.connectivity === 'OFFLINE') return 'offline';
+    if (zone.connectivity !== 'ONLINE') return 'unknown';
+    if (zone.power === 'OFF') return 'off';
+    if (zone.power !== 'ON' || zone.heating_demand == null) return 'unknown';
+    return zone.heating_demand > 0 ? 'heating' : 'satisfied';
+}
+
+/** Accessible text accompanies every status colour. */
+function tileLabel(state) {
+    return {offline: '× Offline', unknown: '? Unknown', off: '⏻ Off / frost protection', heating: '↑ Heating', satisfied: '✓ No heating demand'}[state];
+}
+
+/** Create a local SVG icon without external assets or HTML injection. */
+function icon(name, label) {
+    const paths = {
+        flame: 'M12 22c-5 0-8-3-8-7 0-4 3-7 5-9 0 3 2 4 3 4 2-3 2-6 1-8 5 4 7 8 7 13 0 4-3 7-8 7Z',
+        thermometer: 'M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0Z M12 8v9',
+        snowflake: 'M12 2v20 M3 7l18 10 M3 17L21 7 M9 4l3 3 3-3 M9 20l3-3 3 3',
+        'wifi-off': 'M2 2l20 20 M3 9a15 15 0 0 1 4-3 M11 5a15 15 0 0 1 10 4 M6 13a10 10 0 0 1 4-2 M14 11l4 2 M9 17a5 5 0 0 1 6 0 M12 21h.01',
+        wifi: 'M3 9a15 15 0 0 1 18 0 M6 13a10 10 0 0 1 12 0 M9 17a5 5 0 0 1 6 0 M12 21h.01',
+        droplet: 'M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13Z',
+        unknown: 'M9 8a3 3 0 1 1 5 2c-2 1-2 2-2 4 M12 19h.01'
+    };
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'status-icon');
+    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', label);
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', paths[name] ?? paths.unknown);
+    svg.append(path); return svg;
+}
+function statusIcon(state) {
+    return icon({heating:'flame', satisfied:'thermometer', off:'snowflake', offline:'wifi-off', unknown:'unknown'}[state], tileLabel(state));
+}
+function formatValue(value, unit) {
+    return typeof value === 'number' && Number.isFinite(value) ? (unit === '%' ? value.toFixed(0) : value.toFixed(1)) + unit : '—';
+}
+/** Suppress disconnected, missing or stale sensor readings. */
+function reading(zone, field, unit) {
+    const stamp = Date.parse(zone[field + '_at']);
+    const age = Date.now() - stamp;
+    return zone.connectivity === 'ONLINE' && Number.isFinite(age) && age >= 0 && age <= 900000 ? formatValue(zone[field], unit) : '—';
+}
+/** Read-only thermostat dial; never simulate a successful physical write. */
+function renderThermostat(panel, zone) {
+    const state = zoneTileState(zone);
+    const dial = node('div', '', 'thermostat-dial');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 260 210'); svg.setAttribute('aria-hidden', 'true');
+    const target = zone.target_temperature;
+    for (const active of [false, true]) {
+        if (active && (state === 'off' || state === 'offline' || state === 'unknown' || typeof target !== 'number')) continue;
+        const path = document.createElementNS(svg.namespaceURI, 'path');
+        path.setAttribute('d', 'M48 172 A104 104 0 1 1 212 172');
+        path.setAttribute('class', active ? 'dial-active' : 'dial-track');
+        if (active) { path.setAttribute('pathLength', '100'); path.setAttribute('stroke-dasharray', Math.max(0, Math.min(100, (target - 5) / 25 * 100)) + ' 100'); }
+        svg.append(path);
+    }
+    const center = node('div', '', 'dial-center');
+    center.append(node('span', 'Target temperature'), node('strong', state === 'off' ? 'OFF' : state === 'offline' || state === 'unknown' ? '—' : formatValue(target, '°')), node('span', 'Room: ' + reading(zone, 'temperature', '°C')));
+    dial.append(svg, center); panel.append(dial);
+    const controls = node('div', '', 'dial-controls');
+    const modes = node('div', '', 'control-options');
+    const overrides = node('div', '', 'control-options');
+    const timer = node('div', '', 'dial-controls');
+    const status = node('p', '', 'dial-note');
+    const enabled = zone.control_enabled && zone.connectivity === 'ONLINE';
+    let mode = zone.power === 'OFF' ? 'off' : zone.overlay_type ? 'manual' : 'schedule';
+    let override = zone.overlay_type === 'MANUAL' ? 'permanent' : zone.overlay_type === 'TIMER' ? 'timer' : 'schedule';
+    let temperature = typeof target === 'number' ? Math.max(5, Math.min(25, Math.round(target*2)/2)) : 20;
+    let minutes = 120, pending, busy = false;
+    const buttons = [];
+    const make = (parent, label, action) => {
+        const button = node('button', label);
+        button.disabled = !enabled;
+        button.onclick = action;
+        parent.append(button); buttons.push(button); return button;
+    };
+    const modeButtons = ['schedule','manual','off'].map(v => make(modes, v === 'off' ? 'OFF' : v[0].toUpperCase()+v.slice(1), () => {mode=v; change();}));
+    const minus = make(controls, '−', () => {mode='manual'; temperature=Math.max(5,temperature-.5); change();});
+    const plus = make(controls, '+', () => {mode='manual'; temperature=Math.min(25,temperature+.5); change();});
+    const overrideButtons = ['schedule','timer','permanent'].map((v,i) => make(overrides, ['Next schedule','Timer','Until cancelled'][i], () => {override=v; change();}));
+    const timeLabel = node('strong', '');
+    make(timer,'−',()=>{minutes=Math.max(15,minutes-15);change();}); timer.append(timeLabel);
+    make(timer,'+',()=>{minutes=Math.min(1440,minutes+15);change();});
+    function draw() {
+        center.querySelector('strong').textContent = mode==='off'?'OFF':temperature.toFixed(1)+'°';
+        modeButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(['schedule','manual','off'][i]===mode)));
+        overrideButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(['schedule','timer','permanent'][i]===override)));
+        overrides.hidden=mode!=='manual'; timer.hidden=mode!=='manual'||override!=='timer';
+        timeLabel.textContent=Math.floor(minutes/60)+'h '+minutes%60+'m';
+        buttons.forEach(b=>b.disabled=!enabled||busy); minus.disabled=plus.disabled=!enabled||busy||mode==='off';
+    }
+    function change() {
+        draw(); clearTimeout(pending); status.textContent='Pending…';
+        pending=setTimeout(async()=>{
+            if (!panel.contains(dial) || !sessionActive || busy) return;
+            busy=true; draw(); status.textContent='Synchronizing…';
+            try {
+                const {data}=await request('/api/v1/control','PUT',{zone_id:zone.id,mode,temperature,override,minutes});
+                status.textContent=data.status==='verified'?'Confirmed':'Unconfirmed — reopen room to check';
+                await loadInventory();
+                if(data.status!=='verified') {buttons.forEach(b=>b.disabled=true);return;}
+                busy=false; draw();
+            } catch(e) {status.textContent=e.message+' — reopen room to check'; buttons.forEach(b=>b.disabled=true);}
+        },1000);
+    }
+    panel.prepend(modes); panel.append(controls,overrides,timer,status);
+    status.textContent=enabled?'Ready':'Read-only · Control not enabled or zone offline'; draw();
+    const stats = node('div', '', 'dial-stats');
+    for (const [name, label, value] of [['droplet','Humidity',reading(zone,'humidity','%')], ['flame','Demand',zone.connectivity === 'ONLINE' ? formatValue(zone.heating_demand,'%') : '—'], [state === 'offline' ? 'wifi-off' : state === 'unknown' ? 'unknown' : 'wifi','Connection',zone.connectivity ?? 'Unknown']]) {
+        const item = node('div'); item.append(icon(name,label), node('strong',value), node('small',label)); stats.append(item);
+    }
+    panel.append(stats);
+}
+
+/** Load tenant inventory from the local cache; never trigger cloud discovery. */
+async function loadInventory() {
+    const current = generation;
+    const container = $('inventory');
+    try {
+        const { data } = await request('/api/v1/inventory');
+        if (current !== generation) return;
+        updatePerformanceEntities(data.homes);
+        container.replaceChildren();
+        $('device-list').replaceChildren();
+        for (const home of data.homes) {
+            container.append(node('h2', home.name));
+            container.append(node('p', 'Cached discovery: ' + (data.cache_at ? new Date(data.cache_at * 1000).toLocaleString() : 'Never')));
+            const grid = node('div', '', 'inventory-grid');
+            for (const zone of home.zones) {
+                const state = zoneTileState(zone);
+                const card = node('article', '', 'room zone-tile zone-' + state);
+                const heading = node('div', '', 'tile-heading');
+                heading.append(node('h3', zone.name), statusIcon(state));
+                card.append(heading, node('div', reading(zone, 'temperature', '°'), 'temp'));
+                const bottom = node('div', '', 'tile-bottom');
+                bottom.append(node('span', state === 'off' ? 'OFF' : state === 'offline' || state === 'unknown' ? '—' : formatValue(zone.target_temperature, '°')));
+                const humidity = node('span', '', 'tile-indicator');
+                humidity.append(icon('droplet', 'Humidity'), node('span', reading(zone, 'humidity', '%')));
+                bottom.append(humidity);
+                card.append(bottom);
+                card.setAttribute('aria-label', zone.name + ', ' + tileLabel(state));
+                attachEntity(card, 'zone', home, zone);
+                grid.append(card);
+            }
+            container.append(grid);
+            renderDevices(home);
+
+        }
+    } catch (error) {
+        if (current === generation) $('sync-message').textContent = 'Inventory unavailable: ' + error.message;
+    }
+}
+
+/** Render provider-reported connectivity, without inventing historical uptime. */
+function renderDevices(home) {
+    const container = $('device-list');
+    const online = home.devices.filter(device => device.online === true).length;
+    const offline = home.devices.filter(device => device.online === false).length;
+    container.append(node('h3', home.name));
+    container.append(node('p', `${home.devices.length} devices · ${online} online · ${offline} offline · ${home.devices.length - online - offline} unknown`));
+    const grid = node('div', '', 'inventory-grid');
+    const names = {IB01: 'Internet Bridge', BR02: 'Extension Kit', SU02: 'Smart Thermostat', SU02B: 'Smart Thermostat', RU02: 'Room Unit', VA02: 'Radiator Thermostat'};
+    for (const device of home.devices) {
+        const state = device.online === true ? 'Online' : device.online === false ? 'Offline' : 'Unknown';
+        const card = node('article', '', 'room device-card ' + (state === 'Offline' ? 'issue' : ''));
+        const heading = node('div', '', 'tile-heading');
+        heading.append(node('h3', names[device.type] ?? device.type ?? 'Unknown device'), icon(state === 'Offline' ? 'wifi-off' : state === 'Online' ? 'wifi' : 'unknown', state));
+        card.append(heading, node('p', device.serial ?? '—', 'device-serial'));
+        card.setAttribute('aria-label', (names[device.type] ?? device.type ?? 'Device') + ', ' + state);
+        if (state === 'Offline') card.classList.add('device-offline');
+        attachEntity(card, 'device', home, device);
+        grid.append(card);
+    }
+    container.append(grid);
+}
+
+/** Request a fresh provider snapshot and redraw local inventory. */
+$('dashboard-refresh').onclick = async () => {
+    if (busy || !sessionActive) return;
+    busy = true;
+    const current = generation;
+    $('dashboard-refresh').disabled = true;
+    $('sync-message').textContent = 'Refreshing…';
+    try {
+        const status = await request('/api/v1/tado/status');
+        if (current !== generation) return;
+        if (!status.data.connected) throw Error('No connected tado account');
+        const path = status.data.allow_force_discovery ? '/api/v1/tado/refresh?force=true' : '/api/v1/tado/refresh';
+        const result = await request(path, 'POST');
+        if (current !== generation) return;
+        await loadInventory();
+        await tadoStatus();
+        if ($('entity-dialog').open && ['graphs','metrics'].includes(detailTab)) await loadPerformance();
+        if (current === generation) $('sync-message').textContent = result.data.cached ? 'Cached response' : 'Synchronized: ' + new Date().toLocaleString();
+    } catch (error) {
+        if (current === generation) $('sync-message').textContent = error.message;
+    } finally {
+        busy = false;
+        $('dashboard-refresh').disabled = false;
+    }
+};
+
+/** Poll local data only; cloud requests are handled separately. */
+setInterval(() => {
+    if (sessionActive && !busy && !document.hidden && (!$('dashboard').hidden || !$('devices').hidden)) {
+        loadInventory();
+    }
+    if (sessionActive && !busy && !document.hidden && !$('providers').hidden) tadoStatus();
+}, 5000);
+
+/** Populate report choices without resetting the selected entity. */
+function updatePerformanceEntities(homes) {
+    const select = $('performance-entity');
+    const previous = select.value;
+    select.replaceChildren();
+    for (const home of homes) {
+        for (const [kind, entities] of [['zone', home.zones], ['device', home.devices]]) {
+            for (const entity of entities) {
+                const id = kind === 'zone' ? entity.id : entity.serial;
+                if (!id) continue;
+                const option = node('option', `${home.name} · ${kind} · ${entity.name ?? entity.type + ' ' + id}`);
+                option.value = JSON.stringify([kind, home.id, id]);
+                select.append(option);
+            }
+        }
+    }
+    if ([...select.options].some(option => option.value === previous)) select.value = previous;
+    else if ($('entity-dialog').open) closeEntity();
+}
+
+/** Clear historical chart pixels when signing out or changing reports. */
+function clearPerformanceChart() {
+    const canvas = $('performance-chart');
+    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+}
+
+/** Draw real observations on independent temperature and humidity axes. */
+let trendReport = null, trendKind = '', reportSequence = 0, reportPending = false;
+const trendVisible = {trend_temperature:true, trend_target:true, humidity:true, band:true};
+const trendSeries = [['trend_temperature','Temperature','#7cb8e8'],['trend_target','Setpoint','#8cc9a6'],['humidity','Humidity','#c3a0e9'],['band','Tolerance','#65a882']];
+function drawPerformance(report, kind) {
+    trendReport = report; trendKind = kind;
+    if (detailTab !== 'graphs') return;
+    const canvas = $('performance-chart'), ctx = canvas.getContext('2d');
+    const width = Math.max(240, canvas.clientWidth), height = Math.max(240, canvas.clientHeight);
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
+    ctx.scale(ratio, ratio);
+    const left = 42, right = width - 42, top = 24, bottom = height - 34;
+    const x = at => left + (at - report.start) / (report.end - report.start) * (right-left);
+    const points = report.points.filter(p => p.at >= report.start);
+    ctx.font = '12px sans-serif'; ctx.fillStyle = getComputedStyle(canvas).color;
+    for (let i=0;i<=4;i++) {
+        const at = report.start + (report.end-report.start)*i/4;
+        ctx.textAlign = i===0?'left':i===4?'right':'center';
+        ctx.fillText(i===4?'Now':new Date(at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}), x(at), height-8);
+    }
+    ctx.textAlign='left';
+    const legend=$('trend-legend'), values=$('trend-values'); legend.replaceChildren(); values.replaceChildren();
+    if (kind === 'device') {
+        for(let i=0;i+1<points.length;i++) {const a=points[i],b=points[i+1];ctx.fillStyle=b.at-a.at>180||!a.state||!b.state?'#89949d':a.state==='online'?'#299764':'#dc6262';ctx.fillRect(x(a.at),top+30,x(b.at)-x(a.at),40);}
+        legend.textContent='Green: online · Red: offline · Grey: unknown'; return;
+    }
+    const temperatures=points.flatMap(p=>[p.trend_temperature,p.trend_target,p.trend_target==null?null:p.trend_target-report.lower,p.trend_target==null?null:p.trend_target+report.upper]).filter(Number.isFinite);
+    const humidities=points.map(p=>p.humidity).filter(Number.isFinite);
+    const min=temperatures.length?Math.floor(temperatures.reduce((a,b)=>Math.min(a,b),Infinity))-0.5:0, max=temperatures.length?Math.ceil(temperatures.reduce((a,b)=>Math.max(a,b),-Infinity))+0.5:30;
+    const hmin=humidities.length?Math.max(0,Math.floor(Math.min(...humidities)/5)*5-5):0, hmax=humidities.length?Math.min(100,Math.ceil(Math.max(...humidities)/5)*5+5):100;
+    const y=v=>bottom-(v-min)/(max-min)*(bottom-top), yh=v=>bottom-(v-hmin)/(hmax-hmin)*(bottom-top);
+    ctx.fillStyle='#7cb8e8';ctx.fillText('°C',4,12);ctx.fillStyle='#c3a0e9';ctx.fillText('%RH',right+4,12);
+    for(let i=0;i<=6;i++){const py=top+(bottom-top)*i/6;ctx.strokeStyle='#89949d33';ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(right,py);ctx.stroke();ctx.fillStyle='#7cb8e8';ctx.textAlign='right';ctx.fillText((max-(max-min)*i/6).toFixed(1),left-5,py+4);ctx.fillStyle='#c3a0e9';ctx.textAlign='left';ctx.fillText((hmax-(hmax-hmin)*i/6).toFixed(0),right+5,py+4);}
+    if(trendVisible.band) for(let i=0;i+1<points.length;i++){const a=points[i],b=points[i+1];if(a.trend_target==null||b.trend_target==null||b.at-a.at>180)continue;ctx.fillStyle='#29976433';ctx.fillRect(x(a.at),y(a.trend_target+report.upper),x(b.at)-x(a.at),y(a.trend_target-report.lower)-y(a.trend_target+report.upper));}
+    for(const [field,label,color] of trendSeries){
+        const button=node('button',label);button.type='button';button.classList.add('trend-'+field);button.setAttribute('aria-pressed',String(trendVisible[field]));button.onclick=()=>{trendVisible[field]=!trendVisible[field];drawPerformance(report,kind);};legend.append(button);
+        if(field==='band')continue;
+        const last=points.at(-1), v=last&&report.end-last.at<=180?last[field]:null;
+        const item=node('div');item.append(node('small',label),node('strong',v==null?'—':v.toFixed(field==='humidity'?0:1)+(field==='humidity'?'%':'°C')));item.classList.add('trend-'+field);values.append(item);
+        if(!trendVisible[field])continue;
+        const scale=field==='humidity'?yh:y;ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2;ctx.setLineDash(field==='trend_target'?[5,4]:[]);
+        for(let i=0;i<points.length;i++){const a=points[i],b=points[i+1];if(!Number.isFinite(a[field]))continue;ctx.fillRect(x(a.at)-1,scale(a[field])-1,2,2);if(!b||!Number.isFinite(b[field])||b.at-a.at>180)continue;ctx.beginPath();ctx.moveTo(x(a.at),scale(a[field]));if(field==='trend_target')ctx.lineTo(x(b.at),scale(a[field]));ctx.lineTo(x(b.at),scale(b[field]));ctx.stroke();}ctx.setLineDash([]);
+    }
+}
+/** Expand the trend inside the modal, including browsers without fullscreen support. */
+function setTrendFull(on) {
+    $('entity-dialog').classList.toggle('trend-fullscreen',on);
+    $('trend-full').textContent=on?'×':'⛶';
+    $('trend-full').setAttribute('aria-label',on?'Exit fullscreen trend':'Fullscreen trend');
+    if(trendReport) requestAnimationFrame(()=>{if(trendReport)drawPerformance(trendReport,trendKind);});
+}
+$('trend-full').onclick=()=>setTrendFull(!$('entity-dialog').classList.contains('trend-fullscreen'));
+window.addEventListener('resize',()=>{if(trendReport&&$('entity-dialog').open&&detailTab==='graphs')drawPerformance(trendReport,trendKind);});
+function updateTrendPeriods(){for(const b of $('trend-periods').children)b.setAttribute('aria-pressed',String(b.dataset.minutes===$('performance-days').value));}
+for(const option of $('performance-days').options){const b=node('button',({15:'15m',30:'30m',60:'1h',360:'6h',720:'12h',1440:'24h',10080:'7d',43200:'30d'})[option.value]);b.type='button';b.dataset.minutes=option.value;b.onclick=()=>{$('performance-days').value=option.value;updateTrendPeriods();loadPerformance();};$('trend-periods').append(b);}
+updateTrendPeriods();
+setInterval(()=>{if(sessionActive&&!document.hidden&&$('entity-dialog').open&&detailTab==='graphs'&&!reportPending)loadPerformance();},60000);
+/** Fetch a tenant-scoped report with independently adjustable tolerances. */
+async function loadPerformance() {
+    const current = generation;
+    const selected = $('performance-entity').value;
+    if (!selected || !sessionActive) return;
+    const [kind, home, id] = JSON.parse(selected);
+    const result = $('performance-result');
+    const sequence = ++reportSequence;
+    const revision = detailRevision;
+    reportPending = true;
+    $('trend-status').textContent = 'Updating…';
+    try {
+        const query = new URLSearchParams({kind, home, id, minutes: $('performance-days').value, comfort_minimum: $('comfort-minimum').value, settling: String(Number($('settling').value) * 60), ...(advanced && $('tolerance-scope').value === 'entity' ? {lower: $('performance-lower').value, upper: $('performance-upper').value} : {})});
+        const {data} = await request('/api/v1/performance?' + query);
+        if (sequence !== reportSequence || current !== generation || revision !== detailRevision || selected !== $('performance-entity').value || !$('entity-dialog').open) return;
+        const m = data.metrics;
+        const percent = value => value == null ? 'N/A' : value.toFixed(2) + '%';
+        const duration = seconds => `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m ${seconds % 60}s`;
+        result.replaceChildren(node('h3', kind === 'zone' ? 'Temperature regulation' : 'Device availability'));
+        if (kind === 'zone') {
+            const total = m.in_range + m.below + m.above;
+            for (const [label, seconds] of [['Time in range', m.in_range], ['Below range', m.below], ['Above range', m.above]]) {
+                result.append(node('p', `${label}: ${percent(total ? 100 * seconds / total : null)} · ${duration(seconds)}`));
+            }
+            result.append(node('p', 'Chart: blue = temperature, green = setpoint, shaded green = tolerance band.'));
+        } else {
+            result.append(node('p', 'Availability: ' + percent(m.availability_percentage)), node('p', 'Online: ' + duration(m.online)), node('p', 'Offline: ' + duration(m.offline)), node('p', 'Observed state since: ' + (data.observed_since == null ? 'Unknown' : new Date(data.observed_since * 1000).toLocaleString())));
+        }
+        if (m.coverage_percentage < 95) result.append(node('p', 'Low evaluation coverage: results may not represent the selected period.', 'performance-warning'));
+        if (kind === 'zone') result.append(node('p', 'Observed inactive / low-target time: ' + duration(m.inactive_seconds)), node('p', 'Other excluded / unknown time: ' + duration(m.unclassified_seconds)));
+        result.append(node('p', 'Evaluation coverage: ' + percent(m.coverage_percentage)), node('p', 'Excluded / unknown: ' + duration(m.unknown_seconds)));
+        const r = data.regulation;
+        const number = (v, unit) => v == null ? 'N/A' : v.toFixed(3) + ' ' + unit;
+        if (r && kind === 'zone') {
+            for (const [label, value, unit] of [['MAE', r.mae_c, '°C'], ['RMSE', r.rmse_c, '°C'], ['Bias', r.bias_c, '°C'], ['Maximum positive deviation', r.overshoot_c, '°C'], ['Maximum negative deviation', r.undershoot_c, '°C'], ['IAE', r.iae_c_hours, '°C·h'], ['ISE', r.ise_c2_hours, '°C²·h'], ['Steady-state TIR', r.steady_tir_percentage, '%'], ['Mean heating demand (valid tracking)', r.mean_heating_demand_percentage, '%']]) result.append(node('p', label + ': ' + number(value, unit)));
+            result.append(node('p', 'Steady-state evaluated: ' + duration(r.steady_seconds)));
+        } else if (r) {
+            result.append(node('p', 'Observed failures: ' + r.observed_failures), node('p', 'Completed repairs: ' + r.completed_repairs), node('p', 'Observed MTTR: ' + number(r.mttr_seconds == null ? null : r.mttr_seconds / 60, 'min')), node('p', 'Mean observed failure interval: ' + number(r.mean_failure_interval_seconds == null ? null : r.mean_failure_interval_seconds / 3600, 'h')));
+        }
+        const cards = node('div', '', 'performance-kpis');
+        for (const paragraph of [...result.querySelectorAll('p')]) {
+            if (paragraph.classList.contains('performance-warning') || paragraph.textContent.startsWith('Chart:')) continue;
+            const text = paragraph.textContent;
+            const split = text.indexOf(': ');
+            if (split < 0) continue;
+            const card = node('div', '', 'performance-kpi');
+            card.append(node('span', text.slice(0, split)), node('strong', text.slice(split + 2)));
+            cards.append(card);
+            paragraph.remove();
+        }
+        result.append(cards);
+        drawPerformance(data, kind);
+        $('trend-status').textContent = 'Live · 60s';
+    } catch (error) {
+        if (sequence === reportSequence && current === generation && revision === detailRevision) { result.textContent = error.message; $('trend-status').textContent = error.message; }
+    } finally { if(sequence===reportSequence) reportPending=false; }
+}
+
+
+/** Read or persist the selected tolerance scope without changing historical samples. */
+async function loadSavedTolerance(run = false, action = 'GET') {
+    const selected = $('performance-entity').value;
+    if (!selected || !sessionActive) return;
+    const [kind, home, id] = JSON.parse(selected);
+    const level = $('tolerance-scope').value;
+    const scope = level === 'entity' ? kind : level;
+    const query = new URLSearchParams({scope, home: scope === 'tenant' ? '' : home, id: level === 'entity' ? id : ''});
+    const current = generation;
+    const revision = detailRevision;
+    const status = $('tolerance-status');
+    const controls = ['tolerance-load', 'tolerance-save', 'tolerance-reset'].map($);
+    controls.forEach(control => control.disabled = true);
+    try {
+        const body = action === 'reset' ? {inherit: true} : {lower: Number($('performance-lower').value), upper: Number($('performance-upper').value)};
+        if (action === 'save' && (!$('performance-lower').value || !$('performance-upper').value)) throw new Error('Enter both tolerances');
+        const {data} = await request('/api/v1/performance/settings?' + query, action === 'GET' ? 'GET' : 'PUT', action === 'GET' ? undefined : body);
+        if (current !== generation || revision !== detailRevision || selected !== $('performance-entity').value || level !== $('tolerance-scope').value) return;
+        $('performance-lower').value = data.lower;
+        $('performance-upper').value = data.upper;
+        status.textContent = (action === 'GET' ? 'Loaded' : 'Saved') + ' · source: ' + data.source;
+        if (run) await loadPerformance();
+    } catch (error) {
+        if (current === generation && revision === detailRevision) status.textContent = error.message;
+        if (run && current === generation && revision === detailRevision) { $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; await loadPerformance(); }
+    } finally {
+        controls.forEach(control => control.disabled = false);
+        $('tolerance-save').disabled = $('tolerance-reset').disabled = userRole !== 'admin';
+    }
+}
+$('tolerance-load').onclick = () => loadSavedTolerance();
+$('tolerance-save').onclick = () => loadSavedTolerance(false, 'save');
+$('tolerance-reset').onclick = () => loadSavedTolerance(false, 'reset');
+$('tolerance-scope').onchange = () => loadSavedTolerance();
+$('performance-entity').onchange = () => {
+    $('tolerance-scope').value = 'entity';
+    loadSavedTolerance(true);
+};
+
+/** User interface preference is independent of the server-side role. */
+let advanced = false, userRole = '', detailTab = 'control', detailRevision = 0;
+function applyMode() {
+    $('interface-mode').hidden = !sessionActive || $('navigation').hidden;
+    $('interface-mode').textContent = advanced ? 'User mode' : 'Advanced mode';
+    for (const b of document.querySelectorAll('[data-page]')) b.hidden = !advanced && b.dataset.page !== 'dashboard';
+    if (!advanced) showPage('dashboard');
+}
+async function readMode(current) {
+    const {data} = await request('/api/v1/user/preferences');
+    if (current !== generation) return;
+    advanced = data.interface_mode === 'advanced';
+    userRole = data.role;
+}
+$('interface-mode').onclick = async () => {
+    const current = generation;
+    const button = $('interface-mode');
+    button.disabled = true;
+    try {
+        const {data} = await request('/api/v1/user/preferences', 'PUT', {interface_mode: advanced ? 'user' : 'advanced'});
+        if (current !== generation) return;
+        advanced = data.interface_mode === 'advanced';
+        closeEntity();
+        applyMode();
+    } catch (error) { if (current === generation) $('status').textContent = error.message; }
+    finally { button.disabled = false; }
+};
+/** Provide keyboard-accessible tile navigation without nested controls. */
+function attachEntity(card, kind, home, entity) {
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.classList.add('entity-tile');
+    card.onclick = () => openEntity(kind, home, entity);
+    card.onkeydown = event => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); card.click(); }
+    };
+}
+function closeEntity() {
+    detailRevision++;
+    trendReport=null; setTrendFull(false); $('trend-legend').replaceChildren(); $('trend-values').replaceChildren();
+    if ($('entity-dialog').open) $('entity-dialog').close();
+    $('entity-control').replaceChildren();
+    $('performance-result').replaceChildren();
+    clearPerformanceChart();
+}
+$('entity-close').onclick = closeEntity;
+$('entity-dialog').addEventListener('cancel', event => { event.preventDefault(); closeEntity(); });
+/** Open the selected entity; unsupported physical writes remain disabled. */
+function openEntity(kind, home, entity) {
+    detailRevision++;
+    const id = kind === 'zone' ? entity.id : entity.serial;
+    if (!id) return;
+    $('performance-entity').value = JSON.stringify([kind, home.id, id]);
+    if (!$('performance-entity').value) return;
+    $('entity-title').textContent = entity.name ?? entity.type ?? id;
+    $('tolerance-scope').value = 'entity';
+    $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2';
+    $('comfort-minimum').value = '10'; $('settling').value = '30';
+    $('tolerance-status').textContent = '';
+    const panel = $('entity-control');
+    panel.replaceChildren();
+    if (kind === 'zone') {
+        renderThermostat(panel, entity);
+    } else {
+        panel.append(node('p', 'Serial: ' + id), node('p', 'Connectivity: ' + (entity.online === true ? 'Online' : entity.online === false ? 'Offline' : 'Unknown')), node('p', 'Battery: ' + (entity.battery ?? 'Unknown')));
+    }
+    $('entity-dialog').showModal();
+    showDetail('control');
+}
+/** Only advanced mode exposes analysis and configuration. */
+function showDetail(tab) {
+    if (!advanced && ['metrics','configuration'].includes(tab)) tab = 'control';
+    detailTab = tab;
+    detailRevision++;
+    for (const b of document.querySelectorAll('[data-detail]')) {
+        b.hidden = !advanced && ['metrics','configuration'].includes(b.dataset.detail);
+        b.setAttribute('aria-pressed', String(b.dataset.detail === tab));
+    }
+    $('entity-control').hidden = tab !== 'control';
+    $('performance').hidden = tab === 'control';
+    $('entity-config').hidden = tab !== 'configuration';
+    $('trend-toolbar').hidden = tab === 'configuration';
+    $('trend-full').hidden = tab !== 'graphs';
+    if(tab==='graphs') {trendReport=null;clearPerformanceChart();$('trend-legend').replaceChildren();$('trend-values').replaceChildren();}
+    if(tab !== 'graphs') setTrendFull(false);
+    $('report-note').hidden = tab !== 'configuration';
+    $('performance-result').hidden = tab !== 'metrics';
+    $('trend-view').hidden = tab !== 'graphs';
+    if (tab === 'configuration') loadSavedTolerance();
+    if (tab === 'graphs' || tab === 'metrics') loadSavedTolerance(true);
+}
+for (const b of document.querySelectorAll('[data-detail]')) b.onclick = () => showDetail(b.dataset.detail);
+$('performance-days').onchange = () => loadPerformance();
+const initialKey = urlKey();
+if (initialKey !== null) connect(initialKey);
+else {
+    const current = generation;
+    request('/api/v1/session').then(() => { if (current === generation) { sessionActive = true; return load(); } }).catch(() => {});
+}
+/** Compact mobile navigation uses the existing controls, not duplicate actions. */
+const mobileMenu = $('mobile-menu');
+function closeMobileMenu() { document.body.classList.remove('menu-open'); mobileMenu.setAttribute('aria-expanded', 'false'); }
+mobileMenu.onclick = () => { const open = document.body.classList.toggle('menu-open'); mobileMenu.setAttribute('aria-expanded', String(open)); };
+for (const button of document.querySelectorAll('.global-header .actions button, #navigation button')) button.addEventListener('click', closeMobileMenu);
+document.addEventListener('keydown', event => { if (event.key === 'Escape') closeMobileMenu(); });
+
