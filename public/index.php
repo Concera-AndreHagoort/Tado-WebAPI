@@ -256,7 +256,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.1-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.2-dev']);
     }
     fail(404, 'Not found');
 } catch (DomainException $e) {

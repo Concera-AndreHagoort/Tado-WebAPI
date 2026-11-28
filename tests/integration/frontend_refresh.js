@@ -63,3 +63,29 @@ vm.runInContext("let generation=1, providerSequence=0, inventorySequence=0, home
     run("providerAccount='3';renderHomeOptions()"); assert.equal(settings.hidden,true);
     console.log('Provider home visibility tests passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Exercise the real thermostat renderer with synthetic DOM and timer doubles.
+(async()=>{
+    const scheduled=new Map(), writes=[]; let next=0;
+    function el(tag,text='',cls='') {
+        return {tag,textContent:text,cls,children:[],dataset:{},value:'',disabled:false,
+            append(...children){this.children.push(...children);},prepend(x){this.children.unshift(x);},setAttribute(){},
+            querySelector(tag){return this.children.find(x=>x.tag===tag);},contains(x){return this.children.includes(x);},
+            get valueAsNumber(){return this.value.trim()===''?NaN:Number(this.value);},blur(){this.onblur?.();}};
+    }
+    const panel=el('div');
+    const c=vm.createContext({node:el,document:{createElementNS:(_,tag)=>el(tag)},zoneTileState:()=> 'heating',formatValue:x=>String(x),reading:()=>'',sensorReading:()=>el('span'),icon:()=>el('span'),panel,sessionActive:true,
+        setTimeout:fn=>{scheduled.set(++next,fn);return next;},clearTimeout:id=>scheduled.delete(id),request:async(path,method,body)=>{writes.push(body);return {data:{status:'verified'}};}});
+    vm.runInContext(section('function renderThermostat(', '/** Load tenant inventory'),c);
+    vm.runInContext("renderThermostat(panel,{id:'z',target_temperature:20.3,power:'ON',overlay_type:'MANUAL',connectivity:'ONLINE',control_enabled:true})",c);
+    const controls=panel.children.find(x=>x.cls==='dial-controls');
+    const [minus,input,plus]=controls.children;
+    assert.equal(input.value,'20.3'); assert.equal(input.step,'0.1');
+    plus.onclick(); plus.onclick(); minus.onclick(); assert.equal(input.value,'20.4'); assert.equal(scheduled.size,1);
+    input.onfocus(); input.value='21.7'; input.oninput(); assert.equal(scheduled.size,0); assert.equal(writes.length,0);
+    input.blur(); assert.equal(scheduled.size,1);
+    let fn=[...scheduled.values()][0]; scheduled.clear(); await fn(); assert.equal(writes[0].temperature,21.7);
+    input.onfocus(); input.value='21.75'; input.oninput(); input.blur(); assert.equal(scheduled.size,0); assert.equal(input.value,'21.7');
+    input.onfocus(); input.value='22.2'; input.oninput(); input.onkeydown({key:'Escape',preventDefault(){},stopPropagation(){}}); assert.equal(scheduled.size,0); assert.equal(input.value,'21.7');
+    console.log('Editable thermostat and tenth-degree button tests passed (synthetic DOM)');
+})().catch(error=>{console.error(error);process.exitCode=1;});

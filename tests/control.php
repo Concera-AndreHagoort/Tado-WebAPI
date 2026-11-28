@@ -25,3 +25,13 @@ foreach ([['1','setpoint',['temperature'=>21]],[$id,'mode',['mode'=>'heat']],[$i
     try { Control::zoneCommand(...$args); throw new RuntimeException('Invalid command accepted'); } catch (InvalidArgumentException $e) {}
 }
 echo "Public zone command tests passed\n";
+
+foreach ([5, 5.1, 19.9, 20.1, 24.9, 25] as $temperature) {
+    $command = Control::zoneCommand($id, 'setpoint', ['temperature'=>$temperature]);
+    $overlay = Control::overlay($command);
+    if ($overlay['setting']['temperature']['celsius'] !== $temperature) exit(1);
+}
+foreach ([4.9, 25.1, 20.15, '20.1', NAN, INF] as $temperature) {
+    try { Control::zoneCommand($id, 'setpoint', ['temperature'=>$temperature]); exit(1); } catch (InvalidArgumentException $e) {}
+}
+echo "Tenth-degree setpoint tests passed\n";

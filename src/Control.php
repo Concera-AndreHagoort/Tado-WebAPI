@@ -41,8 +41,8 @@ final class Control
         if ($mode === 'schedule') return null;
         if ($mode === 'off') return ['setting'=>['type'=>'HEATING','power'=>'OFF'],'termination'=>['type'=>'MANUAL']];
         $t = $body['temperature'] ?? null;
-        if ($mode !== 'manual' || (!is_int($t) && !is_float($t)) || !is_finite($t) || $t < 5 || $t > 25 || floor($t*2) != $t*2) {
-            throw new \InvalidArgumentException('Invalid heating setpoint (5–25°C, half-degree steps)');
+        if ($mode !== 'manual' || (!is_int($t) && !is_float($t)) || !is_finite($t) || $t < 5 || $t > 25 || abs($t*10 - round($t*10)) > 1e-8) {
+            throw new \InvalidArgumentException('Invalid heating setpoint (5–25°C, 0.1°C steps)');
         }
         $termination = match ($body['override'] ?? null) {
             'schedule' => ['type'=>'TADO_MODE'],

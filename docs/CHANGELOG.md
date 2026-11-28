@@ -106,3 +106,9 @@ Added time-weighted regulation and observed connectivity reliability metrics. No
 - Record a newly encountered shared home's membership before suppressing redundant discovery.
 - Preserve all database migrations and historical identifiers.
 - Provider quota detection, adaptive polling and Retry-After are deferred, not removed from roadmap.
+
+## 0.5.2-dev
+
+- Add spacing between device home groups.
+- Allow typed target temperatures and 0.1°C increments in zone controls and public API validation.
+- Preserve existing authorization, verification and database schema.

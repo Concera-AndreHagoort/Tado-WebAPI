@@ -429,3 +429,7 @@ nav { padding: 6px 0; margin-bottom: 12px; gap: 5px; }
 #home-options input { width:auto; min-width:0; margin:0; }
 #home-settings { margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border, currentColor); }
 #home-settings h4 { margin:0 0 .5rem; }
+
+/* Separate successive home groups without adding space above the first. */
+#device-list .inventory-grid + .device-home-heading { margin-top: 1.25rem; }
+.target-temperature-input { width: 6rem; min-width: 0; text-align: center; font-size: 1.2rem; }

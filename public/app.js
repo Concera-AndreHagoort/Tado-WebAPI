@@ -348,8 +348,8 @@ function renderThermostat(panel, zone) {
     const enabled = zone.control_enabled && zone.connectivity === 'ONLINE';
     let mode = zone.power === 'OFF' ? 'off' : zone.overlay_type ? 'manual' : 'schedule';
     let override = zone.overlay_type === 'MANUAL' ? 'permanent' : zone.overlay_type === 'TIMER' ? 'timer' : 'schedule';
-    let temperature = typeof target === 'number' ? Math.max(5, Math.min(25, Math.round(target*2)/2)) : 20;
-    let minutes = Number.isFinite(zone.overlay_duration_seconds) && zone.overlay_duration_seconds > 0 ? Math.max(15, Math.min(1440, Math.round(zone.overlay_duration_seconds / 900) * 15)) : 120, pending, busy = false;
+    let temperature = typeof target === 'number' ? Math.max(5, Math.min(25, Math.round(target*10)/10)) : 20;
+    let minutes = Number.isFinite(zone.overlay_duration_seconds) && zone.overlay_duration_seconds > 0 ? Math.max(15, Math.min(1440, Math.round(zone.overlay_duration_seconds / 900) * 15)) : 120, pending = null, busy = false, typing = false;
     const buttons = [];
     const make = (parent, label, action) => {
         const button = node('button', label);
@@ -358,13 +358,19 @@ function renderThermostat(panel, zone) {
         parent.append(button); buttons.push(button); return button;
     };
     const modeButtons = ['schedule','manual','off'].map(v => make(modes, v === 'off' ? 'OFF' : v[0].toUpperCase()+v.slice(1), () => {mode=v; change();}));
-    const minus = make(controls, '−', () => {mode='manual'; temperature=Math.max(5,temperature-.5); change();});
-    const plus = make(controls, '+', () => {mode='manual'; temperature=Math.min(25,temperature+.5); change();});
+    const minus = make(controls, '−', () => {mode='manual'; temperature=Math.max(5,(Math.round(temperature*10)-1)/10); change();});
+    const targetInput = node('input', '', 'target-temperature-input');
+    targetInput.type='number'; targetInput.min='5'; targetInput.max='25'; targetInput.step='0.1';
+    targetInput.setAttribute('aria-label','Target temperature in degrees Celsius');
+    controls.append(targetInput);
+    const plus = make(controls, '+', () => {mode='manual'; temperature=Math.min(25,(Math.round(temperature*10)+1)/10); change();});
     const overrideButtons = ['schedule','timer','permanent'].map((v,i) => make(overrides, ['Next schedule','Timer','Until cancelled'][i], () => {override=v; change();}));
     const timeLabel = node('strong', '');
     make(timer,'−',()=>{minutes=Math.max(15,minutes-15);change();}); timer.append(timeLabel);
     make(timer,'+',()=>{minutes=Math.min(1440,minutes+15);change();});
     function draw() {
+        targetInput.value=temperature.toFixed(1);
+        targetInput.disabled=!enabled||busy||mode==='off';
         center.querySelector('strong').textContent = mode==='off'?'OFF':temperature.toFixed(1)+'°';
         modeButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(['schedule','manual','off'][i]===mode)));
         overrideButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(['schedule','timer','permanent'][i]===override)));
@@ -372,20 +378,53 @@ function renderThermostat(panel, zone) {
         timeLabel.textContent=Math.floor(minutes/60)+'h '+minutes%60+'m';
         buttons.forEach(b=>b.disabled=!enabled||busy); minus.disabled=plus.disabled=!enabled||busy||mode==='off';
     }
+    targetInput.onfocus=()=>{
+        if (enabled && !busy) panel.dataset.editPending='true';
+    };
+    targetInput.oninput=()=>{
+        clearTimeout(pending);
+        typing=true;
+        panel.dataset.editPending='true';
+        status.textContent='Enter a temperature and press Enter or leave the field';
+    };
+    function cancelTemperature(message) {
+        typing=false; targetInput.value=temperature.toFixed(1);
+        if (pending !== null) { change(); return; }
+        status.textContent=message;
+        delete panel.dataset.editPending;
+        delete panel.dataset.snapshot;
+    }
+    function commitTemperature() {
+        if (!enabled || busy || mode==='off') return;
+        if (!typing) { if (pending===null) delete panel.dataset.editPending; return; }
+        typing=false;
+        const value=targetInput.valueAsNumber;
+        if (!Number.isFinite(value) || value<5 || value>25 || Math.abs(value*10-Math.round(value*10))>1e-8) {
+            cancelTemperature('Enter a temperature from 5 to 25°C in 0.1°C steps');
+            return;
+        }
+        mode='manual'; temperature=Math.round(value*10)/10; change();
+    }
+    targetInput.onblur=commitTemperature;
+    targetInput.onkeydown=event=>{
+        if (event.key==='Enter') {event.preventDefault(); targetInput.blur();}
+        if (event.key==='Escape') {event.preventDefault(); event.stopPropagation(); cancelTemperature('Ready'); targetInput.blur();}
+    };
     function change() {
         panel.dataset.editPending = 'true';
         draw(); clearTimeout(pending); status.textContent='Pending…';
         pending=setTimeout(async()=>{
+            pending=null;
             if (!panel.contains(dial) || !sessionActive || busy) return;
             busy=true; draw(); status.textContent='Synchronizing…';
             try {
                 const {data}=await request('/api/v1/control','PUT',{zone_id:zone.id,mode,temperature,override,minutes});
                 if (!panel.contains(dial)) return; // refreshed from the authoritative inventory
                 status.textContent=data.status==='verified'?'Confirmed — refresh pending':'Unconfirmed — reopen room to check';
-                if(data.status!=='verified') {buttons.forEach(b=>b.disabled=true);panel.dataset.controlLocked='true';return;}
+                if(data.status!=='verified') {buttons.forEach(b=>b.disabled=true);targetInput.disabled=true;panel.dataset.controlLocked='true';return;}
                 delete panel.dataset.snapshot;
                 busy=false; draw();
-            } catch(e) {status.textContent=e.message+' — reopen room to check'; buttons.forEach(b=>b.disabled=true);if(panel.contains(dial))panel.dataset.controlLocked='true';}
+            } catch(e) {status.textContent=e.message+' — reopen room to check'; buttons.forEach(b=>b.disabled=true);targetInput.disabled=true;if(panel.contains(dial))panel.dataset.controlLocked='true';}
             finally { if (panel.contains(dial)) delete panel.dataset.editPending; }
         },1000);
     }
@@ -484,7 +523,7 @@ function renderDevices(home) {
     const container = $('device-list');
     const online = home.devices.filter(device => device.online === true).length;
     const offline = home.devices.filter(device => device.online === false).length;
-    container.append(node('h3', home.name));
+    container.append(node('h3', home.name, 'device-home-heading'));
     container.append(node('p', `${home.devices.length} devices · ${online} online · ${offline} offline · ${home.devices.length - online - offline} unknown`));
     const grid = node('div', '', 'inventory-grid');
     const names = {IB01: 'Internet Bridge', BR02: 'Extension Kit', SU02: 'Smart Thermostat', SU02B: 'Smart Thermostat', RU02: 'Room Unit', VA02: 'Radiator Thermostat'};
@@ -829,7 +868,7 @@ function refreshOpenEntity(homes, force, command) {
         const status = panel.querySelector('.dial-note');
         if (status) status.textContent = command.data?.status === 'verified' ? 'Confirmed' : 'Unconfirmed — reopen room to check';
         if (command.data?.status !== 'verified') {
-            panel.querySelectorAll('button').forEach(button => button.disabled = true);
+            panel.querySelectorAll('button,input').forEach(button => button.disabled = true);
             panel.dataset.controlLocked = 'true'; // preserve the unconfirmed-command lock until the room is reopened
         }
     }
