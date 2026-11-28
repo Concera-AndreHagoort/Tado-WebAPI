@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const source = fs.readFileSync(require('node:path').join(__dirname, '../../public/app.js'), 'utf8');
 const section = (a,b) => source.slice(source.indexOf(a),source.indexOf(b));
 const context = vm.createContext({node: (tag,text,cls) => ({tag,text,cls,classes:[],classList:{add(name){this.name=name;}}})});
-vm.runInContext(section('function formatValue(', '/** Read-only thermostat') + section('function validApiPath(', "$('execute').onclick"), context);
+vm.runInContext(section('function formatValue(', '/** Editable thermostat') + section('function validApiPath(', "$('execute').onclick"), context);
 const run = code => vm.runInContext(code,context);
 assert.equal(run("reading({temperature:20.4,temperature_at:'2020-01-01T00:00:00Z',connectivity:'ONLINE'},'temperature','°')"),'20.4°');
 assert.equal(run("reading({humidity:46,connectivity:'ONLINE'},'humidity','%')"),'46%');

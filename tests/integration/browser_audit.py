@@ -1,3 +1,38 @@
+import sys
+
+# Run a real Chromium DOM fixture without requiring a listening HTTP server.
+if '--control-forecast' in sys.argv:
+ from pathlib import Path
+ from playwright.sync_api import sync_playwright
+ p=Path(__file__).resolve().parents[2]/'public'
+ with sync_playwright() as s:
+  b=s.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+  page=b.new_page(viewport={'width':1280,'height':900},color_scheme='dark')
+  page.set_content((p/'app.html').read_text().replace('<link href="/style.css?v=0.5.3-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.3-dev">','<script>'))
+  page.add_style_tag(content=(p/'style.css').read_text())
+  page.evaluate('''() => {window.fetch=async()=>({ok:false,status:401,json:async()=>({title:'mock'})});}''')
+  page.add_script_tag(content=(p/'app.js').read_text())
+  page.evaluate('''() => {advanced=true;userRole='admin';const z={id:'tado_gen1:1:2',name:'Living room',temperature:20.4,temperature_at:new Date().toISOString(),target_temperature:21.3,humidity:54,humidity_at:new Date().toISOString(),connectivity:'ONLINE',power:'ON',overlay_type:'TADO_MODE',control_enabled:true,heating_demand:32}; const h={id:'1',name:'Fixture',zones:[z],devices:[]};updatePerformanceEntities([h]);openEntity('zone',h,z);}''')
+  print(page.locator('#entity-dialog').bounding_box(),page.locator('.target-temperature-input').bounding_box(),page.locator('.thermostat-dial').bounding_box())
+  import os
+  if os.environ.get('CONTROL_SCREENSHOT'): page.locator('#entity-dialog').screenshot(path=os.environ['CONTROL_SCREENSHOT'])
+  assert page.locator('#entity-dialog').bounding_box()['width']<=461
+  assert page.locator('.thermostat-dial').bounding_box()['y']<=page.locator('.target-temperature-input').bounding_box()['y']
+  assert page.locator('.target-temperature-input').input_value()=='21.3'
+  assert page.locator('#entity-dialog').bounding_box()['height']<740
+  page.locator('.dial-controls button').nth(1).click()
+  assert page.locator('.target-temperature-input').input_value()=='21.4'
+  page.locator('.target-temperature-input').fill('21.7')
+  page.locator('.target-temperature-input').press('Enter')
+  assert page.locator('.target-temperature-input').input_value()=='21.7'
+  page.evaluate('''() => {detailTab='graphs';document.getElementById('entity-dialog').classList.remove('control-view');document.getElementById('entity-control').hidden=true;document.getElementById('performance').hidden=false;document.getElementById('trend-view').hidden=false;const end=Math.floor(Date.now()/1000);const report={start:end-3600,end,lower:.2,upper:.2,points:[{at:end-60,trend_temperature:20.3,trend_target:21,humidity:54},{at:end,trend_temperature:20.4,trend_target:21,humidity:54}],temperature_forecast:{observation_at:end,baseline_temperature_c:20.4,rate_c_per_hour:.2,hours:[1,2,3,4].map(h=>({hours:h,at:end+h*3600,temperature_c:20.4+h*.2}))}};drawPerformance(report,'zone');}''')
+  assert page.locator('#trend-values .trend-forecast').inner_text().endswith('21.2°C')
+  page.locator('#trend-legend .trend-forecast').click()
+  assert page.locator('#trend-legend .trend-forecast').get_attribute('aria-pressed')=='false'
+  print('Browser fixture: compact thermostat, direct input, 0.1 step, and forecast legend passed')
+  b.close()
+ sys.exit(0)
+
 import json, threading, http.server, functools
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect

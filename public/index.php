@@ -9,6 +9,7 @@ require __DIR__ . '/../src/Tado.php';
 require __DIR__ . '/../src/Inventory.php';
 require __DIR__ . '/../src/Monitoring.php';
 require __DIR__ . '/../src/Performance.php';
+require __DIR__ . '/../src/Forecast.php';
 require __DIR__ . '/../src/Tolerances.php';
 require __DIR__ . '/../src/BrowserSession.php';
 require __DIR__ . '/../src/Audit.php';
@@ -230,13 +231,33 @@ try {
         $end = time();
         $start = $end - ($minutes === null ? (int) $days * 86400 : (int) $minutes * 60);
         $rows = Climate\Performance::read($db, (string) $tenant, $start, $end,$home);
-        reply(Climate\Performance::report($rows, $home, $id, $kind, $start, $end, $lower, $upper, $settling, $comfortMinimum));
+        $report = Climate\Performance::report($rows, $home, $id, $kind, $start, $end, $lower, $upper, $settling, $comfortMinimum);
+        if ($kind === 'zone') {
+            $report['temperature_forecast'] = null;
+            foreach (Climate\Accounts::inventory($db,(string)$tenant)['homes'] as $building) {
+                if ($building['id'] !== $home) continue;
+                $building['zones'] = array_values(array_filter($building['zones'],static fn($z)=>$z['id']===$id));
+                if ($building['zones']) $report['temperature_forecast'] = Climate\Forecast::forHome($db,(string)$tenant,$building,$end)[$id] ?? null;
+                break;
+            }
+        }
+        reply($report);
     }
     if ($method === 'GET' && ($path === '/api/v1/inventory' || preg_match('~^/api/v1/(homes|zones|devices)(?:/([^/]+))?$~D', $path, $entityMatch))) {
         $inventory = Climate\Accounts::inventory($db,(string)$tenant);
         $config = require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php';
-        foreach ($inventory['homes'] as &$home) foreach ($home['zones'] as &$zone) {
-            $zone['control_enabled'] = Climate\Control::allowed($config, $user['role'], $zone['type']);
+        // Frequent dashboard polling stays cheap; zone endpoints include forecasts by default.
+        $includeForecast = ($entityMatch[1] ?? '') === 'zones' || ($_GET['forecast'] ?? '') === 'true';
+        foreach ($inventory['homes'] as &$home) {
+            $forecasts = [];
+            if ($includeForecast && ($entityMatch[1] ?? '') !== 'devices'
+                && (!isset($_GET['home_id']) || $_GET['home_id'] === $home['id'])) {
+                $forecasts = Climate\Forecast::forHome($db,(string)$tenant,$home,time());
+            }
+            foreach ($home['zones'] as &$zone) {
+                $zone['control_enabled'] = Climate\Control::allowed($config, $user['role'], $zone['type']);
+                if (isset($forecasts[$zone['id']])) $zone['temperature_forecast'] = $forecasts[$zone['id']];
+            }
         }
         unset($home,$zone);
         if ($path === '/api/v1/inventory') reply($inventory);
@@ -256,7 +277,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.2-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.3-dev']);
     }
     fail(404, 'Not found');
 } catch (DomainException $e) {

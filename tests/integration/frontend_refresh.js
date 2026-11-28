@@ -79,7 +79,8 @@ vm.runInContext("let generation=1, providerSequence=0, inventorySequence=0, home
     vm.runInContext(section('function renderThermostat(', '/** Load tenant inventory'),c);
     vm.runInContext("renderThermostat(panel,{id:'z',target_temperature:20.3,power:'ON',overlay_type:'MANUAL',connectivity:'ONLINE',control_enabled:true})",c);
     const controls=panel.children.find(x=>x.cls==='dial-controls');
-    const [minus,input,plus]=controls.children;
+    const [minus,plus]=controls.children;
+    const input=panel.children.find(x=>x.cls==='thermostat-dial').children[1].children[1].children[1];
     assert.equal(input.value,'20.3'); assert.equal(input.step,'0.1');
     plus.onclick(); plus.onclick(); minus.onclick(); assert.equal(input.value,'20.4'); assert.equal(scheduled.size,1);
     input.onfocus(); input.value='21.7'; input.oninput(); assert.equal(scheduled.size,0); assert.equal(writes.length,0);
@@ -89,3 +90,17 @@ vm.runInContext("let generation=1, providerSequence=0, inventorySequence=0, home
     input.onfocus(); input.value='22.2'; input.oninput(); input.onkeydown({key:'Escape',preventDefault(){},stopPropagation(){}}); assert.equal(scheduled.size,0); assert.equal(input.value,'21.7');
     console.log('Editable thermostat and tenth-degree button tests passed (synthetic DOM)');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Audit overlays use observation time and cannot expose audit events to unprivileged views.
+(()=>{
+    const list={children:[],replaceChildren(){this.children=[];},append(x){this.children.push(x);}};
+    const legend={children:[],append(x){this.children.push(x);}};
+    const lines=[];let allowed=true;
+    const context=vm.createContext({$:()=>list,canAudit:()=>allowed,node:(tag,text)=>({tag,text,setAttribute(){}}),renderAuditEvent:event=>({id:event.id}),drawPerformance:()=>{},list,legend,ctx:{setLineDash(){},beginPath(){},moveTo(x,y){lines.push([x,y]);},lineTo(){},stroke(){}},report:{start:100,end:200,audit:{events:[{id:'1',observed_at:150},{id:'2',observed_at:99}],next_cursor:'1'}}});
+    vm.runInContext("let trendKind='zone',trendVisible={audit:true};"+section('function drawTrendAudit(', 'const trendSeries ='),context);
+    vm.runInContext('drawTrendAudit(report,ctx,x=>x-100,0,20,legend)',context);
+    assert.deepEqual(lines,[[50,0]]);assert(list.children.some(x=>x.id==='1'));assert(!list.children.some(x=>x.id==='2'));assert(list.children.some(x=>x.text?.includes('latest 100')));
+    vm.runInContext('trendVisible.audit=false;drawTrendAudit(report,ctx,x=>x-100,0,20,legend)',context);assert.equal(list.children.length,0);
+    allowed=false;legend.children=[];vm.runInContext('trendVisible.audit=true;drawTrendAudit(report,ctx,x=>x-100,0,20,legend)',context);assert.equal(legend.children.length,0);assert.equal(list.children.length,0);
+    console.log('Trend audit marker, range, visibility and permission tests passed');
+})();

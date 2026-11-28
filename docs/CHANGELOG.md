@@ -110,5 +110,12 @@ Added time-weighted regulation and observed connectivity reliability metrics. No
 ## 0.5.2-dev
 
 - Add spacing between device home groups.
-- Allow typed target temperatures and 0.1°C increments in zone controls and public API validation.
+- Retain the circular thermostat with directly editable central setpoint, live dial updates, compact control popup and 0.1°C increments in zone controls and public API validation.
+- Display permission-scoped audit observation markers and expandable audit events in Trend; show the latest 100 events in the selected interval.
 - Preserve existing authorization, verification and database schema.
+
+## 0.5.3-dev
+
+- Correct the control popup to the approved compact 460px design, including a central editable target, pencil, text tabs, round controls and accent-coloured status icons. Keep Performance and Configuration tabs, and wider analytical views.
+- Add local, conditional room-temperature estimates for 1, 2, 3 and 4 hours; expose through zone JSON and performance reports. Show a toggleable dashed forecast beyond Now in Trend.
+- Reuse local monitoring data; no new provider requests, automatic control or database migration.

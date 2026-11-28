@@ -41,11 +41,11 @@ try {
         foreach (explode(';',file_get_contents(__DIR__.'/../migrations/009.sql')) as $statement) if (trim($statement)!=='') $db->exec($statement);
         $stage='verifying migration 009';
         if ($inspect()) throw new RuntimeException('Migration 009 incomplete');
-        echo "Migration 009 applied; required schema present for 0.5.2-dev.\n";
+        echo "Migration 009 applied; required schema present for 0.5.3-dev.\n";
     } elseif ($missing) {
         echo "Migration 009 required: ".implode(', ',$missing).". Back up and quiesce old release before upgrading.\n";
         exit(in_array($mode,['--dry-run','--status'],true)?0:1);
-    } else echo "Required schema present for 0.5.2-dev. No data modified.\n";
+    } else echo "Required schema present for 0.5.3-dev. No data modified.\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException

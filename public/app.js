@@ -322,33 +322,37 @@ function sensorReading(zone, field, unit, cls = '') {
     if (zone.connectivity !== 'ONLINE' || zone[field + '_retained']) element.classList.add('last-known-reading');
     return element;
 }
-/** Read-only thermostat dial; never simulate a successful physical write. */
+/** Editable thermostat dial; only provider verification confirms a physical write. */
 function renderThermostat(panel, zone) {
     const state = zoneTileState(zone);
     const dial = node('div', '', 'thermostat-dial');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 260 210'); svg.setAttribute('aria-hidden', 'true');
     const target = zone.target_temperature;
+    let activePath;
     for (const active of [false, true]) {
-        if (active && (state === 'off' || state === 'offline' || state === 'unknown' || typeof target !== 'number')) continue;
         const path = document.createElementNS(svg.namespaceURI, 'path');
-        path.setAttribute('d', 'M48 172 A104 104 0 1 1 212 172');
+        path.setAttribute('d', 'M48 176 A104 104 0 1 1 212 176');
         path.setAttribute('class', active ? 'dial-active' : 'dial-track');
-        if (active) { path.setAttribute('pathLength', '100'); path.setAttribute('stroke-dasharray', Math.max(0, Math.min(100, (target - 5) / 25 * 100)) + ' 100'); }
+        if (active) { activePath=path; path.setAttribute('pathLength', '100'); }
         svg.append(path);
     }
     const center = node('div', '', 'dial-center');
-    center.append(node('span', 'Target temperature'), node('strong', state === 'off' ? 'OFF' : state === 'offline' || state === 'unknown' ? '—' : formatValue(target, '°')), sensorReading(zone, 'temperature', '°C', 'room-reading'));
+    const targetDisplay=node('strong', '');
+    const targetRow=node('div','','dial-target-row');
+    center.append(node('span', 'Target temperature'), targetRow, sensorReading(zone, 'temperature', '°C', 'dial-room-reading'), node('span','Room temperature'));
+    targetRow.append(targetDisplay);
     dial.append(svg, center); panel.append(dial);
     const controls = node('div', '', 'dial-controls');
-    const modes = node('div', '', 'control-options');
-    const overrides = node('div', '', 'control-options');
-    const timer = node('div', '', 'dial-controls');
+    const modes = node('div', '', 'control-options dial-modes');
+    const overrides = node('div', '', 'control-options dial-overrides');
+    const timer = node('div', '', 'dial-controls dial-timer');
     const status = node('p', '', 'dial-note');
     const enabled = zone.control_enabled && zone.connectivity === 'ONLINE';
     let mode = zone.power === 'OFF' ? 'off' : zone.overlay_type ? 'manual' : 'schedule';
     let override = zone.overlay_type === 'MANUAL' ? 'permanent' : zone.overlay_type === 'TIMER' ? 'timer' : 'schedule';
-    let temperature = typeof target === 'number' ? Math.max(5, Math.min(25, Math.round(target*10)/10)) : 20;
+    let hasTemperature = Number.isFinite(target);
+    let temperature = hasTemperature ? Math.max(5, Math.min(25, Math.round(target*10)/10)) : 20;
     let minutes = Number.isFinite(zone.overlay_duration_seconds) && zone.overlay_duration_seconds > 0 ? Math.max(15, Math.min(1440, Math.round(zone.overlay_duration_seconds / 900) * 15)) : 120, pending = null, busy = false, typing = false;
     const buttons = [];
     const make = (parent, label, action) => {
@@ -357,21 +361,32 @@ function renderThermostat(panel, zone) {
         button.onclick = action;
         parent.append(button); buttons.push(button); return button;
     };
-    const modeButtons = ['schedule','manual','off'].map(v => make(modes, v === 'off' ? 'OFF' : v[0].toUpperCase()+v.slice(1), () => {mode=v; change();}));
-    const minus = make(controls, '−', () => {mode='manual'; temperature=Math.max(5,(Math.round(temperature*10)-1)/10); change();});
+    const modeButtons = ['schedule','manual','off'].map(v => make(modes, v === 'off' ? 'OFF' : v[0].toUpperCase()+v.slice(1), () => {mode=v; if(v==='manual')hasTemperature=true; change();}));
+    const minus = make(controls, '−', () => {mode='manual'; hasTemperature=true; temperature=Math.max(5,(Math.round(temperature*10)-1)/10); change();});
     const targetInput = node('input', '', 'target-temperature-input');
     targetInput.type='number'; targetInput.min='5'; targetInput.max='25'; targetInput.step='0.1';
     targetInput.setAttribute('aria-label','Target temperature in degrees Celsius');
-    controls.append(targetInput);
-    const plus = make(controls, '+', () => {mode='manual'; temperature=Math.min(25,(Math.round(temperature*10)+1)/10); change();});
-    const overrideButtons = ['schedule','timer','permanent'].map((v,i) => make(overrides, ['Next schedule','Timer','Until cancelled'][i], () => {override=v; change();}));
+    targetRow.append(targetInput);
+    const degree=node('span','°','dial-degree'); targetRow.append(degree);
+    const pencil=node('button','✎','dial-pencil'); pencil.type='button'; pencil.setAttribute('aria-label','Edit target temperature'); targetRow.append(pencil);
+    pencil.onclick=()=>{if(!targetInput.disabled){targetInput.focus();targetInput.select();}};
+    const editHint=node('button','✎ Edit target temperature','dial-edit-hint');
+    editHint.type='button'; editHint.onclick=()=>{if(!targetInput.disabled){targetInput.focus();targetInput.select();}};
+    const plus = make(controls, '+', () => {mode='manual'; hasTemperature=true; temperature=Math.min(25,(Math.round(temperature*10)+1)/10); change();});
+    const overrideButtons = ['schedule','timer','permanent'].map((v,i) => make(overrides, ['Until next schedule','Timer','Permanent'][i], () => {override=v; change();}));
     const timeLabel = node('strong', '');
     make(timer,'−',()=>{minutes=Math.max(15,minutes-15);change();}); timer.append(timeLabel);
     make(timer,'+',()=>{minutes=Math.min(1440,minutes+15);change();});
     function draw() {
-        targetInput.value=temperature.toFixed(1);
+        targetInput.value=hasTemperature?temperature.toFixed(1):'';
+        targetInput.placeholder='—';
         targetInput.disabled=!enabled||busy||mode==='off';
-        center.querySelector('strong').textContent = mode==='off'?'OFF':temperature.toFixed(1)+'°';
+        const unavailable=zone.connectivity!=='ONLINE';
+        const showValue=mode!=='off'&&!unavailable&&(enabled||typeof target==='number');
+        targetDisplay.hidden=showValue; targetInput.hidden=!showValue; degree.hidden=!showValue; pencil.hidden=!showValue||!enabled; pencil.disabled=busy; editHint.hidden=!showValue||!enabled; editHint.disabled=busy; controls.hidden=mode==='off'||unavailable;
+        targetDisplay.textContent=unavailable?'—':mode==='off'?'OFF':'—';
+        activePath.setAttribute('visibility',showValue&&hasTemperature?'visible':'hidden');
+        activePath.setAttribute('stroke-dasharray',Math.max(0,Math.min(100,(temperature-5)/20*100))+' 100');
         modeButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(['schedule','manual','off'][i]===mode)));
         overrideButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(['schedule','timer','permanent'][i]===override)));
         overrides.hidden=mode!=='manual'; timer.hidden=mode!=='manual'||override!=='timer';
@@ -385,10 +400,12 @@ function renderThermostat(panel, zone) {
         clearTimeout(pending);
         typing=true;
         panel.dataset.editPending='true';
+        const draft=targetInput.valueAsNumber;
+        if(Number.isFinite(draft)&&draft>=5&&draft<=25){activePath.setAttribute('visibility','visible');activePath.setAttribute('stroke-dasharray',(draft-5)/20*100+' 100');}
         status.textContent='Enter a temperature and press Enter or leave the field';
     };
     function cancelTemperature(message) {
-        typing=false; targetInput.value=temperature.toFixed(1);
+        typing=false; draw();
         if (pending !== null) { change(); return; }
         status.textContent=message;
         delete panel.dataset.editPending;
@@ -403,7 +420,7 @@ function renderThermostat(panel, zone) {
             cancelTemperature('Enter a temperature from 5 to 25°C in 0.1°C steps');
             return;
         }
-        mode='manual'; temperature=Math.round(value*10)/10; change();
+        mode='manual'; hasTemperature=true; temperature=Math.round(value*10)/10; change();
     }
     targetInput.onblur=commitTemperature;
     targetInput.onkeydown=event=>{
@@ -428,7 +445,7 @@ function renderThermostat(panel, zone) {
             finally { if (panel.contains(dial)) delete panel.dataset.editPending; }
         },1000);
     }
-    panel.prepend(modes); panel.append(controls,overrides,timer,status);
+    panel.prepend(modes); panel.append(editHint,controls,overrides,timer,status);
     status.textContent=enabled?'Ready':'Read-only · Control not enabled or zone offline'; draw();
     const stats = node('div', '', 'dial-stats');
     for (const [name, label, value] of [['droplet','Humidity',reading(zone,'humidity','%')], ['flame','Demand',zone.connectivity === 'ONLINE' ? formatValue(zone.heating_demand,'%') : '—'], [state === 'offline' ? 'wifi-off' : state === 'unknown' ? 'unknown' : 'wifi','Connection',zone.connectivity ?? 'Unknown']]) {
@@ -608,12 +625,28 @@ function updatePerformanceEntities(homes) {
 /** Clear historical chart pixels when signing out or changing reports. */
 function clearPerformanceChart() {
     const canvas = $('performance-chart');
+    $('trend-audit-events').replaceChildren();
     canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
 }
 
 /** Draw real observations on independent temperature and humidity axes. */
 let trendReport = null, trendKind = '', reportSequence = 0, reportPending = false;
-const trendVisible = {trend_temperature:true, trend_target:true, humidity:true, band:true};
+const trendVisible = {trend_temperature:true, trend_target:true, humidity:true, band:true, audit:true, forecast:true};
+function drawTrendAudit(report,ctx,x,top,bottom,legend) {
+    const list=$('trend-audit-events'); list.replaceChildren();
+    if (!canAudit() || !report.audit) return;
+    const button=node('button','Audit events','trend-audit'); button.title='Markers indicate observation time'; button.type='button';
+    button.setAttribute('aria-pressed',String(trendVisible.audit));
+    button.onclick=()=>{trendVisible.audit=!trendVisible.audit;drawPerformance(report,trendKind);}; legend.append(button);
+    if (!trendVisible.audit) return;
+    if(report.audit.error){list.append(node('p','Audit unavailable: '+report.audit.error));return;}
+    list.append(node('p','Audit markers show observation time.','muted'));
+    ctx.strokeStyle='#d58b40';ctx.lineWidth=1;ctx.setLineDash([3,3]);
+    for(const event of report.audit.events){const at=Number(event.observed_at);if(!Number.isFinite(at)||at<report.start||at>report.end)continue;ctx.beginPath();ctx.moveTo(x(at),top);ctx.lineTo(x(at),bottom);ctx.stroke();list.append(renderAuditEvent(event,trendKind==='device'));}
+    ctx.setLineDash([]);
+    if(!report.audit.events.length)list.append(node('p','No audit events in this period.'));
+    if(report.audit.next_cursor)list.append(node('p','Showing the latest 100 audit events. Select a shorter period for more detail.'));
+}
 const trendSeries = [['trend_temperature','Temperature','#7cb8e8'],['trend_target','Setpoint','#8cc9a6'],['humidity','Humidity','#c3a0e9'],['band','Tolerance','#65a882']];
 function drawPerformance(report, kind) {
     trendReport = report; trendKind = kind;
@@ -624,21 +657,26 @@ function drawPerformance(report, kind) {
     canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
     ctx.scale(ratio, ratio);
     const left = 42, right = width - 42, top = 24, bottom = height - 34;
-    const x = at => left + (at - report.start) / (report.end - report.start) * (right-left);
+    const forecast = kind==='zone' ? report.temperature_forecast : null;
+    const future = forecast?.hours?.filter(p=>Number.isFinite(p.temperature_c)) || [];
+    const showForecast = trendVisible.forecast && future.length>0;
+    const chartEnd = showForecast ? report.end+4*3600 : report.end;
+    const x = at => left + (at - report.start) / (chartEnd - report.start) * (right-left);
     const points = report.points.filter(p => p.at >= report.start);
     ctx.font = '12px sans-serif'; ctx.fillStyle = getComputedStyle(canvas).color;
     for (let i=0;i<=4;i++) {
-        const at = report.start + (report.end-report.start)*i/4;
+        const at = report.start + (chartEnd-report.start)*i/4;
         ctx.textAlign = i===0?'left':i===4?'right':'center';
-        ctx.fillText(i===4?'Now':new Date(at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}), x(at), height-8);
+        ctx.fillText(i===4&&!showForecast?'Now':new Date(at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}), x(at), height-8);
     }
     ctx.textAlign='left';
     const legend=$('trend-legend'), values=$('trend-values'); legend.replaceChildren(); values.replaceChildren();
     if (kind === 'device') {
         for(let i=0;i+1<points.length;i++) {const a=points[i],b=points[i+1];ctx.fillStyle=b.at-a.at>180||!a.state||!b.state?'#89949d':a.state==='online'?'#299764':'#dc6262';ctx.fillRect(x(a.at),top+30,x(b.at)-x(a.at),40);}
-        legend.textContent='Green: online · Red: offline · Grey: unknown'; return;
+        legend.textContent='Green: online · Red: offline · Grey: unknown'; drawTrendAudit(report,ctx,x,top,bottom,legend); return;
     }
     const temperatures=points.flatMap(p=>[p.trend_temperature,p.trend_target,p.trend_target==null?null:p.trend_target-report.lower,p.trend_target==null?null:p.trend_target+report.upper]).filter(Number.isFinite);
+    if(showForecast) temperatures.push(...future.map(p=>p.temperature_c),forecast.baseline_temperature_c);
     const humidities=points.map(p=>p.humidity).filter(Number.isFinite);
     const min=temperatures.length?Math.floor(temperatures.reduce((a,b)=>Math.min(a,b),Infinity))-0.5:0, max=temperatures.length?Math.ceil(temperatures.reduce((a,b)=>Math.max(a,b),-Infinity))+0.5:30;
     const hmin=humidities.length?Math.max(0,Math.floor(Math.min(...humidities)/5)*5-5):0, hmax=humidities.length?Math.min(100,Math.ceil(Math.max(...humidities)/5)*5+5):100;
@@ -655,6 +693,19 @@ function drawPerformance(report, kind) {
         const scale=field==='humidity'?yh:y;ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2;ctx.setLineDash(field==='trend_target'?[5,4]:[]);
         for(let i=0;i<points.length;i++){const a=points[i],b=points[i+1];if(!Number.isFinite(a[field]))continue;ctx.fillRect(x(a.at)-1,scale(a[field])-1,2,2);if(!b||!Number.isFinite(b[field])||b.at-a.at>180)continue;ctx.beginPath();ctx.moveTo(x(a.at),scale(a[field]));if(field==='trend_target')ctx.lineTo(x(b.at),scale(a[field]));ctx.lineTo(x(b.at),scale(b[field]));ctx.stroke();}ctx.setLineDash([]);
     }
+    if (forecast) {
+        const button=node('button','Forecast (4h)','trend-forecast'); button.type='button'; button.setAttribute('aria-pressed',String(trendVisible.forecast)); button.onclick=()=>{trendVisible.forecast=!trendVisible.forecast;drawPerformance(report,kind);}; legend.append(button);
+        const fourth=forecast.hours?.find(p=>p.hours===4);
+        const item=node('div'); item.classList.add('trend-forecast'); item.append(node('small','Expected in 4h'),node('strong',formatValue(fourth?.temperature_c,'°C'))); item.title=forecast.reason||forecast.assumption||''; values.append(item);
+        if(showForecast){
+            ctx.fillStyle='#44c7ce10';ctx.fillRect(x(report.end),top,right-x(report.end),bottom-top);
+            ctx.strokeStyle='#89949d';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x(report.end),top);ctx.lineTo(x(report.end),bottom);ctx.stroke();
+            ctx.strokeStyle='#44c7ce';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();const anchor=Math.max(report.start,forecast.observation_at); const baseline=forecast.baseline_temperature_c+(forecast.rate_c_per_hour||0)*(anchor-forecast.observation_at)/3600;ctx.moveTo(x(anchor),y(baseline));
+            for(const p of future)ctx.lineTo(x(p.at),y(p.temperature_c));ctx.stroke();ctx.setLineDash([]);
+            ctx.fillStyle='#44c7ce';ctx.textAlign='center';ctx.fillText('Now',x(report.end),top-7);
+        }
+    }
+    drawTrendAudit(report,ctx,x,top,bottom,legend);
 }
 /** Expand the trend inside the modal, including browsers without fullscreen support. */
 function setTrendFull(on) {
@@ -684,6 +735,12 @@ async function loadPerformance() {
         const query = new URLSearchParams({kind, home, id, minutes: $('performance-days').value, comfort_minimum: $('comfort-minimum').value, settling: String(Number($('settling').value) * 60), ...(advanced && $('tolerance-scope').value === 'entity' ? {lower: $('performance-lower').value, upper: $('performance-upper').value} : {})});
         const {data} = await request('/api/v1/performance?' + query);
         if (sequence !== reportSequence || current !== generation || revision !== detailRevision || selected !== $('performance-entity').value || !$('entity-dialog').open) return;
+        if(detailTab==='graphs' && canAudit()){
+            try {const auditQuery=new URLSearchParams({scope:kind,home,id,from:String(Math.floor(data.start)),to:String(Math.ceil(data.end))});
+                const auditResponse=await request('/api/v1/audit?'+auditQuery);data.audit=auditResponse.data;
+            }catch(error){data.audit={error:error.message};}
+            if(sequence!==reportSequence||current!==generation||revision!==detailRevision||selected!==$('performance-entity').value||!$('entity-dialog').open||detailTab!=='graphs')return;
+        }
         const m = data.metrics;
         const percent = value => value == null ? 'N/A' : value.toFixed(2) + '%';
         const duration = seconds => `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m ${seconds % 60}s`;
@@ -846,6 +903,7 @@ function renderEntityControl(kind, entity) {
     delete panel.dataset.editPending;
     delete panel.dataset.controlLocked;
     panel.dataset.snapshot = JSON.stringify(entity);
+    $('entity-dialog').classList.toggle('zone-detail',kind==='zone');
     if (kind === 'zone') renderThermostat(panel, entity);
     else panel.append(node('p', 'Serial: ' + entity.serial), node('p', 'Connectivity: ' + (entity.online === true ? 'Online' : entity.online === false ? 'Offline' : 'Unknown')), node('p', 'Battery: ' + (entity.battery ?? 'Unknown')));
 }
@@ -879,6 +937,7 @@ function showDetail(tab) {
     const device = selected && JSON.parse(selected)[0] === 'device';
     if ((!advanced && ['metrics','configuration'].includes(tab)) || (tab === 'audit' && !canAudit()) || (device && tab === 'configuration')) tab = 'control';
     detailTab = tab;
+    $('entity-dialog').classList.toggle('control-view',tab==='control');
     detailRevision++;
     for (const b of document.querySelectorAll('[data-detail]')) {
         b.hidden = (!advanced && ['metrics','configuration'].includes(b.dataset.detail)) || (b.dataset.detail === 'audit' && !canAudit()) || (device && b.dataset.detail === 'configuration');

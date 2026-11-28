@@ -78,3 +78,11 @@ All existing authenticated inventory reads return the combined, deduplicated ten
 ### 0.5.1 home visibility
 
 `GET /api/v1/user/homes` returns `hidden_homes` and safe provider summaries with `homes` membership. `PUT /api/v1/user/homes` accepts `{"home_id":"123","visible":false}` to update one preference atomically. The existing `hidden_homes` list replacement remains supported. Provider summaries contain no credentials; provider administration remains admin-only. A home shared across accounts has one visibility preference per user.
+
+## Conditional room-temperature forecast (0.5.3-dev)
+
+`GET /api/v1/zones` and `GET /api/v1/zones/{id}` include `temperature_forecast` per zone. Add `?forecast=true` to `/api/v1/inventory` or `/api/v1/homes` (including home detail) to include it there; ordinary dashboard polling does not calculate forecasts. The zone `/api/v1/performance` report includes the same field, independent of the historical reporting range. Device reports and command responses are unchanged.
+
+`hours` contains four entries, each with `hours` (1–4), `at` (UTC Unix seconds), and `temperature_c` (Celsius or null). `as_of` is the calculation time; `observation_at` is the latest provider observation time, distinct from the sensor's measurement timestamp. `status` is `estimated`, `partial`, or `unavailable`, with a reason when a value cannot be estimated. The output also exposes the baseline, sample count, history span and slope in Celsius/hour.
+
+The first model fits a straight line to observations from up to two hours of recent history, using the most recent consistent power/setpoint regime and anchoring at the current observed temperature. It requires at least three samples spanning 30 minutes, and rejects retained/offline readings, observation gaps above 45 minutes, and a current provider snapshot older than 45 minutes. Repeated unchanged sensor values are valid. A power or setpoint change resets the usable history. It does not predict future schedules, changing heating demand, outdoor conditions, solar gain or thermal saturation. Do not interpret the estimate as a guaranteed outcome or use it alone to automate heating. The prediction is recalculated on read, not stored. Trend displays a separate dashed forecast through four hours ahead; the forecast does not affect measured KPI calculations.
