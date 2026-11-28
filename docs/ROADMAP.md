@@ -11,8 +11,9 @@ The original roadmap remains the source of long-term objectives. The new archite
 | 0.5.x follow-up | Advanced provider synchronization, quota detection, adaptive polling, Retry-After (still planned) |
 | 0.5.2 | Device grouping spacing, redesigned editable thermostat, 0.1°C setpoints, audit markers and event details in Trend |
 | 0.5.3 | Approved compact thermostat layout and 1-4 hour conditional temperature forecasts |
-| 0.5.4 | Tado X / Matter feasibility |
-| 0.5.5 | Stabilization and acceptance |
+| 0.5.4 | Unified Trend, Performance, Configuration and Audit visual design |
+| Future 0.5.x | Tado X / Matter feasibility (deferred) |
+| 0.5.5 | Unified main-page visual design; stabilization and acceptance follow |
 | 0.6.x | Advanced analytics: TIR, PID-like KPIs, availability, relationships, trends, diagnostics, reporting |
 | 0.7.x | Multi-user and multi-tenant administration, granular permissions, named API clients |
 | 0.8.x | Tado X, Matter/Thread, local-first and hybrid provider integration |

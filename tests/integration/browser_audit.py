@@ -8,7 +8,7 @@ if '--control-forecast' in sys.argv:
  with sync_playwright() as s:
   b=s.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
   page=b.new_page(viewport={'width':1280,'height':900},color_scheme='dark')
-  page.set_content((p/'app.html').read_text().replace('<link href="/style.css?v=0.5.3-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.3-dev">','<script>'))
+  page.set_content((p/'app.html').read_text().replace('<link href="/style.css?v=0.5.5-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.5-dev">','<script>'))
   page.add_style_tag(content=(p/'style.css').read_text())
   page.evaluate('''() => {window.fetch=async()=>({ok:false,status:401,json:async()=>({title:'mock'})});}''')
   page.add_script_tag(content=(p/'app.js').read_text())
@@ -26,7 +26,7 @@ if '--control-forecast' in sys.argv:
   page.locator('.target-temperature-input').press('Enter')
   assert page.locator('.target-temperature-input').input_value()=='21.7'
   page.evaluate('''() => {detailTab='graphs';document.getElementById('entity-dialog').classList.remove('control-view');document.getElementById('entity-control').hidden=true;document.getElementById('performance').hidden=false;document.getElementById('trend-view').hidden=false;const end=Math.floor(Date.now()/1000);const report={start:end-3600,end,lower:.2,upper:.2,points:[{at:end-60,trend_temperature:20.3,trend_target:21,humidity:54},{at:end,trend_temperature:20.4,trend_target:21,humidity:54}],temperature_forecast:{observation_at:end,baseline_temperature_c:20.4,rate_c_per_hour:.2,hours:[1,2,3,4].map(h=>({hours:h,at:end+h*3600,temperature_c:20.4+h*.2}))}};drawPerformance(report,'zone');}''')
-  assert page.locator('#trend-values .trend-forecast').inner_text().endswith('21.2°C')
+  assert page.locator('#trend-forecast-summary .trend-forecast').last.inner_text().endswith('21.2°C')
   page.locator('#trend-legend .trend-forecast').click()
   assert page.locator('#trend-legend .trend-forecast').get_attribute('aria-pressed')=='false'
   print('Browser fixture: compact thermostat, direct input, 0.1 step, and forecast legend passed')
@@ -88,18 +88,18 @@ with sync_playwright() as p:
   page.locator('#interface-mode').click()
   if mobile: page.locator('#mobile-menu').click()
   page.locator('[data-page=providers]').click()
-  expect(page.locator('#home-settings')).to_be_visible()
-  page.get_by_label('Fixture home',exact=True).uncheck()
-  expect(page.locator('#home-message')).to_have_text('Saved'); assert hidden==['1']
+  expect(page.locator('#provider-cards .provider-homes')).to_be_visible()
+  page.locator('#provider-cards').get_by_label('Fixture home',exact=True).uncheck()
+  expect(page.locator('#provider-feedback')).to_have_text('Saved'); assert hidden==['1']
   if mobile: page.locator('#mobile-menu').click()
   page.locator('[data-page=dashboard]').click()
   expect(page.get_by_text('Fixture room',exact=True)).to_have_count(0)
   page.reload(); expect(page.get_by_text('Fixture room',exact=True)).to_have_count(0)
   if mobile: page.locator('#mobile-menu').click()
   page.locator('[data-page=providers]').click()
-  expect(page.get_by_label('Fixture home',exact=True)).not_to_be_checked()
-  page.get_by_label('Fixture home',exact=True).check()
-  expect(page.locator('#home-message')).to_have_text('Saved'); assert hidden==[]
+  expect(page.locator('#provider-cards').get_by_label('Fixture home',exact=True)).not_to_be_checked()
+  page.locator('#provider-cards').get_by_label('Fixture home',exact=True).check()
+  expect(page.locator('#provider-feedback')).to_have_text('Saved'); assert hidden==[]
   if mobile: page.locator('#mobile-menu').click()
   page.locator('[data-page=dashboard]').click()
   expect(page.get_by_text('Fixture room',exact=True)).to_be_visible()
@@ -111,7 +111,7 @@ with sync_playwright() as p:
   page.get_by_text('Fixture room',exact=True).click(); expect(page.locator('[data-detail=audit]')).to_be_hidden(); page.locator('#entity-close').click()
   mobile=size['width']<500
   if mobile: page.locator('#mobile-menu').click()
-  page.locator('#interface-mode').click(); expect(page.locator('#interface-mode')).to_have_text('User mode')
+  page.locator('#interface-mode').click(); expect(page.locator('#interface-mode')).to_have_attribute('aria-label','User mode')
   if role=='viewer':
    expect(page.locator('[data-page=audit]')).to_be_hidden(); page.get_by_text('Fixture room',exact=True).click(); expect(page.locator('[data-detail=audit]')).to_be_hidden(); page.locator('#entity-close').click()
   else:
@@ -123,7 +123,7 @@ with sync_playwright() as p:
    if mobile: page.locator('#mobile-menu').click()
    page.locator('[data-page=devices]').click(); page.get_by_text('BRIDGE1',exact=True).click(); page.locator('[data-detail=audit]').click(); page.locator('#entity-audit-events summary').click(); expect(page.locator('#entity-audit-events')).to_contain_text('not proof of device initiation'); assert any(q.get('scope')==['device'] and q.get('id')==['BRIDGE1'] for p,q in requests if p.endswith('/audit')); page.locator('#entity-close').click()
    if mobile: page.locator('#mobile-menu').click()
-   page.locator('[data-page=providers]').click(); expect(page.locator('#last-discovery')).to_be_visible() if role=='admin' else expect(page.locator('#provider-admin')).to_be_hidden()
+   page.locator('[data-page=providers]').click(); expect(page.locator('#provider-cards .provider-card')).to_be_visible() if role=='admin' else expect(page.locator('#provider-admin')).to_be_hidden()
    if mobile: page.locator('#mobile-menu').click()
    page.locator('#theme').click()
   if mobile: page.locator('#mobile-menu').click()

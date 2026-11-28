@@ -119,3 +119,16 @@ Added time-weighted regulation and observed connectivity reliability metrics. No
 - Correct the control popup to the approved compact 460px design, including a central editable target, pencil, text tabs, round controls and accent-coloured status icons. Keep Performance and Configuration tabs, and wider analytical views.
 - Add local, conditional room-temperature estimates for 1, 2, 3 and 4 hours; expose through zone JSON and performance reports. Show a toggleable dashed forecast beyond Now in Trend.
 - Reuse local monitoring data; no new provider requests, automatic control or database migration.
+
+## 0.5.4-dev
+
+- Unified room and device analytical tabs with the approved compact Control design.
+- Trend: compact periods, current readings, toggleable four-hour forecast summary and audit cards.
+- Performance: time-in-range / availability arc, range breakdown and sampled temperature statistics; existing KPIs retained.
+- Configuration: tolerance illustration, scope buttons and grouped settings.
+- Audit: chronological activity cards with expandable original details, refresh and pagination.
+- No API contract or database migration changes. Matter feasibility deferred.
+
+## 0.5.5-dev
+- Unified main navigation, dashboard and device cards, overview counts, provider cards, global audit cards and API Explorer.
+- Existing detail popup design and backend behavior retained.

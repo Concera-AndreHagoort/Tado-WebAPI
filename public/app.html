@@ -7,7 +7,7 @@
   <title>
    Climate Gateway
   </title>
-  <link href="/style.css?v=0.5.3-dev" rel="stylesheet"/>
+  <link href="/style.css?v=0.5.5-dev" rel="stylesheet"/>
  </head>
  <body>
   <main>
@@ -65,11 +65,11 @@
 
 
     <p id="inventory-sync" class="muted" role="status"></p>
-    <section id="inventory"></section>
+    <div id="zone-overview" class="page-overview"></div><section id="inventory"></section>
     <section id="rooms" hidden>
     </section>
    </section>
-   <section hidden id="devices"><h2>Devices</h2><section id="device-list"></section></section>
+   <section hidden id="devices"><h2>Devices</h2><div id="device-overview" class="page-overview"></div><section id="device-list"></section></section>
    <dialog id="entity-dialog" aria-labelledby="entity-title">
    <div class="entity-heading"><h2 id="entity-title"></h2><button id="entity-close" type="button" aria-label="Close popup" title="Close">×</button></div>
    <nav aria-label="Entity details" id="entity-tabs"><button data-detail="control">Control</button><button data-detail="graphs">Trend</button><button data-detail="metrics">Performance</button><button data-detail="configuration">Configuration</button><button data-detail="audit" hidden>Audit</button></nav>
@@ -79,23 +79,21 @@
     <div class="panel">
      <select id="performance-entity" hidden aria-label="Selected entity"></select>
      <div id="trend-toolbar"><select id="performance-days" aria-label="Time range"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440" selected>24 hours</option><option value="10080">7 days</option><option value="43200">30 days</option></select><div id="trend-periods" aria-label="Time range"></div><button id="trend-full" type="button" aria-label="Fullscreen trend" title="Fullscreen trend">⛶</button></div>
-     <div id="entity-config"><div class="metrics"><div><label for="performance-lower">Lower tolerance (°C)</label><input id="performance-lower" type="number" min="0" max="5" step="0.1" value="0.2"></div><div><label for="performance-upper">Upper tolerance (°C)</label><input id="performance-upper" type="number" min="0" max="5" step="0.1" value="0.2"></div></div>
-     <label for="comfort-minimum">Minimum comfort setpoint (°C; lower targets excluded)</label><input id="comfort-minimum" type="number" min="0" max="30" step="0.1" value="10"><label for="settling">Settling exclusion (minutes)</label><input id="settling" type="number" min="0" max="1440" value="30" step="1"><label for="tolerance-scope">Save settings at level</label><select id="tolerance-scope"><option value="entity">Selected room</option><option value="home">Home</option><option value="tenant">Tenant</option></select><button id="tolerance-load">Load saved settings</button><button id="tolerance-save">Save tolerances</button><button id="tolerance-reset">Reset to inherited</button><p id="tolerance-status" role="status"></p></div>
+     <div id="entity-config"><h3 class="detail-section-title">Temperature tolerance</h3><p class="muted">Define the acceptable temperature range around the target temperature.</p><div id="tolerance-visual"></div><div class="metrics"><div><label for="performance-lower">Lower tolerance (°C)</label><input id="performance-lower" type="number" min="0" max="5" step="0.1" value="0.2"></div><div><label for="performance-upper">Upper tolerance (°C)</label><input id="performance-upper" type="number" min="0" max="5" step="0.1" value="0.2"></div></div>
+     <h3 class="detail-section-title separated">Performance settings</h3><label for="comfort-minimum">Minimum comfort setpoint (°C)</label><input id="comfort-minimum" type="number" min="0" max="30" step="0.1" value="10"><p class="field-help">Lower targets are excluded from comfort calculations.</p><label for="settling">Settling exclusion (minutes)</label><input id="settling" type="number" min="0" max="1440" value="30" step="1"><p class="field-help">Exclude the settling period following target temperature changes.</p><h3 class="detail-section-title separated">Configuration scope</h3><label for="tolerance-scope" class="visually-hidden">Save settings at level</label><select id="tolerance-scope"><option value="entity">Selected room</option><option value="home">Home</option><option value="tenant">Tenant</option></select><div id="tolerance-scopes" class="detail-segments"></div><p class="field-help">Settings can be inherited from the home or tenant.</p><div class="configuration-actions"><button id="tolerance-reset">Reset to inherited</button><button id="tolerance-load">Load saved</button><button id="tolerance-save">Save settings</button></div><p id="tolerance-status" role="status"></p></div>
      <p id="report-note" class="muted">Report overrides are temporary until saved. Device temperature reporting requires individual sensor data. Unknown and inactive periods are excluded from TIR.</p>
     </div>
     <div id="performance-result" class="panel" role="status"></div>
-    <div id="trend-view"><canvas id="performance-chart" width="900" height="480" aria-label="Historical temperature, humidity or connectivity trend"></canvas><div id="trend-legend"></div><div id="trend-values"></div><div id="trend-audit-events" class="audit-events"></div><p id="trend-status" role="status">Live · 60s</p></div>
+    <div id="trend-view"><div id="trend-values"></div><canvas id="performance-chart" width="900" height="480" aria-label="Historical temperature, humidity or connectivity trend"></canvas><div id="trend-legend"></div><div id="trend-forecast-summary" hidden></div><div id="trend-audit-events" class="audit-events"></div><p id="trend-status" role="status">Live · 60s</p></div>
    </section>
-   <section id="entity-audit" hidden><div id="entity-audit-events" class="audit-events" role="status"></div><button id="entity-audit-more" hidden>Load more</button></section>
+   <section id="entity-audit" hidden><div class="detail-section-heading"><h3>Activity history</h3><button id="entity-audit-refresh" type="button" aria-label="Refresh audit history" title="Refresh audit history">↻</button></div><div id="entity-audit-events" class="audit-events" role="status"></div><button id="entity-audit-more" hidden>Load more</button></section>
    </dialog>
    <section hidden="" id="providers">
     <h2>
      Connected providers
-    </h2>
-    <section class="panel" hidden="" id="tado">
-     <h3>
-      Tado Gen 1
-     </h3>
+    </h2><button id="provider-add-open" class="page-primary" type="button" hidden>+ Add provider</button>
+    <div id="provider-cards"></div><p id="provider-feedback" role="status"></p><section class="panel" hidden="" id="tado">
+     <details id="provider-details"><summary>Provider management &amp; authorization</summary>
      <label>Provider account <select id="provider-account"></select></label><div id="provider-admin"><label>New account name <input id="provider-name" maxlength="150"/></label><button id="provider-add" type="button">Add Tado account</button>
      <p id="tado-status" role="status">
      </p>
@@ -156,10 +154,10 @@
       <pre id="tado-data"></pre>
      </details>
      </div>
-     <section id="home-settings" hidden><h4>Visible homes</h4><p class="muted">Select homes to display. Hidden homes are still monitored.</p><div id="home-options"></div><p id="home-message" role="status"></p></section>
+     </details><section id="home-settings" hidden><h4>Visible homes</h4><p class="muted">Select homes to display. Hidden homes are still monitored.</p><div id="home-options"></div><p id="home-message" role="status"></p></section>
     </section>
    </section>
-   <section hidden id="audit"><h2>Audit</h2><div class="audit-filters">
+   <section hidden id="audit"><div class="page-heading"><h2>Activity history</h2></div><div class="audit-filters"><label>Home<select id="audit-home"><option value="">All homes</option></select></label>
      <label>Period<select id="audit-period"><option value="0">All time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label>
      <label>Origin<select id="audit-origin"><option value="">All origins</option><option value="gateway_webapp">WebApp</option><option value="gateway_api">Gateway API</option><option value="external_provider">External provider</option><option value="unknown">Unknown</option></select></label>
      <label>Action<select id="audit-action"><option value="">All actions</option><option value="command_intent">Command intent</option><option value="command_result">Command result</option><option value="setting_observed">Observed setting</option><option value="device_observed">Device state change</option><option value="tolerance_save">Save tolerance</option><option value="tolerance_reset">Reset tolerance</option><option value="simulator_setpoint">Simulator setpoint</option><option value="simulator_mode">Simulator mode</option></select></label>
@@ -167,13 +165,11 @@
      <button id="audit-refresh">Refresh audit</button>
     </div><div id="audit-events" class="audit-events" role="status"></div><button id="audit-more" hidden>Load more</button></section>
    <section hidden="" id="api">
-    <h2>
-     API Explorer
-    </h2>
+    <div class="page-heading"><h2>API Explorer</h2><span class="authenticated">✓ Authenticated</span></div>
     <p class="muted">
      Requests use your current Climate Gateway credentials.
     </p>
-    <div class="panel">
+    <div class="panel api-request"><h3>Request</h3>
      <label for="endpoint">
       Endpoint
      </label>
@@ -240,10 +236,10 @@
     </div>
    </section>
    <footer>
-    Climate Gateway · v0.5.3-dev
+    Climate Gateway · v0.5.5-dev
    </footer>
   </main>
-  <script src="/app.js?v=0.5.3-dev">
+  <script src="/app.js?v=0.5.5-dev">
   </script>
  </body>
 </html>

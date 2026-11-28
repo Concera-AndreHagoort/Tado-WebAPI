@@ -1,6 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let key = '', generation = 0, sessionActive = false;
+let providerStatuses = new Map(), pageHomes = [];
 let providerAccount = '', homePreferences = [], homeProviders = [], homeSaving = false, providerSequence = 0, homeLabels = new Map();
 let writeRefresh = Promise.resolve(), pendingWrites = 0, inventorySequence = 0;
 /** Update authenticated navigation and controls. */
@@ -11,7 +12,7 @@ function authUI(connected) { $('tado').hidden = !connected; $('navigation').hidd
 else if (['dashboard', 'devices', 'providers', 'api', 'audit'].every(p => $(p).hidden))
     showPage('dashboard'); $('auth-form').hidden = connected; $('disconnect').hidden = !connected; $('dashboard-refresh').hidden = !connected; $('sync-message').hidden = !connected; }
 /** Clear in-memory credentials and rendered account data. */
-function resetAuth() { providerAccount=''; homePreferences=[]; homeProviders=[]; homeSaving=false; providerSequence++; homeLabels.clear(); $('home-options').dataset.signature=''; $('home-options').replaceChildren(); $('provider-account').replaceChildren(); $('provider-name').value=''; $('home-message').textContent=''; $('home-settings').hidden=true; closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('sync-message').textContent = ''; $('inventory-sync').textContent = ''; $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren(); $('inventory').replaceChildren(); $('device-list').replaceChildren(); $('audit-events').replaceChildren(); $('audit-more').hidden = true; $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
+function resetAuth() { providerStatuses.clear(); pageHomes=[]; for(const id of ['provider-cards','zone-overview','device-overview']) $(id).replaceChildren(); $('provider-cards').dataset.signature=''; $('audit-home').replaceChildren(new Option('All homes','')); delete $('audit-home').dataset.signature; $('provider-feedback').textContent=''; $('provider-details').open=false; providerAccount=''; homePreferences=[]; homeProviders=[]; homeSaving=false; providerSequence++; homeLabels.clear(); $('home-options').dataset.signature=''; $('home-options').replaceChildren(); $('provider-account').replaceChildren(); $('provider-name').value=''; $('home-message').textContent=''; $('home-settings').hidden=true; closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('sync-message').textContent = ''; $('inventory-sync').textContent = ''; $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren(); $('inventory').replaceChildren(); $('device-list').replaceChildren(); $('audit-events').replaceChildren(); $('audit-more').hidden = true; $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
 /** Read and remove API key from the browser URL. */
 function urlKey() { const url = new URL(window.location.href); const fragment = new URLSearchParams(url.hash.slice(1)); const present = fragment.has('api_key') || url.searchParams.has('api_key'); if (!present)
     return null; const value = fragment.get('api_key') ?? url.searchParams.get('api_key'); fragment.delete('api_key'); url.searchParams.delete('api_key'); url.hash = fragment.toString(); history.replaceState(null, '', url.pathname + url.search + url.hash); return value; }
@@ -140,17 +141,20 @@ async function tadoStatus() { const current = generation, sequence = ++providerS
     homePreferences=preferences.hidden_homes;
     homeProviders=preferences.providers || [];
     const accounts=homeProviders.filter(a=>userRole==='admin' || a.connected);
-    $('provider-admin').hidden=userRole!=='admin';
+    $('provider-admin').hidden=userRole!=='admin';$('provider-add-open').hidden=userRole!=='admin';$('provider-details').hidden=userRole!=='admin';
     const select=$('provider-account');
     if (!accounts.some(a=>a.id===providerAccount)) providerAccount=accounts[0]?.id || '';
     select.replaceChildren();
     for (const account of accounts) { const option=node('option',account.name + (account.connected?' (connected)':'')); option.value=account.id; select.append(option); }
     select.value=providerAccount;
     renderHomeOptions();
-    if (userRole !== 'admin') return;
+    if (userRole !== 'admin') { providerStatuses.clear(); renderProviderCards(); return; }
+    const results=await Promise.all(accounts.map(async account=>{try{return [account.id,(await request(providerPath('status',account.id))).data];}catch(error){return [account.id,{error:error.message}];}}));
+    if(current!==generation || sequence!==providerSequence)return;
+    providerStatuses=new Map(results); renderProviderCards();
     if (!providerAccount) { $('tado-status').textContent='Add a provider account to begin'; for (const action of ['start','poll','refresh','force','disconnect']) $('tado-'+action).disabled=true; return; }
     const selected=providerAccount;
-    const { data: d } = await request(providerPath('status', selected));
+    const d = providerStatuses.get(selected); if(!d || d.error){for(const action of ['start','poll','refresh','force','disconnect'])$('tado-'+action).disabled=true;throw Error(d?.error || 'Status unavailable');}
     if (selected!==providerAccount || sequence!==providerSequence || current!==generation) return;
     $('tado-start').disabled=false; $('tado-poll').disabled=false; $('tado-disconnect').disabled=false;
     if (current !== generation)
@@ -257,7 +261,9 @@ function renderJson(payload) {
         offset = match.index + token.length;
     }
     output.append(document.createTextNode(json.slice(offset)));
-    $('copy').disabled = false;
+    const lines=Array.from(output.childNodes);let line=node('span','','json-line');const fragment=document.createDocumentFragment();fragment.append(line);
+    for(const part of lines){const chunks=part.textContent.split('\n');chunks.forEach((chunk,i)=>{if(i){fragment.append(document.createTextNode('\n'));line=node('span','','json-line');fragment.append(line);}if(chunk)line.append(part.nodeType===1?node('span',chunk,part.className):document.createTextNode(chunk));});}
+    output.replaceChildren(fragment);$('copy').disabled = false;
 }
 $('copy').onclick = async () => { try {
     await navigator.clipboard.writeText($('response').textContent);
@@ -285,12 +291,29 @@ function tileLabel(state) {
 /** Create a local SVG icon without external assets or HTML injection. */
 function icon(name, label) {
     const paths = {
+        house:'M3 10 12 3l9 7v11h-7v-7h-4v7H3Z',
+        cloud:'M6 18a5 5 0 0 1-1-10 7 7 0 0 1 13-1 5.5 5.5 0 0 1 0 11Z',
+        battery:'M2 7h18v10H2Z M22 10v4 M5 10h12v4H5Z',
+        'battery-low':'M2 7h18v10H2Z M22 10v4 M5 10h3v4H5Z',
+        router:'M3 14h18v6H3Z M7 17h.01 M11 17h.01 M6 14V5 M18 14V5',
+        refresh:'M20 7a9 9 0 1 0 1 9 M20 2v5h-5',
+        user:'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M4 21v-3a8 8 0 0 1 16 0v3',
+        sun:'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2',
+        logout:'M10 3H3v18h7 M9 12h13 M17 7l5 5-5 5',
+        terminal:'M3 5h18v14H3Z M7 9l3 3-3 3 M13 15h4',
+        code:'M8 6l-6 6 6 6 M16 6l6 6-6 6 M14 4l-4 16',
+        play:'M6 3l15 9-15 9Z',
+        copy:'M8 8h13v13H8Z M16 8V3H3v13h5',
         flame: 'M12 22c-5 0-8-3-8-7 0-4 3-7 5-9 0 3 2 4 3 4 2-3 2-6 1-8 5 4 7 8 7 13 0 4-3 7-8 7Z',
         thermometer: 'M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0Z M12 8v9',
         snowflake: 'M12 2v20 M3 7l18 10 M3 17L21 7 M9 4l3 3 3-3 M9 20l3-3 3 3',
         'wifi-off': 'M2 2l20 20 M3 9a15 15 0 0 1 4-3 M11 5a15 15 0 0 1 10 4 M6 13a10 10 0 0 1 4-2 M14 11l4 2 M9 17a5 5 0 0 1 6 0 M12 21h.01',
         wifi: 'M3 9a15 15 0 0 1 18 0 M6 13a10 10 0 0 1 12 0 M9 17a5 5 0 0 1 6 0 M12 21h.01',
         droplet: 'M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13Z',
+        target: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10 M12 12h.01',
+        settings: 'M4 6h16 M4 12h16 M4 18h16 M8 4v4 M16 10v4 M10 16v4',
+        chart: 'M3 3v18h18 M6 15l5-5 4 3 6-7',
+        layers: 'M12 3 2 9l10 6 10-6-10-6 M2 13l10 6 10-6 M2 17l10 6 10-6',
         unknown: 'M9 8a3 3 0 1 1 5 2c-2 1-2 2-2 4 M12 19h.01'
     };
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -470,12 +493,14 @@ async function loadInventory(refreshPopup = false, command = null) {
         homeLabels=new Map(data.homes.map(h=>[h.id,h.name]));
         homeProviders=preferences.providers || [];
         renderHomeOptions();
+        pageHomes=data.homes; renderProviderCards(); updateAuditHomes();
         const visibleHomes=data.homes.filter(h=>!homePreferences.includes(h.id));
+        renderPageOverviews(visibleHomes);
         updatePerformanceEntities(visibleHomes);
         container.replaceChildren();
         $('device-list').replaceChildren();
         for (const home of visibleHomes) {
-            container.append(node('h2', home.name));
+            container.append(pageHomeHeading(home.name,home.zones.length+(home.zones.length===1?' zone':' zones')));
             const grid = node('div', '', 'inventory-grid');
             for (const zone of home.zones) {
                 const state = zoneTileState(zone);
@@ -488,7 +513,7 @@ async function loadInventory(refreshPopup = false, command = null) {
                 const humidity = node('span', '', 'tile-indicator');
                 humidity.append(icon('droplet', 'Humidity'), sensorReading(zone, 'humidity', '%'));
                 bottom.append(humidity);
-                card.append(bottom);
+                card.append(bottom,node('div','','zone-status-bar'));
                 card.setAttribute('aria-label', zone.name + ', ' + tileLabel(state));
                 attachEntity(card, 'zone', home, zone);
                 grid.append(card);
@@ -536,24 +561,60 @@ async function saveHomeVisibility(id, visible) {
 }
 
 /** Render provider-reported connectivity, without inventing historical uptime. */
+/** Main-page presentation uses local inventory and account status only. */
+function pageHomeHeading(name,count) {
+    const heading=node('div','','page-home-heading'); heading.append(icon('house','Home'),node('h3',name),node('small',count)); return heading;
+}
+function overviewItem(label,value,glyph,state='normal') {
+    const item=node('div','','overview-item state-'+state); item.append(icon(glyph,label),node('strong',String(value)),node('small',label));return item;
+}
+function renderPageOverviews(homes) {
+    const zones=homes.flatMap(h=>h.zones),devices=homes.flatMap(h=>h.devices);
+    $('zone-overview').replaceChildren(overviewItem('Homes',homes.length,'house'),overviewItem('Heating',zones.filter(z=>zoneTileState(z)==='heating').length,'flame','warning'),overviewItem('Online zones',zones.filter(z=>z.connectivity==='ONLINE').length+'/'+zones.length,'wifi'),overviewItem('Offline',zones.filter(z=>z.connectivity==='OFFLINE').length,'wifi-off','alert'));
+    $('device-overview').replaceChildren(overviewItem('Connected',devices.filter(d=>d.online===true).length,'wifi'),overviewItem('Offline',devices.filter(d=>d.online===false).length,'wifi-off','alert'),overviewItem('Low battery',devices.filter(lowBattery).length,'battery-low','warning'));
+}
+function lowBattery(d) {return typeof d.battery==='string' && ['LOW','CRITICAL','VERY_LOW'].includes(d.battery.toUpperCase());}
+function updateAuditHomes(){
+    const select=$('audit-home'),old=select.value,homes=pageHomes.filter(h=>!homePreferences.includes(h.id));
+    const signature=JSON.stringify(homes.map(h=>[h.id,h.name]));if(select.dataset.signature===signature)return;select.dataset.signature=signature;
+    select.replaceChildren(new Option('All homes',''),...homes.map(h=>new Option(h.name,h.id)));select.value=homes.some(h=>h.id===old)?old:'';
+}
+function renderProviderCards(){
+    const root=$('provider-cards');const accounts=homeProviders.filter(a=>userRole==='admin'||a.connected);
+    const signature=JSON.stringify([accounts,[...providerStatuses],homePreferences,homeSaving,pageHomes.map(h=>[h.id,h.zones.length]),userRole]);
+    if(root.dataset.signature===signature)return;root.dataset.signature=signature;root.replaceChildren();
+    for(const a of accounts){
+        const status=providerStatuses.get(a.id),card=node('article','','provider-card');card.dataset.account=a.id;
+        const heading=node('div','','provider-card-heading'), emblem=node('div','','provider-emblem'),title=node('div');emblem.append(icon('cloud','Provider'));title.append(node('h3',a.name),node('small','Tado · Cloud API'));heading.append(emblem,title,node('span',a.connected?'✓ Connected':'Not connected',a.connected?'state-normal':'muted'));card.append(heading);
+        const members=a.homes||[],known=members.map(h=>pageHomes.find(x=>x.id===h.id));
+        const stats=node('div','','provider-stats');for(const [label,value] of [['Homes',members.length],['Zones',known.every(Boolean)?known.reduce((n,h)=>n+h.zones.length,0):'—'],['API requests today',status?.quota_used??'—']]){const item=node('div');item.append(node('strong',String(value)),node('small',label));stats.append(item);}card.append(stats);
+        if(a.connected){const section=node('section','','provider-homes');const title=node('h4');title.append(icon('house','Home'),document.createTextNode(' Visible homes'));section.append(title);for(const home of members){const label=node('label'),input=document.createElement('input');input.type='checkbox';input.checked=!homePreferences.includes(home.id);input.disabled=homeSaving;input.onchange=async()=>{if(homeSaving||busy){input.checked=!homePreferences.includes(home.id);return;}const current=generation;const visible=input.checked;const result=saveHomeVisibility(home.id,visible);renderProviderCards();await result;if(current!==generation)return;renderProviderCards();$('provider-feedback').textContent=$('home-message').textContent;};label.append(input,document.createTextNode(home.name));section.append(label);}section.append(node('p','Hidden homes continue to be monitored.','muted'));card.append(section);}
+        const actions=node('div','','provider-card-actions');actions.append(node('small','Last synchronized: '+(a.cache_at?new Date(a.cache_at*1000).toLocaleString():'Never')));
+        if(userRole==='admin'){
+            const actionButton=(label,action,cls='')=>{const b=node('button',label,cls);b.type='button';b.onclick=async()=>{if(busy||homeSaving)return;providerAccount=a.id;$('provider-account').value=a.id;$('tado-link').hidden=true;$('tado-message').textContent='';$('tado-data').textContent='';await tadoStatus();if(providerAccount!==a.id||busy||!sessionActive)return;const target=$('tado-'+action);if(!target.disabled&&!target.hidden){const current=generation;await target.onclick();if(current===generation)$('provider-feedback').textContent=$('tado-message').textContent;}};return b;};
+            const manage=node('button','Manage','page-secondary');manage.onclick=async()=>{if(busy||homeSaving)return;providerAccount=a.id;$('provider-account').value=a.id;$('tado-link').hidden=true;$('tado-message').textContent='';$('tado-data').textContent='';await tadoStatus();if(!sessionActive||providerAccount!==a.id)return;$('provider-details').open=true;$('provider-details').scrollIntoView({block:'nearest'});};actions.append(manage);
+            if(a.connected){const disconnect=actionButton('Disconnect','disconnect','provider-danger');const refresh=actionButton('↻ Refresh','refresh','page-primary');disconnect.disabled=!status||!!status.error;refresh.disabled=!status||!!status.error||status.quota_used>=status.quota_limit;actions.append(disconnect,refresh);}else{const connect=actionButton('Connect','start','page-primary');connect.onclick=async()=>{await manage.onclick();if(providerAccount===a.id&&!busy&&!$('tado-start').disabled)await $('tado-start').onclick();};actions.append(connect);}
+        }card.append(actions);root.append(card);
+    }
+    if(!accounts.length)root.append(node('p','No provider accounts connected.','muted'));
+}
+
 function renderDevices(home) {
     const container = $('device-list');
     const online = home.devices.filter(device => device.online === true).length;
     const offline = home.devices.filter(device => device.online === false).length;
-    container.append(node('h3', home.name, 'device-home-heading'));
-    container.append(node('p', `${home.devices.length} devices · ${online} online · ${offline} offline · ${home.devices.length - online - offline} unknown`));
-    const grid = node('div', '', 'inventory-grid');
-    const names = {IB01: 'Internet Bridge', BR02: 'Extension Kit', SU02: 'Smart Thermostat', SU02B: 'Smart Thermostat', RU02: 'Room Unit', VA02: 'Radiator Thermostat'};
-    for (const device of home.devices) {
-        const state = device.online === true ? 'Online' : device.online === false ? 'Offline' : 'Unknown';
-        const card = node('article', '', 'room device-card ' + (state === 'Offline' ? 'issue' : ''));
-        const heading = node('div', '', 'tile-heading');
-        heading.append(node('h3', names[device.type] ?? device.type ?? 'Unknown device'), icon(state === 'Offline' ? 'wifi-off' : state === 'Online' ? 'wifi' : 'unknown', state));
-        card.append(heading, node('p', device.serial ?? '—', 'device-serial'));
-        card.setAttribute('aria-label', (names[device.type] ?? device.type ?? 'Device') + ', ' + state);
-        if (state === 'Offline') card.classList.add('device-offline');
-        attachEntity(card, 'device', home, device);
-        grid.append(card);
+    container.append(pageHomeHeading(home.name,home.devices.length+(home.devices.length===1?' device · ':' devices · ')+online+' online · '+offline+' offline'));
+    const grid=node('div','','inventory-grid');
+    const names={IB01:'Internet Bridge',BR02:'Extension Kit',SU02:'Smart Thermostat',SU02B:'Smart Thermostat',RU02:'Room Unit',VA02:'Radiator Thermostat'};
+    for(const device of home.devices){
+        const state=device.online===true?'Online':device.online===false?'Offline':'Unknown',card=node('article','','room device-card');
+        const heading=node('div','','device-card-heading'),info=node('div'),name=names[device.type]??device.type??'Unknown device';
+        info.append(node('h3',name),node('small',device.serial??'—'));if(device.room_name)info.append(node('small',device.room_name));else if(device.type==='IB01')info.append(node('small','Gateway'));
+        const glyph=icon(device.type==='IB01'?'router':'thermometer',name);if(state==='Offline')glyph.classList.add('state-alert');heading.append(glyph,info,node('span','›','muted'));card.append(heading);
+        const bottom=node('div','','device-card-status'),connection=node('span','','state-'+(state==='Offline'?'alert':state==='Online'?'normal':'unknown')),battery=node('span','','state-'+(lowBattery(device)?'warning':'unknown'));
+        connection.append(icon(state==='Online'?'wifi':state==='Offline'?'wifi-off':'unknown',state),document.createTextNode(state.toUpperCase()));battery.append(icon(lowBattery(device)?'battery-low':'battery','Battery'),document.createTextNode(device.battery??'—'));bottom.append(connection,battery);card.append(bottom);
+        if(device.connection_at){const stamp=new Date(device.connection_at);if(Number.isFinite(stamp.getTime()))card.title='Last connection: '+stamp.toLocaleString();}
+        card.setAttribute('aria-label',name+', '+state);attachEntity(card,'device',home,device);grid.append(card);
     }
     container.append(grid);
 }
@@ -640,9 +701,9 @@ function drawTrendAudit(report,ctx,x,top,bottom,legend) {
     button.onclick=()=>{trendVisible.audit=!trendVisible.audit;drawPerformance(report,trendKind);}; legend.append(button);
     if (!trendVisible.audit) return;
     if(report.audit.error){list.append(node('p','Audit unavailable: '+report.audit.error));return;}
-    list.append(node('p','Audit markers show observation time.','muted'));
+    list.append(node('h3','Recent events','detail-section-title'),node('p','Audit markers show observation time.','field-help'));
     ctx.strokeStyle='#d58b40';ctx.lineWidth=1;ctx.setLineDash([3,3]);
-    for(const event of report.audit.events){const at=Number(event.observed_at);if(!Number.isFinite(at)||at<report.start||at>report.end)continue;ctx.beginPath();ctx.moveTo(x(at),top);ctx.lineTo(x(at),bottom);ctx.stroke();list.append(renderAuditEvent(event,trendKind==='device'));}
+    for(const event of report.audit.events){const at=Number(event.observed_at);if(!Number.isFinite(at)||at<report.start||at>report.end)continue;ctx.beginPath();ctx.moveTo(x(at),top);ctx.lineTo(x(at),bottom);ctx.stroke();list.append(renderAuditEvent(event,trendKind==='device',true));}
     ctx.setLineDash([]);
     if(!report.audit.events.length)list.append(node('p','No audit events in this period.'));
     if(report.audit.next_cursor)list.append(node('p','Showing the latest 100 audit events. Select a shorter period for more detail.'));
@@ -667,10 +728,11 @@ function drawPerformance(report, kind) {
     for (let i=0;i<=4;i++) {
         const at = report.start + (chartEnd-report.start)*i/4;
         ctx.textAlign = i===0?'left':i===4?'right':'center';
-        ctx.fillText(i===4&&!showForecast?'Now':new Date(at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}), x(at), height-8);
+        const label=i===4?(showForecast?'+4h':'Now'):(report.end-report.start>86400?new Date(at*1000).toLocaleDateString([], {day:'numeric',month:'short'}):new Date(at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}));
+        ctx.fillText(label, x(at), height-8);
     }
     ctx.textAlign='left';
-    const legend=$('trend-legend'), values=$('trend-values'); legend.replaceChildren(); values.replaceChildren();
+    const legend=$('trend-legend'), values=$('trend-values'), forecastSummary=$('trend-forecast-summary'); legend.replaceChildren(); values.replaceChildren(); forecastSummary.replaceChildren(); forecastSummary.hidden=true;
     if (kind === 'device') {
         for(let i=0;i+1<points.length;i++) {const a=points[i],b=points[i+1];ctx.fillStyle=b.at-a.at>180||!a.state||!b.state?'#89949d':a.state==='online'?'#299764':'#dc6262';ctx.fillRect(x(a.at),top+30,x(b.at)-x(a.at),40);}
         legend.textContent='Green: online · Red: offline · Grey: unknown'; drawTrendAudit(report,ctx,x,top,bottom,legend); return;
@@ -688,21 +750,31 @@ function drawPerformance(report, kind) {
         const button=node('button',label);button.type='button';button.classList.add('trend-'+field);button.setAttribute('aria-pressed',String(trendVisible[field]));button.onclick=()=>{trendVisible[field]=!trendVisible[field];drawPerformance(report,kind);};legend.append(button);
         if(field==='band')continue;
         const last=points.at(-1), v=last&&report.end-last.at<=180?last[field]:null;
-        const item=node('div');item.append(node('small',label),node('strong',v==null?'—':v.toFixed(field==='humidity'?0:1)+(field==='humidity'?'%':'°C')));item.classList.add('trend-'+field);values.append(item);
+        const item=node('div');item.append(icon(field==='humidity'?'droplet':field==='trend_target'?'target':'thermometer',label),node('strong',v==null?'—':v.toFixed(field==='humidity'?0:1)+(field==='humidity'?'%':'°C')),node('small',field==='trend_temperature'?'Room temperature':field==='trend_target'?'Target temperature':label));item.classList.add('trend-'+field);values.append(item);
         if(!trendVisible[field])continue;
         const scale=field==='humidity'?yh:y;ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2;ctx.setLineDash(field==='trend_target'?[5,4]:[]);
         for(let i=0;i<points.length;i++){const a=points[i],b=points[i+1];if(!Number.isFinite(a[field]))continue;ctx.fillRect(x(a.at)-1,scale(a[field])-1,2,2);if(!b||!Number.isFinite(b[field])||b.at-a.at>180)continue;ctx.beginPath();ctx.moveTo(x(a.at),scale(a[field]));if(field==='trend_target')ctx.lineTo(x(b.at),scale(a[field]));ctx.lineTo(x(b.at),scale(b[field]));ctx.stroke();}ctx.setLineDash([]);
     }
     if (forecast) {
         const button=node('button','Forecast (4h)','trend-forecast'); button.type='button'; button.setAttribute('aria-pressed',String(trendVisible.forecast)); button.onclick=()=>{trendVisible.forecast=!trendVisible.forecast;drawPerformance(report,kind);}; legend.append(button);
-        const fourth=forecast.hours?.find(p=>p.hours===4);
-        const item=node('div'); item.classList.add('trend-forecast'); item.append(node('small','Expected in 4h'),node('strong',formatValue(fourth?.temperature_c,'°C'))); item.title=forecast.reason||forecast.assumption||''; values.append(item);
+        if(trendVisible.forecast){
+            forecastSummary.hidden=false;
+            forecastSummary.append(node('h3','Expected room temperature','detail-section-title'));
+            const grid=node('div','','forecast-grid');
+            for(let hour=1;hour<=4;hour++){
+                const point=forecast.hours?.find(p=>p.hours===hour), item=node('div','','trend-forecast');
+                item.append(node('small','+'+hour+'h'+(hour===4?' · Expected in 4h':'')),node('strong',formatValue(point?.temperature_c,'°C'))); grid.append(item);
+            }
+            forecastSummary.append(grid);
+            if(!future.length)forecastSummary.append(node('p',forecast.reason||'Forecast unavailable','field-help'));
+            forecastSummary.title=forecast.assumption||'';
+        }
         if(showForecast){
             ctx.fillStyle='#44c7ce10';ctx.fillRect(x(report.end),top,right-x(report.end),bottom-top);
             ctx.strokeStyle='#89949d';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x(report.end),top);ctx.lineTo(x(report.end),bottom);ctx.stroke();
-            ctx.strokeStyle='#44c7ce';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();const anchor=Math.max(report.start,forecast.observation_at); const baseline=forecast.baseline_temperature_c+(forecast.rate_c_per_hour||0)*(anchor-forecast.observation_at)/3600;ctx.moveTo(x(anchor),y(baseline));
+            ctx.strokeStyle=getComputedStyle(canvas).getPropertyValue('--forecast-color').trim()||'#a5d6c7';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();const anchor=Math.max(report.start,forecast.observation_at); const baseline=forecast.baseline_temperature_c+(forecast.rate_c_per_hour||0)*(anchor-forecast.observation_at)/3600;ctx.moveTo(x(anchor),y(baseline));
             for(const p of future)ctx.lineTo(x(p.at),y(p.temperature_c));ctx.stroke();ctx.setLineDash([]);
-            ctx.fillStyle='#44c7ce';ctx.textAlign='center';ctx.fillText('Now',x(report.end),top-7);
+            ctx.fillStyle=getComputedStyle(canvas).getPropertyValue('--forecast-color').trim()||'#a5d6c7';ctx.textAlign='center';ctx.fillText('Now',x(report.end),top-7); const last=future.at(-1);ctx.beginPath();ctx.arc(x(last.at),y(last.temperature_c),3,0,2*Math.PI);ctx.fill();ctx.textAlign='right';ctx.fillText(last.temperature_c.toFixed(1)+'°',Math.min(right,x(last.at))-4,Math.max(top+12,y(last.temperature_c)-8));
         }
     }
     drawTrendAudit(report,ctx,x,top,bottom,legend);
@@ -777,6 +849,7 @@ async function loadPerformance() {
             paragraph.remove();
         }
         result.append(cards);
+        renderPerformanceSummary(result,data,kind);
         drawPerformance(data, kind);
         $('trend-status').textContent = 'Live · 60s';
     } catch (error) {
@@ -784,6 +857,46 @@ async function loadPerformance() {
     } finally { if(sequence===reportSequence) reportPending=false; }
 }
 
+
+/** Shared arc presentation; keep the underlying report metrics unchanged. */
+function renderPerformanceSummary(result,data,kind){
+    const m=data.metrics, total=kind==='zone'?m.in_range+m.below+m.above:0;
+    const value=kind==='zone'?(total?100*m.in_range/total:null):m.availability_percentage;
+    const summary=node('div','','performance-summary'), gauge=node('div','','performance-gauge');
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 280 192');svg.setAttribute('aria-hidden','true');
+    for(const active of [false,true]){if(active&&value==null)continue;const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d','M45 167 A115 115 0 1 1 235 167');path.setAttribute('class',active?'gauge-active':'gauge-track');if(active){path.setAttribute('pathLength','100');path.setAttribute('stroke-dasharray',Math.max(0,Math.min(100,value))+' 100');}svg.append(path);}
+    const center=node('div','','gauge-center');center.append(node('small',kind==='zone'?'Time in range':'Availability'),node('strong',value==null?'N/A':value.toFixed(1)+'%'),node('small',kind==='zone'?'Within configured tolerance':'Observed connectivity'));gauge.append(svg,center);summary.append(gauge);
+    if(kind==='zone'){
+        summary.append(node('p','Tolerance −'+data.lower.toFixed(1)+'°C / +'+data.upper.toFixed(1)+'°C','field-help'));
+        const bar=node('div','','range-bar'), legend=node('div','','range-legend');
+        for(const [label,seconds,cls] of [['Below range',m.below,'below'],['In range',m.in_range,'within'],['Above range',m.above,'above']]){const pct=total?100*seconds/total:null;const segment=node('span','','range-'+cls);segment.style.width=(pct??0)+'%';bar.append(segment);const stat=node('div','','range-'+cls);stat.append(node('strong',pct==null?'N/A':pct.toFixed(1)+'%'),node('small',label));legend.append(stat);}
+        summary.append(bar,legend);
+        const observed=data.points.filter(p=>p.at>=data.start&&p.at<=data.end).map(p=>p.trend_temperature).filter(Number.isFinite), stats=node('div','','performance-kpis sample-statistics');
+        const values=observed.length?[observed.reduce((a,b)=>a+b,0)/observed.length,observed.reduce((a,b)=>Math.min(a,b),Infinity),observed.reduce((a,b)=>Math.max(a,b),-Infinity)]:[null,null,null];
+        const sampled=[['Average (samples)',values[0]],['Minimum (samples)',values[1]],['Maximum (samples)',values[2]],['Average deviation (MAE)',data.regulation?.mae_c]];
+        for(const [label,v] of sampled){const card=node('div','','performance-kpi');card.append(node('span',label),node('strong',v==null?'N/A':v.toFixed(2)+'°C'));stats.append(card);}
+        for(const [label,seconds] of [['Evaluated time',total],['Excluded time',m.unknown_seconds]]){const card=node('div','','performance-kpi');card.append(node('span',label),node('strong',Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m'));stats.append(card);}
+        summary.append(node('h3','Temperature statistics','detail-section-title separated'),stats);
+    }
+    result.insertBefore(summary,result.children[1]||null);
+    const cards=result.querySelector('.performance-kpis:not(.sample-statistics)');if(cards)result.insertBefore(node('h3','Detailed statistics','detail-section-title separated'),cards);
+    result.append(node('p',kind==='zone'?'Unknown and inactive periods are excluded from TIR.':'Unknown periods are excluded from availability.','detail-footer'));
+}
+/** Draw the selected tolerance range around the actual current target. */
+function updateToleranceVisual(){
+    const container=$('tolerance-visual');container.replaceChildren();
+    const target=JSON.parse($('entity-control').dataset.snapshot||'{}').target_temperature;
+    const lower=Number($('performance-lower').value),upper=Number($('performance-upper').value);
+    const valid=Number.isFinite(target)&&$('performance-lower').value!==''&&$('performance-upper').value!==''&&Number.isFinite(lower)&&Number.isFinite(upper)&&lower>=0&&upper>=0&&lower<=5&&upper<=5;
+    const graphic=node('div','','tolerance-graphic');graphic.append(node('strong',Number.isFinite(target)?'Target '+target.toFixed(1)+'°C':'Target unavailable'));
+    const bar=node('div','','tolerance-bar');for(const cls of ['below','within','above'])bar.append(node('span','','range-'+cls));graphic.append(bar);
+    const boundaries=node('div','','tolerance-boundaries');boundaries.append(node('span',valid?(target-lower).toFixed(1)+'°':'—'),node('span',valid?(target+upper).toFixed(1)+'°':'—'));graphic.append(boundaries);
+    const legend=node('div','','range-legend');for(const [label,cls] of [['Below','below'],['In range','within'],['Above','above']])legend.append(node('small',label,'range-'+cls));graphic.append(legend);container.append(graphic);
+    for(const b of $('tolerance-scopes').children)b.setAttribute('aria-pressed',String(b.dataset.scope===$('tolerance-scope').value));
+}
+for(const [value,label] of [['entity','Room'],['home','Home'],['tenant','Tenant']]){const b=node('button',label);b.type='button';b.dataset.scope=value;b.onclick=()=>{$('tolerance-scope').value=value;$('tolerance-scope').onchange();};$('tolerance-scopes').append(b);}
+for(const id of ['performance-lower','performance-upper'])$(id).addEventListener('input',updateToleranceVisual);
+for(const [index,name] of ['thermometer','chart','layers'].entries()){const title=$('entity-config').querySelectorAll('h3')[index];title.prepend(icon(name,title.textContent));}
 
 /** Read or persist the selected tolerance scope without changing historical samples. */
 let toleranceReadSequence = 0, toleranceAppliedSequence = 0;
@@ -811,6 +924,7 @@ async function loadSavedTolerance(run = false, action = 'GET') {
             $('performance-lower').value = data.lower;
             $('performance-upper').value = data.upper;
             status.textContent = (action === 'GET' ? 'Loaded' : 'Saved') + ' · source: ' + data.source;
+            updateToleranceVisual();
         } else {
             status.textContent = status.textContent.replace(/^Loaded/, 'Saved');
         }
@@ -826,7 +940,7 @@ async function loadSavedTolerance(run = false, action = 'GET') {
 $('tolerance-load').onclick = () => loadSavedTolerance();
 $('tolerance-save').onclick = () => loadSavedTolerance(false, 'save');
 $('tolerance-reset').onclick = () => loadSavedTolerance(false, 'reset');
-$('tolerance-scope').onchange = () => loadSavedTolerance();
+$('tolerance-scope').onchange = () => {updateToleranceVisual();loadSavedTolerance();};
 $('performance-entity').onchange = () => {
     $('tolerance-scope').value = 'entity';
     loadSavedTolerance(true);
@@ -836,7 +950,7 @@ $('performance-entity').onchange = () => {
 let advanced = false, userRole = '', detailTab = 'control', detailRevision = 0;
 function applyMode() {
     $('interface-mode').hidden = !sessionActive || $('navigation').hidden;
-    $('interface-mode').textContent = advanced ? 'User mode' : 'Advanced mode';
+    setHeaderIcon('interface-mode','user',advanced ? 'User mode' : 'Advanced mode');
     for (const b of document.querySelectorAll('[data-page]')) b.hidden = (!advanced && b.dataset.page !== 'dashboard') || (b.dataset.page === 'audit' && !canAudit());
     if (!advanced) showPage('dashboard');
 }
@@ -871,7 +985,7 @@ function attachEntity(card, kind, home, entity) {
 }
 function closeEntity() {
     detailRevision++;
-    trendReport=null; setTrendFull(false); $('trend-legend').replaceChildren(); $('trend-values').replaceChildren();
+    trendReport=null; setTrendFull(false); $('trend-legend').replaceChildren(); $('trend-values').replaceChildren(); $('trend-forecast-summary').replaceChildren(); $('trend-forecast-summary').hidden=true;
     if ($('entity-dialog').open) $('entity-dialog').close();
     $('entity-control').replaceChildren();
     $('entity-audit-events').replaceChildren(); $('entity-audit-more').hidden = true;
@@ -922,6 +1036,7 @@ function refreshOpenEntity(homes, force, command) {
     if (!force && panel.dataset.snapshot === JSON.stringify(entity)) return;
     $('entity-title').textContent = entity.name ?? entity.type ?? id;
     renderEntityControl(kind, entity);
+    if(detailTab==='configuration')updateToleranceVisual();
     if (ownCommand) {
         const status = panel.querySelector('.dial-note');
         if (status) status.textContent = command.data?.status === 'verified' ? 'Confirmed' : 'Unconfirmed — reopen room to check';
@@ -938,6 +1053,7 @@ function showDetail(tab) {
     if ((!advanced && ['metrics','configuration'].includes(tab)) || (tab === 'audit' && !canAudit()) || (device && tab === 'configuration')) tab = 'control';
     detailTab = tab;
     $('entity-dialog').classList.toggle('control-view',tab==='control');
+    $('entity-dialog').dataset.view = tab;
     detailRevision++;
     for (const b of document.querySelectorAll('[data-detail]')) {
         b.hidden = (!advanced && ['metrics','configuration'].includes(b.dataset.detail)) || (b.dataset.detail === 'audit' && !canAudit()) || (device && b.dataset.detail === 'configuration');
@@ -951,16 +1067,18 @@ function showDetail(tab) {
     $('entity-config').hidden = tab !== 'configuration';
     $('trend-toolbar').hidden = tab === 'configuration';
     $('trend-full').hidden = tab !== 'graphs';
-    if(tab==='graphs') {trendReport=null;clearPerformanceChart();$('trend-legend').replaceChildren();$('trend-values').replaceChildren();}
+    if(tab==='configuration') updateToleranceVisual();
+    if(tab==='graphs') {trendReport=null;clearPerformanceChart();$('trend-legend').replaceChildren();$('trend-values').replaceChildren();$('trend-forecast-summary').hidden=true;$('trend-audit-events').replaceChildren();}
     if(tab !== 'graphs') setTrendFull(false);
     $('report-note').hidden = tab !== 'configuration';
     $('performance-result').hidden = tab !== 'metrics';
     $('trend-view').hidden = tab !== 'graphs';
     if (tab === 'configuration') loadSavedTolerance();
+    if (tab === 'metrics') $('performance-result').replaceChildren(node('p','Loading performance…','muted'));
     if (tab === 'graphs' || tab === 'metrics') loadSavedTolerance(true);
 }
 for (const b of document.querySelectorAll('[data-detail]')) b.onclick = () => showDetail(b.dataset.detail);
-$('performance-days').onchange = () => loadPerformance();
+$('performance-days').onchange = () => {updateTrendPeriods();loadPerformance();};
 const initialKey = urlKey();
 if (initialKey !== null) connect(initialKey);
 else {
@@ -1007,7 +1125,7 @@ function auditChange(event) {
 }
 
 /** Render the same compact, accessible disclosure in every audit view. */
-function renderAuditEvent(event, associatedDevice) {
+function renderAuditEvent(event, associatedDevice, styled = false, itemContextGlobal = false) {
     const item = node('article','','audit-event');
     const disclosure = node('details','');
     const summary = node('summary','');
@@ -1019,10 +1137,24 @@ function renderAuditEvent(event, associatedDevice) {
     const target = option ? option.textContent.replace(' · zone · ', ' · ').replace(' · device · ', ' · ') : (homeLabels.get(event.home_id) || (event.home_id ? 'Home '+event.home_id : '')) + (event.entity_scope==='home' ? '' : (event.home_id?' · ':'')+event.entity_scope+' '+(event.entity_id||'all'));
     const description = target + ' — ' + auditChange(event);
     const attribution = origin + ' · ' + actor;
+    if(styled){
+        item.classList.add('audit-card');
+        const change=auditChange(event), colon=change.indexOf(': '), title=colon<0?change:change.slice(0,colon)+' changed', value=colon<0?'':change.slice(colon+2);
+        const glyph=event.action==='device_observed'?(event.after?.online===false?'wifi-off':'wifi'):change.includes('temperature')?'thermometer':'settings';
+        const emblem=node('span','','audit-emblem');emblem.append(icon(glyph,title));
+        if(event.after?.online===false||event.outcome==='unconfirmed')item.classList.add('audit-alert');
+        const content=node('span','','audit-content'), header=node('span','','audit-card-header');
+        header.append(node('strong',title),node('time',new Date(Number(event.event_at??event.observed_at)*1000).toLocaleTimeString()));content.append(header);
+        if(itemContextGlobal)content.append(node('span',target,'audit-card-context'));
+        if(value)content.append(node('strong',value,'audit-card-value'));
+        const attributionRow=node('span','','audit-card-attribution');attributionRow.append(node('span',origin+' · '+actor),node('span',String(event.outcome||'').replace(/^./,c=>c.toUpperCase()),'audit-outcome'));content.append(attributionRow);
+        summary.append(emblem,content,node('span','⌄','audit-chevron'));
+    }else{
     for (const [cls,value] of [['audit-time',time],['audit-change',description],['audit-originator',attribution]]) {
         const span = node('span',value,cls);
         span.title = value;
         summary.append(span);
+    }
     }
     disclosure.append(summary);
     const details = node('div','','audit-detail');
@@ -1079,7 +1211,7 @@ async function loadAudit(entity, cursor = null) {
         const [scope, home, id] = JSON.parse(value);
         params.set('scope',scope); params.set('home',home); params.set('id',id);
     } else if (!cursor) {
-        params.set('visible_only','1');
+        params.set('visible_only','1'); if($('audit-home').value)params.set('home',$('audit-home').value);
         for (const field of ['origin','action','outcome']) {
             const value = $('audit-' + field).value;
             if (value) params.set(field,value);
@@ -1096,16 +1228,20 @@ async function loadAudit(entity, cursor = null) {
     try {
         const {data} = await request('/api/v1/audit?' + params.toString());
         if (!valid()) return;
-        if (!cursor) panel.replaceChildren();
+        if (!cursor) {panel.replaceChildren();delete panel.dataset.lastDay;}
         if (!data.events.length && !cursor) panel.append(node('p','No audit events recorded yet.'));
         for (const {event, observations} of groupAuditEvents(data.events)) {
             const associatedDevice = entity && params.get('scope') === 'device';
-            const item = renderAuditEvent(event, associatedDevice);
+            const item = renderAuditEvent(event, associatedDevice, true, !entity);
             for (const observation of observations) {
-                item.firstElementChild.append(renderAuditEvent(observation, associatedDevice));
+                item.firstElementChild.append(renderAuditEvent(observation, associatedDevice, true, !entity));
             }
             item.dataset.eventId = event.id;
             item.firstElementChild.open = expanded.has(String(event.id));
+            {
+                const date=new Date(Number(event.event_at??event.observed_at)*1000), day=date.toDateString();
+                if(panel.dataset.lastDay!==day){const heading=node('h4',(day===new Date().toDateString()?'Today · ':'')+date.toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'}),'audit-date');panel.append(heading);panel.dataset.lastDay=day;}
+            }
             panel.append(item);
         }
         more.hidden = !data.next_cursor;
@@ -1114,5 +1250,13 @@ async function loadAudit(entity, cursor = null) {
         if (valid()) panel.append(node('p','Audit unavailable: ' + error.message));
     }
 }
+$('entity-audit-refresh').onclick = () => loadAudit(true);
 $('audit-refresh').onclick = () => loadAudit(false);
-for (const field of ['period','origin','action','outcome']) $('audit-' + field).onchange = () => loadAudit(false);
+for (const field of ['home','period','origin','action','outcome']) $('audit-' + field).onchange = () => loadAudit(false);
+
+function setHeaderIcon(id,glyph,label){const b=$(id);b.replaceChildren(icon(glyph,label));b.title=label;b.setAttribute('aria-label',label);}
+for(const [id,glyph,label] of [['dashboard-refresh','refresh','Refresh'],['theme','sun','Switch theme'],['disconnect','logout','Sign out'],['interface-mode','user','Advanced mode']])setHeaderIcon(id,glyph,label);
+
+$('provider-add-open').onclick=()=>{$('provider-details').open=true;$('provider-name').focus();};
+
+for(const [selector,glyph] of [['#api .api-request h3','terminal'],['#api .response h3','code'],['#api #execute','play'],['#api #copy','copy']]){const element=document.querySelector(selector);element.prepend(icon(glyph,element.textContent.trim()));}
