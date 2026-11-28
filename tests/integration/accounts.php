@@ -33,6 +33,8 @@ check(count(Accounts::homes($db,'1'))===2 && Accounts::route($db,'1','tado_gen1:
 check(!Accounts::homes($db,'2'),'Tenant isolation');
 Accounts::saveHidden($db,'1','1',['2']); check(Accounts::hidden($db,'1')===['2'] && Accounts::hidden($db,'2')===[],'Per-user visibility');
 check(count(Accounts::homes($db,'1'))===2,'Visibility does not alter inventory');
+Accounts::setVisible($db,'1','1','1',false); check(Accounts::hidden($db,'1')===['1','2'],'Single-home save preserves other preferences');
+Accounts::setVisible($db,'1','1','1',true); check(Accounts::hidden($db,'1')===['2'],'Single-home save restores visibility');
 try { Accounts::saveHidden($db,'2','3',['2']); throw new RuntimeException('Foreign home accepted'); } catch (InvalidArgumentException $e) {}
 Monitoring::recordHome($db,'1','1',Inventory::project(['homes'=>[$home]],120));
 Monitoring::recordHome($db,'1','2',Inventory::project(['homes'=>[$empty]],130));

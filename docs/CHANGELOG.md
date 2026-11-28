@@ -97,3 +97,12 @@ Added time-weighted regulation and observed connectivity reliability metrics. No
 - Centralized tolerance and device audit events, room/device relationships and legacy audit import.
 - Migration 009 copies the existing account and adds new tables; no edits to migrations 001-008.
 - Live database, browser, multi-account OAuth and provider failure/failover acceptance remain outstanding. See UPGRADE-0.5.0.md before activation.
+
+## 0.5.1-dev
+
+- Move home visibility from dashboard to Connected providers, scoped to the selected account.
+- Save individual preferences immediately, preserving unrelated preferences and shared-home consistency.
+- Allow non-admin users to manage their own visibility without provider administration privileges.
+- Record a newly encountered shared home's membership before suppressing redundant discovery.
+- Preserve all database migrations and historical identifiers.
+- Provider quota detection, adaptive polling and Retry-After are deferred, not removed from roadmap.

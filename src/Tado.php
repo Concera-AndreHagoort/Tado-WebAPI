@@ -307,10 +307,11 @@ final class Tado
             }
             $id = (int) $h['id'];
             if (isset($other[(string)$id]) && time() - $other[(string)$id]['cache_at'] < $this->config['minimum_refresh_interval']) {
+                $cachedMembership = false;
                 foreach ($previous as $old) if ((string)$old['id'] === (string)$id) {
-                    $old['_observed_at'] ??= (int)$r['cache_at']; $homes[]=$old; break;
+                    $old['_observed_at'] ??= (int)$r['cache_at']; $homes[]=$old; $cachedMembership=true; break;
                 }
-                continue;
+                if ($cachedMembership) continue;
             }
             $observed[(string)$id]=true;
             $zones = $this->api("homes/$id/zones");

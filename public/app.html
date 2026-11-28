@@ -7,7 +7,7 @@
   <title>
    Climate Gateway
   </title>
-  <link href="/style.css?v=0.5.0-dev" rel="stylesheet"/>
+  <link href="/style.css?v=0.5.1-dev" rel="stylesheet"/>
  </head>
  <body>
   <main>
@@ -65,7 +65,6 @@
 
 
     <p id="inventory-sync" class="muted" role="status"></p>
-    <details id="home-settings"><summary>Visible homes</summary><div id="home-options"></div><button id="home-save" type="button">Save home visibility</button><p id="home-message" role="status"></p></details>
     <section id="inventory"></section>
     <section id="rooms" hidden>
     </section>
@@ -97,7 +96,7 @@
      <h3>
       Tado Gen 1
      </h3>
-     <label>Provider account <select id="provider-account"></select></label><label>New account name <input id="provider-name" maxlength="150"/></label><button id="provider-add" type="button">Add Tado account</button>
+     <label>Provider account <select id="provider-account"></select></label><div id="provider-admin"><label>New account name <input id="provider-name" maxlength="150"/></label><button id="provider-add" type="button">Add Tado account</button>
      <p id="tado-status" role="status">
      </p>
      <div class="metrics">
@@ -156,6 +155,8 @@
       </summary>
       <pre id="tado-data"></pre>
      </details>
+     </div>
+     <section id="home-settings" hidden><h4>Visible homes</h4><p class="muted">Select homes to display. Hidden homes are still monitored.</p><div id="home-options"></div><p id="home-message" role="status"></p></section>
     </section>
    </section>
    <section hidden id="audit"><h2>Audit</h2><div class="audit-filters">
@@ -239,10 +240,10 @@
     </div>
    </section>
    <footer>
-    Climate Gateway · v0.5.0-dev
+    Climate Gateway · v0.5.1-dev
    </footer>
   </main>
-  <script src="/app.js?v=0.5.0-dev">
+  <script src="/app.js?v=0.5.1-dev">
   </script>
  </body>
 </html>

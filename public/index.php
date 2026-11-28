@@ -152,10 +152,14 @@ try {
             $raw=file_get_contents('php://input',false,null,0,65537);
             if (strlen($raw)>65536) fail(413,'Request too large');
             $body=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
-            if (!is_array($body['hidden_homes'] ?? null) || !array_is_list($body['hidden_homes'])) fail(422,'Invalid home preferences');
-            Climate\Accounts::saveHidden($db,(string)$tenant,(string)$user['user_id'],$body['hidden_homes']);
+            if (isset($body['home_id']) && is_string($body['home_id']) && is_bool($body['visible'] ?? null)) {
+                Climate\Accounts::setVisible($db,(string)$tenant,(string)$user['user_id'],$body['home_id'],$body['visible']);
+            } else {
+                if (!is_array($body['hidden_homes'] ?? null) || !array_is_list($body['hidden_homes'])) fail(422,'Invalid home preferences');
+                Climate\Accounts::saveHidden($db,(string)$tenant,(string)$user['user_id'],$body['hidden_homes']);
+            }
         } elseif ($method !== 'GET') fail(405,'Method not allowed');
-        reply(['hidden_homes'=>Climate\Accounts::hidden($db,(string)$user['user_id'])]);
+        reply(['hidden_homes'=>Climate\Accounts::hidden($db,(string)$user['user_id']), 'providers'=>Climate\Accounts::summaries(Climate\Accounts::rows($db,(string)$tenant))]);
     }
     if ($path === '/api/v1/providers') {
         if ($user['role'] !== 'admin') fail(403,'Forbidden');
@@ -167,11 +171,7 @@ try {
             reply(['id'=>Climate\Accounts::create($db,(string)$tenant,$body['name'])],201);
         }
         if ($method !== 'GET') fail(405,'Method not allowed');
-        $accounts=[];
-        foreach (Climate\Accounts::rows($db,(string)$tenant) as $row) {
-            $accounts[]=['id'=>(string)$row['account_id'],'name'=>$row['name'],'connected'=>!empty($row['token_box']),'cache_at'=>(int)$row['cache_at']];
-        }
-        reply($accounts);
+        reply(Climate\Accounts::summaries(Climate\Accounts::rows($db,(string)$tenant)));
     }
     if (preg_match('~^/api/v1/tado/(status|start|poll|disconnect|discover|refresh)$~D', $path, $tm)) {
         if ($user['role'] !== 'admin') fail(403,'Forbidden');
@@ -256,7 +256,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.0-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.1-dev']);
     }
     fail(404, 'Not found');
 } catch (DomainException $e) {

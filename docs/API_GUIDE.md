@@ -74,3 +74,7 @@ All existing authenticated inventory reads return the combined, deduplicated ten
 - Existing `/api/v1/tado/{status|start|poll|disconnect|discover|refresh}` operations accept `?account_id=ID`. Omitted ID selects legacy account 1. `refresh` may also accept `force=true`. Complete authorization independently for each account.
 - GET `/api/v1/user/homes` returns the authenticated user's hidden home IDs. PUT with `{"hidden_homes":["123"]}` replaces the preference. Empty array shows all; newly discovered homes are visible by default.
 - GET `/api/v1/audit?home=123` filters by home; `visible_only=1` applies the current user's stored visibility to global audit. Existing entity queries remain available. Direct device observations and linked room events share the same audit records. Audit cursor is still the numeric event ID, with chronological ordering by observation time and ID.
+
+### 0.5.1 home visibility
+
+`GET /api/v1/user/homes` returns `hidden_homes` and safe provider summaries with `homes` membership. `PUT /api/v1/user/homes` accepts `{"home_id":"123","visible":false}` to update one preference atomically. The existing `hidden_homes` list replacement remains supported. Provider summaries contain no credentials; provider administration remains admin-only. A home shared across accounts has one visibility preference per user.

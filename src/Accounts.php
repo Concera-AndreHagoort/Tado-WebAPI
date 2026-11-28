@@ -35,6 +35,25 @@ final class Accounts
         return array_values($homes);
     }
 
+    /** Account membership is independent of the account selected for merged inventory. */
+    public static function summaries(array $rows): array
+    {
+        $result = [];
+        foreach ($rows as $row) {
+            $connected = !empty($row['token_box']);
+            $homes = [];
+            if ($connected) {
+                foreach (json_decode($row['cache_json'] ?? '[]', true, 512, JSON_THROW_ON_ERROR) as $home) {
+                    $id = (string)$home['id'];
+                    $homes[$id] = ['id'=>$id, 'name'=>$home['name'] ?? ''];
+                }
+            }
+            $result[] = ['id'=>(string)$row['account_id'], 'name'=>$row['name'], 'connected'=>$connected,
+                'cache_at'=>(int)$row['cache_at'], 'homes'=>array_values($homes)];
+        }
+        return $result;
+    }
+
     public static function homes(\PDO $db, string $tenant): array
     {
         return self::merge(self::rows($db,$tenant));
@@ -75,6 +94,20 @@ final class Accounts
     {
         $q=$db->prepare('SELECT home_id FROM user_hidden_homes WHERE user_id=? ORDER BY home_id'); $q->execute([$user]);
         return $q->fetchAll(\PDO::FETCH_COLUMN);
+    }
+
+    public static function setVisible(\PDO $db, string $tenant, string $user, string $id, bool $visible): void
+    {
+        $known = array_map('strval', array_column(self::homes($db,$tenant),'id'));
+        if (!in_array($id,$known,true)) throw new \InvalidArgumentException('Unknown home preference');
+        $db->beginTransaction();
+        try {
+            $q=$db->prepare('SELECT id FROM users WHERE tenant_id=? AND id=? FOR UPDATE'); $q->execute([$tenant,$user]);
+            if (!$q->fetchColumn()) throw new \InvalidArgumentException('Unknown user');
+            if ($visible) $db->prepare('DELETE FROM user_hidden_homes WHERE user_id=? AND home_id=?')->execute([$user,$id]);
+            else $db->prepare('INSERT INTO user_hidden_homes (user_id,home_id) VALUES (?,?) ON DUPLICATE KEY UPDATE home_id=VALUES(home_id)')->execute([$user,$id]);
+            $db->commit();
+        } catch (\Throwable $e) { $db->rollBack(); throw $e; }
     }
 
     public static function saveHidden(\PDO $db, string $tenant, string $user, array $ids): void

@@ -7,7 +7,7 @@ use Climate\Accounts;
 use Climate\Inventory;
 function check(bool $ok,string $message): void { if (!$ok) throw new RuntimeException($message); }
 function account(int $id,int $at,array $homes, bool $connected=true): array {
-    return ['account_id'=>$id,'cache_at'=>$at,'token_box'=>$connected?'synthetic':null,'cache_json'=>json_encode($homes)];
+    return ['account_id'=>$id,'name'=>'Account '.$id,'cache_at'=>$at,'token_box'=>$connected?'synthetic':null,'cache_json'=>json_encode($homes)];
 }
 $home1=['id'=>1,'name'=>'Home 1','zones'=>[['id'=>2,'name'=>'Room']],'devices'=>[]];
 $home2=['id'=>2,'name'=>'Empty home','zones'=>[],'devices'=>[]];
@@ -25,3 +25,8 @@ $inventory=Inventory::project(['homes'=>$homes],90);
 check($inventory['homes'][0]['zones'][0]['id']==='tado_gen1:1:2','Existing zone identifiers preserved');
 check($inventory['homes'][0]['account_id']==='2','Routing metadata preserved');
 echo "Multi-account inventory unit tests passed\n";
+$summaries=Accounts::summaries($rows);
+check(array_column($summaries[0]['homes'],'id')===['1'],'First account home membership');
+check(array_column($summaries[1]['homes'],'id')===['1','2'],'Shared home and empty home listed under second account');
+check($summaries[2]['homes']===[] && !isset($summaries[0]['token_box']),'Disconnected account and credential privacy');
+echo "Provider membership tests passed\n";
