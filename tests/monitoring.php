@@ -15,3 +15,18 @@ if (Monitoring::classify($zone, 60, .2, .2) !== null) throw new RuntimeException
 if (Monitoring::classify($zone, 60, .2, .2, 5) !== 'above') throw new RuntimeException('Configurable comfort minimum failed');
 $zone['power'] = 'OFF';
 if (Monitoring::classify($zone, 60, .2, .2, 5) !== null) throw new RuntimeException('OFF exclusion failed');
+
+$zone['power'] = 'ON';
+$zone['target_temperature'] = 21;
+if (Monitoring::classify($zone, 10860, .2, .2) !== 'in_range') throw new RuntimeException('Unchanged temperature excluded');
+$zone['connectivity'] = 'OFFLINE';
+if (Monitoring::classify($zone, 10860, .2, .2) !== null) throw new RuntimeException('Offline temperature included');
+$zone['connectivity'] = 'ONLINE';
+$zone['temperature_at'] = null;
+if (Monitoring::classify($zone, 10860, .2, .2) !== null) throw new RuntimeException('Missing timestamp included');
+$zone['temperature_at'] = gmdate('c', 10861);
+if (Monitoring::classify($zone, 10860, .2, .2) !== null) throw new RuntimeException('Future timestamp included');
+$zone['temperature_at'] = gmdate('c', 60);
+$zone['temperature'] = null;
+if (Monitoring::classify($zone, 10860, .2, .2) !== null) throw new RuntimeException('Missing value included');
+echo "Unchanged temperature classification tests passed\n";

@@ -74,3 +74,10 @@ Added time-weighted regulation and observed connectivity reliability metrics. No
 - Preserve pending thermostat edits and guard against stale inventory/tolerance reads.
 - Project provider-reported overlay duration when available.
 - No new database migrations.
+
+## 0.4.5-dev
+- Preserve last reported temperature and humidity in the dashboard and room popup regardless of measurement age; visually distinguish offline/unknown readings and show the measurement timestamp on hover.
+- Include unchanged online readings in historical trends and eligible TIR intervals. Preserve observation-gap, missing/future timestamp, offline and inactive-heating exclusions.
+- Replace simulator-only public zone routes with real tenant-scoped cached inventory, add zone/device detail and device list endpoints, and route zone setpoint/mode writes through the existing authorized, audited provider control implementation.
+- Remove hidden simulator UI calls; keep simulator implementation and unit tests for development. No new schema or configuration requirements.
+- Accept provider-qualified IDs in API Explorer and refresh the frontend after zone-specific API writes.

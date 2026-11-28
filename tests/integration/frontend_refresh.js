@@ -15,7 +15,7 @@ const context = vm.createContext({
     $: id => elements[id], calls, elements,
     rawRequest: async (path,method) => {calls.push(method+' '+path); if(fail) throw Error('denied'); return {data:{status:'verified'}};},
     readMode: async()=>calls.push('preferences'), applyMode:()=>calls.push('mode'),
-    tadoStatus: async()=>calls.push('status'), loadSimulator:async()=>calls.push('simulator'),
+    tadoStatus: async()=>calls.push('status'),
     loadInventory:async(force,command)=>{calls.push(['inventory',force,command?.body?.zone_id]);return true;},
     loadSavedTolerance:async(run)=>calls.push(run?'performance':'settings'), loadAudit:async(entity)=>calls.push(entity?'entity audit':'global audit'),
     renderEntityControl:(kind,entity)=>{calls.push(['render',kind,entity.target_temperature]);elements['entity-control'].dataset.snapshot=JSON.stringify(entity);},
@@ -26,6 +26,9 @@ const run = code => vm.runInContext(code,context);
 (async()=>{
     await run("request('/api/v1/control','PUT',{zone_id:'z'})");
     assert.deepEqual(JSON.parse(JSON.stringify(calls)),['PUT /api/v1/control','status',['inventory',true,'z'],'settings','global audit']);
+    calls.length=0;
+    await run("request('/api/v1/zones/tado_gen1%3A1%3A2/setpoint','PUT',{temperature:21})");
+    assert.deepEqual(JSON.parse(JSON.stringify(calls)),['PUT /api/v1/zones/tado_gen1%3A1%3A2/setpoint','status',['inventory',true,'tado_gen1:1:2'],'settings','global audit']);
     calls.length=0;
     run("detailTab='graphs'"); await run("request('/api/v1/performance/settings?scope=zone','PUT',{})");
     assert(calls.includes('performance'));

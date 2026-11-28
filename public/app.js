@@ -70,9 +70,10 @@ async function refreshLocalData(path, data, body, current) {
     }
     await tadoStatus();
     if (!valid()) return;
-    if (path.startsWith('/api/v1/zones/')) await loadSimulator(current);
-    if (!valid()) return;
-    const updated = await loadInventory(true, path === '/api/v1/control' ? {data, body} : null);
+    const zoneCommand = path.match(/^\/api\/v1\/zones\/([^/]+)\/(setpoint|mode)$/);
+    const command = path === '/api/v1/control' ? {data, body}
+        : zoneCommand ? {data, body: {zone_id: decodeURIComponent(zoneCommand[1])}} : null;
+    const updated = await loadInventory(true, command);
     if (!valid()) return;
     if ($('entity-dialog').open) {
         if (detailTab === 'configuration') await loadSavedTolerance();
@@ -85,36 +86,8 @@ async function refreshLocalData(path, data, body, current) {
 /** Create a DOM element using safe text content. */
 function node(tag, text, cls) { const e = document.createElement(tag); e.textContent = text; if (cls)
     e.className = cls; return e; }
-/** Reload hidden simulator controls from local data. */
-async function loadSimulator(current) {
-    const j = await request('/api/v1/zones');
-    if (current !== generation)
-        return;
-    $('rooms').replaceChildren();
-    for (const z of j.data) {
-        const card = node('article', '', 'room ' + z.mode);
-        card.append(node('h2', z.name), node('div', z.temperature === null ? '—' : z.temperature.toFixed(1) + '°', 'temp'), node('p', 'Target ' + z.target_temperature + '° · ' + z.mode));
-        const controls = node('div', '', 'controls');
-        for (const [label, path, body] of [['−', 'setpoint', { temperature: z.target_temperature - .5 }], ['+', 'setpoint', { temperature: z.target_temperature + .5 }], ['Off', 'mode', { mode: 'off' }], ['Schedule', 'mode', { mode: 'schedule' }]]) {
-            const b = node('button', label);
-            b.onclick = async () => { const current = generation; try {
-                await request('/api/v1/zones/' + encodeURIComponent(z.id) + '/' + path, 'PUT', body);
-            }
-            catch (e) {
-                if (current === generation)
-                    $('status').textContent = e.message;
-            } };
-            controls.append(b);
-        }
-        card.append(controls);
-        $('rooms').append(card);
-    }
-}
-
 /** Initialize authenticated application state. */
 async function load() { const current = generation; try {
-    await loadSimulator(current);
-    if (current !== generation) return;
     await readMode(current);
     if (current !== generation) return;
     authUI(true);
@@ -131,9 +104,17 @@ catch (e) {
 } }
 $('connect').onclick = () => connect($('key').value);
 $('disconnect').onclick = async () => { try { await request('/api/v1/session', 'DELETE'); resetAuth(); $('key').value = ''; $('status').textContent = 'Disconnected'; } catch (error) { $('status').textContent = 'Sign out failed: ' + error.message; } };
+/** Accept provider-qualified identifiers and percent-encoded path/query values. */
+function validApiPath(path) {
+    if (!/^\/api\/v1\/[a-zA-Z0-9_/?=&.:%+-]+$/.test(path) || /%(?![0-9a-fA-F]{2})/.test(path)) return false;
+    try {
+        const segments = path.split('?')[0].split('/').map(decodeURIComponent);
+        return !segments.some(segment => segment === '.' || segment === '..' || /[\\/\x00-\x1f]/.test(segment));
+    } catch (error) { return false; }
+}
 $('execute').onclick = async () => { $('copy').disabled = true; const current = generation; try {
     const path = $('custom-path').value || $('endpoint').value;
-    if (!/^\/api\/v1\/[a-zA-Z0-9_/?=&.-]+$/.test(path))
+    if (!validApiPath(path))
         throw Error('Invalid API path');
     const result = await request(path, $('method').value, !$('body-field').hidden && $('body').value ? JSON.parse($('body').value) : undefined);
     if (current === generation) {
@@ -299,11 +280,19 @@ function statusIcon(state) {
 function formatValue(value, unit) {
     return typeof value === 'number' && Number.isFinite(value) ? (unit === '%' ? value.toFixed(0) : value.toFixed(1)) + unit : '—';
 }
-/** Suppress disconnected, missing or stale sensor readings. */
+/** Keep last reported sensor values independent of timestamp and connectivity. */
 function reading(zone, field, unit) {
+    return formatValue(zone[field], unit);
+}
+
+/** Make measurement age and unavailable connectivity explicit without hiding values. */
+function sensorReading(zone, field, unit, cls = '') {
+    const element = node(cls === 'temp' ? 'div' : 'span', (cls === 'room-reading' ? 'Room: ' : '') + reading(zone, field, unit), cls);
     const stamp = Date.parse(zone[field + '_at']);
-    const age = Date.now() - stamp;
-    return zone.connectivity === 'ONLINE' && Number.isFinite(age) && age >= 0 && age <= 900000 ? formatValue(zone[field], unit) : '—';
+    const time = Number.isFinite(stamp) ? new Date(stamp).toLocaleString() : 'Unknown';
+    element.title = 'Measurement: ' + time + ' · Connection: ' + (zone.connectivity ?? 'Unknown');
+    if (zone.connectivity !== 'ONLINE') element.classList.add('last-known-reading');
+    return element;
 }
 /** Read-only thermostat dial; never simulate a successful physical write. */
 function renderThermostat(panel, zone) {
@@ -321,7 +310,7 @@ function renderThermostat(panel, zone) {
         svg.append(path);
     }
     const center = node('div', '', 'dial-center');
-    center.append(node('span', 'Target temperature'), node('strong', state === 'off' ? 'OFF' : state === 'offline' || state === 'unknown' ? '—' : formatValue(target, '°')), node('span', 'Room: ' + reading(zone, 'temperature', '°C')));
+    center.append(node('span', 'Target temperature'), node('strong', state === 'off' ? 'OFF' : state === 'offline' || state === 'unknown' ? '—' : formatValue(target, '°')), sensorReading(zone, 'temperature', '°C', 'room-reading'));
     dial.append(svg, center); panel.append(dial);
     const controls = node('div', '', 'dial-controls');
     const modes = node('div', '', 'control-options');
@@ -376,7 +365,7 @@ function renderThermostat(panel, zone) {
     status.textContent=enabled?'Ready':'Read-only · Control not enabled or zone offline'; draw();
     const stats = node('div', '', 'dial-stats');
     for (const [name, label, value] of [['droplet','Humidity',reading(zone,'humidity','%')], ['flame','Demand',zone.connectivity === 'ONLINE' ? formatValue(zone.heating_demand,'%') : '—'], [state === 'offline' ? 'wifi-off' : state === 'unknown' ? 'unknown' : 'wifi','Connection',zone.connectivity ?? 'Unknown']]) {
-        const item = node('div'); item.append(icon(name,label), node('strong',value), node('small',label)); stats.append(item);
+        const item = node('div'); item.append(icon(name,label), (label === 'Humidity' ? sensorReading(zone,'humidity','%','sensor-stat') : node('strong',value)), node('small',label)); stats.append(item);
     }
     panel.append(stats);
 }
@@ -399,11 +388,11 @@ async function loadInventory(refreshPopup = false, command = null) {
                 const card = node('article', '', 'room zone-tile zone-' + state);
                 const heading = node('div', '', 'tile-heading');
                 heading.append(node('h3', zone.name), statusIcon(state));
-                card.append(heading, node('div', reading(zone, 'temperature', '°'), 'temp'));
+                card.append(heading, sensorReading(zone, 'temperature', '°', 'temp'));
                 const bottom = node('div', '', 'tile-bottom');
                 bottom.append(node('span', state === 'off' ? 'OFF' : state === 'offline' || state === 'unknown' ? '—' : formatValue(zone.target_temperature, '°')));
                 const humidity = node('span', '', 'tile-indicator');
-                humidity.append(icon('droplet', 'Humidity'), node('span', reading(zone, 'humidity', '%')));
+                humidity.append(icon('droplet', 'Humidity'), sensorReading(zone, 'humidity', '%'));
                 bottom.append(humidity);
                 card.append(bottom);
                 card.setAttribute('aria-label', zone.name + ', ' + tileLabel(state));

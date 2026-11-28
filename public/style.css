@@ -419,3 +419,7 @@ nav { padding: 6px 0; margin-bottom: 12px; gap: 5px; }
 .audit-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
 .audit-filters label { flex: 1 1 140px; min-width: 0; }
 .audit-filters select { width: 100%; }
+
+/* Last known readings remain visible when provider connectivity is unavailable. */
+.last-known-reading { opacity: .8; font-style: italic; }
+.sensor-stat { font-weight: bold; }

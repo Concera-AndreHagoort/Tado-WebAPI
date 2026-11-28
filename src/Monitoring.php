@@ -44,14 +44,14 @@ final class Monitoring
         ];
     }
 
-    /** Classify a fresh active zone against asymmetric Celsius tolerances. */
+    /** Classify an observed active zone against asymmetric Celsius tolerances. */
     public static function classify(array $zone, int $at, float $lower, float $upper, float $comfortMinimum = 10.0): ?string
     {
         $measured = strtotime($zone['temperature_at'] ?? '');
         if (($zone['power'] ?? null) !== 'ON' || ($zone['connectivity'] ?? null) !== 'ONLINE'
             || !is_numeric($zone['temperature'] ?? null) || !is_numeric($zone['target_temperature'] ?? null)
             || (float) $zone['target_temperature'] < $comfortMinimum
-            || $measured === false || $measured > $at || $at - $measured > 900) {
+            || $measured === false || $measured > $at) {
             return null;
         }
         $error = (float) $zone['temperature'] - (float) $zone['target_temperature'];

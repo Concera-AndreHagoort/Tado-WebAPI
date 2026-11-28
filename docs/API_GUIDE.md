@@ -1,5 +1,27 @@
 # API guide
-All endpoints require `Authorization: Bearer YOUR_KEY`. GET /api/v1/zones lists tenant-scoped simulated zones. GET /api/v1/system/health checks database access. PUT /api/v1/zones/{id}/setpoint accepts {"temperature":21.5}; PUT /api/v1/zones/{id}/mode accepts {"mode":"off"} (heat, off, schedule). Success uses data/meta; errors use application/problem+json. Use curl --cacert with a private CA. No live tado commands are implemented.
+All endpoints require an authenticated browser session or `Authorization: Bearer YOUR_KEY` (except the public WebApp). Success uses `data` and `meta`; errors use `application/problem+json`. GET `/api/v1/system/health` checks database access. Use curl --cacert with a private CA.
+
+## Public inventory and control (0.4.5-dev)
+
+The following reads use the same tenant-scoped local cache as the dashboard and never trigger cloud discovery:
+
+| Method and path | Response |
+| --- | --- |
+| GET `/api/v1/inventory` | Nested homes, zones and devices; cache timestamp |
+| GET `/api/v1/zones` | Array of discovered zones, including provider, home, temperature, humidity, measurement timestamps, target, mode, connectivity, capabilities and cache timestamp |
+| GET `/api/v1/zones/{id}` | One zone (404 if not found) |
+| GET `/api/v1/devices` | Array of discovered devices with home, serial, connectivity, battery, capabilities and cache timestamp |
+| GET `/api/v1/devices/{id}` | One device (404 if not found) |
+
+Use the exact `id` from the list response. IDs are provider-qualified (for Tado Gen1, zone `tado_gen1:HOME_ID:ZONE_ID` and device `tado_gen1:HOME_ID:SERIAL`); URL-encode IDs in paths. No simulator rooms are returned, including when the cache is empty. A zone's sensor timestamps describe the provider measurement, not connectivity or cache refresh time. Individual device readings are not inferred from room readings.
+
+Authorized admins/operators can issue the following physical zone commands (synthetic ID and examples):
+
+- `PUT /api/v1/zones/tado_gen1%3A1%3A2/setpoint` with `{ "temperature": 21.5 }`: manual setpoint until the next schedule change by default. Specify `override` as `schedule`, `permanent` or `timer`; for a timer include `minutes`.
+- `PUT /api/v1/zones/tado_gen1%3A1%3A2/mode` with `{ "mode": "off" }` or `{ "mode": "schedule" }`. For `manual` (or the legacy alias `heat`), include an explicit `temperature` and optional override; the API never guesses a setpoint.
+- `PUT /api/v1/control` remains supported and unchanged. Include `zone_id` in its request body, unlike the zone-specific paths.
+
+All three write routes use the same validation, tenant inventory lookup, global enable flag, online check, serialized provider control and audit logging. Devices remain read-only; old numeric simulator IDs are no longer valid on public zone routes. A successful response reports the command status (`verified` or `unconfirmed`); do not automatically retry unconfirmed commands. `control_enabled` indicates authorization and supported zone type, not current reachability. Temperature values must be 5–25 C in half-degree steps; timer duration 15–1440 minutes in 15-minute steps. The public list response now uses real provider IDs, `mode` values (`off`, `manual`, `schedule`, or null), `cache_at` and per-sensor timestamps rather than the legacy simulator `updated_at`. This is an intentional API behavior change; update any clients that used the simulator routes. Existing simulator database data is preserved for development/testing.
 
 ## 0.2.1-dev
 Admin bearer authentication required for tado endpoints. GET /api/v1/tado/status returns stored authorization, local quota, cache timestamp and configured interval. GET /api/v1/tado/discover reads cache. POST /api/v1/tado/refresh respects cache; POST /api/v1/tado/refresh?force=true bypasses cache if enabled. Both enforce local quota. POST start, poll, disconnect remain supported under /api/v1/tado/. No physical control.

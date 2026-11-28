@@ -19,6 +19,22 @@ final class Control
         return self::enabled($config) && in_array($role, ['admin', 'operator'], true) && $type === 'HEATING';
     }
 
+    /** Translate public zone commands to the existing validated and audited control path. */
+    public static function zoneCommand(string $id, string $action, array $body): array
+    {
+        if (!preg_match('/^tado_gen1:[0-9]+:[0-9]+$/D', $id)) throw new \InvalidArgumentException('Invalid zone ID');
+        $mode = $action === 'setpoint' ? 'manual' : ($body['mode'] ?? null);
+        if ($mode === 'heat') $mode = 'manual';
+        $command = ['zone_id' => $id, 'mode' => $mode];
+        if ($mode === 'manual') {
+            $command['temperature'] = $body['temperature'] ?? null;
+            $command['override'] = $body['override'] ?? 'schedule';
+            if (isset($body['minutes'])) $command['minutes'] = $body['minutes'];
+        }
+        self::overlay($command);
+        return $command;
+    }
+
     public static function overlay(array $body): ?array
     {
         $mode = $body['mode'] ?? null;

@@ -67,13 +67,13 @@ final class Performance
             $samples[] = ['at' => $at, 'value' => $value];
             $reason = $kind === 'zone' && $entity !== null && (($entity['power'] ?? null) === 'OFF' || (($entity['power'] ?? null) === 'ON' && is_numeric($entity['target_temperature'] ?? null) && (float) $entity['target_temperature'] < $comfortMinimum)) ? 'inactive' : ($value === null ? 'unknown' : 'valid');
             // Trend observations are independent of comfort KPI eligibility.
-            $fresh = static function (string $field, string $timestamp) use ($entity, $at): ?float {
+            $observed = static function (string $field, string $timestamp) use ($entity, $at): ?float {
                 if (($entity['connectivity'] ?? null) !== 'ONLINE' || !is_numeric($entity[$field] ?? null)) return null;
                 $measured = strtotime($entity[$timestamp] ?? '');
-                return $measured !== false && $measured <= $at && $at - $measured <= 900 ? (float) $entity[$field] : null;
+                return $measured !== false && $measured <= $at ? (float) $entity[$field] : null;
             };
-            $trendTemperature = $kind === 'zone' ? $fresh('temperature', 'temperature_at') : null;
-            $humidity = $kind === 'zone' ? $fresh('humidity', 'humidity_at') : null;
+            $trendTemperature = $kind === 'zone' ? $observed('temperature', 'temperature_at') : null;
+            $humidity = $kind === 'zone' ? $observed('humidity', 'humidity_at') : null;
             if ($humidity !== null && ($humidity < 0 || $humidity > 100)) $humidity = null;
             $trendTarget = $kind === 'zone' && ($entity['connectivity'] ?? null) === 'ONLINE' && ($entity['power'] ?? null) === 'ON' && is_numeric($entity['target_temperature'] ?? null) ? (float) $entity['target_temperature'] : null;
             $points[] = ['trend_temperature' => $trendTemperature, 'trend_target' => $trendTarget, 'humidity' => $humidity, 'reason' => $reason, 'at' => $at, 'state' => $value, 'temperature' => $value !== null && $kind === 'zone' ? $entity['temperature'] : null, 'demand' => $kind === 'zone' ? ($entity['heating_demand'] ?? null) : null, 'target' => $value !== null && $kind === 'zone' ? $entity['target_temperature'] : null];
