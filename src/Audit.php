@@ -191,7 +191,7 @@ final class Audit
     /** Query tenant-scoped audit history; bounded pages with a stable ID cursor. */
     public static function read(\PDO $db, string $tenant, ?string $home, ?string $scope, ?string $entity, ?string $cursor, array $filters = []): array
     {
-        $sql = 'SELECT * FROM audit_events WHERE tenant_id=?';
+        $sql = 'SELECT audit_events.*, (SELECT u.email FROM users u WHERE u.id=audit_events.actor_id AND u.tenant_id=audit_events.tenant_id) AS actor_name FROM audit_events WHERE tenant_id=?';
         $params = [$tenant];
         if ($home !== null) {
             $sql .= ' AND home_id=? AND ((entity_scope=? AND entity_id=?)';

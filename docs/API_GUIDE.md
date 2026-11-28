@@ -37,3 +37,5 @@ means the provider overlay matched, not physical equipment verification. Never
 retry an unconfirmed physical command automatically. External event_at is unknown;
 observed_at is the gateway collection time. A correlated observation is not
 independent proof of who physically initiated a change.
+
+From 0.4.2, audit records include nullable `actor_name` (current tenant user email, not a historical snapshot). Existing actor IDs are retained.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2-dev
+
+- Compact expandable audit log lines in global, room and device views.
+- Human-readable changes and tenant-scoped actor email when available.
+- No database schema changes.
+
 ## 0.4.1-dev (development candidate)
 
 - Add tenant-scoped advanced global and room/device audit views, filters and pagination.

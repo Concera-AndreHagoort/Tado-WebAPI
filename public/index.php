@@ -218,7 +218,7 @@ try {
         reply($rows);
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.4.1-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.4.2-dev']);
     }
     if (preg_match('~^/api/v1/zones/([0-9]+)/(setpoint|mode)$~D', $path, $m) && $method === 'PUT') {
         if ($user['role'] === 'viewer') {

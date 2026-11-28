@@ -15,3 +15,5 @@ by command ID. External actor and IP are unknown unless supported by trustworthy
 evidence. No audit tab is shown in user mode. Provider discovery time and quota
 information are on Providers, not the normal dashboard. New audit history starts
 at 0.4.1; older historical measurements and legacy audit records are preserved.
+
+From 0.4.2, each audit record is a compact line with local date/time, a readable change description and originator. Click or press Enter on a line to expand technical details. Long lines may be shortened on narrow screens; expanded details show the full text.

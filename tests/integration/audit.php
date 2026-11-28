@@ -67,6 +67,7 @@ Audit::record($db,'1','1','zone','tado_gen1:1:2','command_result','verified',$co
 $db->commit();
 observe($db,$home,140); observe($db,$home,150);
 $rows=events($db); check(count($rows)===4 && $rows[0]['confidence']==='correlated' && $rows[0]['command_id']===$id,'One correlated observation with separate intent/result');
+check($rows[0]['actor_name']==='fixture@example.invalid','Actor name resolved within tenant');
 $home['zone_states'][2]['link']['state']='OFFLINE'; observe($db,$home,160);
 $home['zone_states'][2]['link']['state']='ONLINE'; $home['zone_states'][2]['setting']['temperature']['celsius']=23; observe($db,$home,170);
 check(count(events($db))===4,'Offline recovery establishes baseline');
@@ -76,6 +77,7 @@ check(count(events($db,'1','1','device','TEST1'))===6,'Device tolerance events')
 check(count(events($db,'1',null,null,null,null,['origin'=>'external_provider']))===1,'Origin filtering');
 for ($i=0;$i<101;$i++) Audit::record($db,'2','','simulator','1','simulator_mode','applied',$context,null,['mode'=>'off']);
 $page=Audit::read($db,'2',null,null,null,null); check(count($page['events'])===100 && $page['next_cursor']!==null,'Page limit');
+check($page['events'][0]['actor_name']===null,'Cross-tenant actor name must not leak');
 $page=Audit::read($db,'2',null,null,null,$page['next_cursor']); check(count($page['events'])===1 && $page['next_cursor']===null,'Next page');
 check(count(events($db))===6,'Pagination tenant isolation');
 echo "Audit database integration tests passed; discard the disposable database after inspection.\n";

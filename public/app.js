@@ -722,6 +722,70 @@ document.addEventListener('keydown', event => { if (event.key === 'Escape') clos
 
 /** Audit is restricted to authorized advanced operators; the API checks roles independently. */
 function canAudit() { return advanced && ['admin','operator'].includes(userRole); }
+/** Describe recorded settings and requests without implying unverified changes. */
+function auditChange(event) {
+    const before = event.before || {}, after = event.after || {};
+    const temperature = value => value == null ? 'unknown' : Number(value) + '°C';
+    const mode = value => ({MANUAL:'Manual', TIMER:'Timed override', TADO_MODE:'Until next schedule change', manual:'Manual', permanent:'Manual', timer:'Timed override', schedule:'Schedule', off:'Off', heat:'Heating', ON:'On', OFF:'Off'})[value] || value || 'Schedule';
+    if (event.action === 'command_intent') {
+        if (after.mode === 'manual') return 'Requested ' + temperature(after.temperature) + ' (' + (after.override === 'schedule' ? 'Until next schedule change' : mode(after.override || after.mode)) + (after.minutes ? ', ' + after.minutes + ' min' : '') + ')';
+        return 'Requested ' + (after.mode ? mode(after.mode) : 'setting change');
+    }
+    if (event.action === 'command_result' && event.outcome !== 'verified') return 'Command not confirmed';
+    if (event.action === 'tolerance_reset') return 'Reset temperature tolerances to defaults';
+    const changes = [];
+    for (const [field, label, format] of [
+        ['target','Target temperature',temperature], ['target_temperature','Target temperature',temperature],
+        ['power','Heating',mode], ['termination','Control mode',mode], ['mode','Control mode',mode],
+        ['lower','Lower tolerance',temperature], ['upper','Upper tolerance',temperature]
+    ]) {
+        if (!Object.hasOwn(after, field)) continue;
+        const old = before[field], next = after[field];
+        if (old === next || (old != null && next != null && String(old) === String(next))) continue;
+        changes.push(label + ': ' + (Object.hasOwn(before, field) ? format(old) + ' → ' : '') + format(next));
+    }
+    const description = changes.join('; ');
+    if (event.action === 'command_result') return description ? description + ' (confirmed)' : 'Command confirmed (no recorded change)';
+    if (event.action === 'tolerance_save') return description || 'Saved temperature tolerances';
+    return description || ({setting_observed:'Setting change detected',simulator_setpoint:'Simulator target updated',simulator_mode:'Simulator mode updated'})[event.action] || 'Audit event: ' + String(event.action).replaceAll('_',' ');
+}
+
+/** Render the same compact, accessible disclosure in every audit view. */
+function renderAuditEvent(event, associatedDevice) {
+    const item = node('article','','audit-event');
+    const disclosure = node('details','');
+    const summary = node('summary','');
+    const origin = ({gateway_webapp:'WebApp',gateway_api:'Gateway API',external_provider:'External provider',unknown:'Unknown origin'})[event.origin] ?? event.origin;
+    const actor = event.actor_id == null ? 'Actor unknown' : (event.actor_name || 'User ' + event.actor_id);
+    const time = new Date(Number(event.event_at ?? event.observed_at)*1000).toLocaleString(undefined,{timeZoneName:'short'});
+    const entityKey = JSON.stringify([event.entity_scope,event.home_id,event.entity_id]);
+    const option = [...$('performance-entity').options].find(option => option.value === entityKey);
+    const target = option ? option.textContent.replace(' · zone · ', ' · ').replace(' · device · ', ' · ') : event.entity_scope + ' ' + (event.entity_id || 'all');
+    const description = target + ' — ' + auditChange(event);
+    const attribution = origin + ' · ' + actor;
+    for (const [cls,value] of [['audit-time',time],['audit-change',description],['audit-originator',attribution]]) {
+        const span = node('span',value,cls);
+        span.title = value;
+        summary.append(span);
+    }
+    disclosure.append(summary);
+    const details = node('div','','audit-detail');
+    details.append(node('p',description),node('p',attribution));
+    details.append(node('p','Observed: ' + new Date(Number(event.observed_at)*1000).toLocaleString(undefined,{timeZoneName:'short'})));
+    details.append(node('p','Action: ' + event.action + ' · Outcome: ' + event.outcome + ' · Confidence: ' + event.confidence));
+    if (event.actor_id != null) details.append(node('p','User ID: ' + event.actor_id));
+    if (event.api_key_id != null) details.append(node('p','API key ID: ' + event.api_key_id));
+    if (event.ip_address) details.append(node('p','IP: ' + event.ip_address));
+    if (associatedDevice && event.entity_scope === 'zone') details.append(node('p','Associated room event; not proof of device initiation.','muted'));
+    details.append(node('p','Evidence: ' + event.evidence,'muted'));
+    if (event.command_id != null) details.append(node('p','Command #' + event.command_id,'muted'));
+    if (event.tolerance_id != null) details.append(node('p','Tolerance record #' + event.tolerance_id,'muted'));
+    if (event.before !== null || event.after !== null) details.append(node('pre',JSON.stringify({before:event.before,after:event.after},null,2)));
+    disclosure.append(details);
+    item.append(disclosure);
+    return item;
+}
+
 /** Load a bounded page of audit history and ignore responses from superseded views. */
 async function loadAudit(entity, cursor = null) {
     if (!canAudit()) return;
@@ -749,6 +813,7 @@ async function loadAudit(entity, cursor = null) {
     if (!cursor) panel.dataset.auditQuery = params.toString();
     if (cursor) params.set('cursor',cursor);
     more.hidden = true;
+    const expanded = new Set([...panel.querySelectorAll('details[open]')].map(item => item.parentElement.dataset.eventId));
     if (!cursor) panel.replaceChildren(node('p','Loading audit history…'));
     try {
         const {data} = await request('/api/v1/audit?' + params.toString());
@@ -756,20 +821,9 @@ async function loadAudit(entity, cursor = null) {
         if (!cursor) panel.replaceChildren();
         if (!data.events.length && !cursor) panel.append(node('p','No audit events recorded yet.'));
         for (const event of data.events) {
-            const item = node('article','','panel audit-event');
-            item.append(node('h3',event.action.replaceAll('_',' ') + ' · ' + event.outcome));
-            item.append(node('p',new Date(Number(event.observed_at)*1000).toLocaleString() + ' · ' + event.entity_scope + ' ' + (event.entity_id || 'all')));
-            const origin = ({gateway_webapp:'WebApp',gateway_api:'Gateway API',external_provider:'External provider',unknown:'Unknown'})[event.origin] ?? event.origin;
-            const attribution = [origin, event.confidence, event.actor_id == null ? 'Actor unknown' : 'User ' + event.actor_id];
-            if (event.api_key_id != null) attribution.push('API key ID ' + event.api_key_id);
-            if (event.ip_address) attribution.push('IP ' + event.ip_address);
-            item.append(node('p',attribution.join(' · ')));
-            if (entity && event.entity_scope === 'zone' && params.get('scope') === 'device') item.append(node('p','Associated room event; not proof of device initiation.','muted'));
-            item.append(node('p','Evidence: ' + event.evidence,'muted'));
-            if (event.command_id != null) item.append(node('p','Command #' + event.command_id,'muted'));
-            if (event.before !== null || event.after !== null) {
-                item.append(node('pre',JSON.stringify({before:event.before,after:event.after},null,2)));
-            }
+            const item = renderAuditEvent(event, entity && params.get('scope') === 'device');
+            item.dataset.eventId = event.id;
+            item.firstElementChild.open = expanded.has(String(event.id));
             panel.append(item);
         }
         more.hidden = !data.next_cursor;

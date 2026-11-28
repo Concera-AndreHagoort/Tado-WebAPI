@@ -1,0 +1,3 @@
+# 0.4.2-dev validation
+
+11 top-level PHP regression scripts passed; PHP lint and JavaScript syntax passed. Eight isolated Node formatting assertions passed (target, manual, scheduled and timed requests, unconfirmed result, power change, tolerance reset and return to schedule). Migrations unchanged byte-for-byte. Browser fixture updated for disclosure and readable text; execution blocked by Chromium ERR_BLOCKED_BY_ADMINISTRATOR on localhost. MySQL integration not run (pdo_mysql unavailable); fixture extended for actor email resolution and cross-tenant isolation. No live provider writes or deployment. Release requires functional acceptance on the target system.

@@ -8,7 +8,7 @@ server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,d
 threading.Thread(target=server.serve_forever,daemon=True).start()
 url=f'http://127.0.0.1:{server.server_port}/app.html'
 inventory={'cache_at':1700000000,'homes':[{'id':'1','name':'Fixture home','zones':[{'id':'tado_gen1:1:2','name':'Fixture room','type':'HEATING','temperature':20,'target_temperature':21,'humidity':45,'connectivity':'ONLINE','power':'ON','heating_demand':0,'control_enabled':False}], 'devices':[{'serial':'TEST1','type':'VA02','online':True},{'serial':'BRIDGE1','type':'IB01','online':True}]}]}
-event={'id':'1','observed_at':1700000000,'entity_scope':'zone','entity_id':'tado_gen1:1:2','origin':'external_provider','confidence':'observed','action':'setting_observed','outcome':'observed','actor_id':None,'api_key_id':None,'ip_address':None,'evidence':'provider_setting_transition','before':{'target':20},'after':{'target':21},'command_id':None}
+event={'id':'1','observed_at':1700000000,'home_id':'1','entity_scope':'zone','entity_id':'tado_gen1:1:2','origin':'external_provider','confidence':'observed','action':'setting_observed','outcome':'observed','actor_id':None,'api_key_id':None,'ip_address':None,'evidence':'provider_setting_transition','before':{'target':20},'after':{'target':21},'command_id':None}
 with sync_playwright() as p:
  browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
  for size,role in [({'width':1280,'height':900},'admin'),({'width':390,'height':844},'operator'),({'width':1280,'height':900},'viewer')]:
@@ -44,12 +44,12 @@ with sync_playwright() as p:
    expect(page.locator('[data-page=audit]')).to_be_hidden(); page.get_by_text('Fixture room',exact=True).click(); expect(page.locator('[data-detail=audit]')).to_be_hidden(); page.locator('#entity-close').click()
   else:
    if mobile: page.locator('#mobile-menu').click()
-   page.locator('[data-page=audit]').click(); expect(page.locator('#audit-events')).to_contain_text('External provider'); expect(page.locator('#audit-events')).to_contain_text('Actor unknown'); page.locator('#audit-more').click(); expect(page.locator('#audit-events article')).to_have_count(2)
+   page.locator('[data-page=audit]').click(); expect(page.locator('#audit-events')).to_contain_text('External provider'); expect(page.locator('#audit-events')).to_contain_text('Actor unknown'); expect(page.locator('#audit-events details')).not_to_have_attribute('open',''); page.locator('#audit-events summary').click(); expect(page.locator('#audit-events pre')).to_be_visible(); page.locator('#audit-events summary').click(); expect(page.locator('#audit-events pre')).to_be_hidden(); page.locator('#audit-more').click(); expect(page.locator('#audit-events article')).to_have_count(2)
    page.locator('#audit-origin').select_option('external_provider'); expect(page.locator('#audit-events article')).to_have_count(1); assert any(q.get('origin')==['external_provider'] for p,q in requests if p.endswith('/audit'))
    if mobile: page.locator('#mobile-menu').click()
-   page.locator('[data-page=dashboard]').click(); page.get_by_text('Fixture room',exact=True).click(); page.locator('[data-detail=audit]').click(); expect(page.locator('#entity-audit-events')).to_contain_text('setting observed'); assert any(q.get('scope')==['zone'] and q.get('id')==['tado_gen1:1:2'] for p,q in requests if p.endswith('/audit')); page.locator('#entity-close').click()
+   page.locator('[data-page=dashboard]').click(); page.get_by_text('Fixture room',exact=True).click(); page.locator('[data-detail=audit]').click(); expect(page.locator('#entity-audit-events')).to_contain_text('Target temperature: 20°C → 21°C'); assert any(q.get('scope')==['zone'] and q.get('id')==['tado_gen1:1:2'] for p,q in requests if p.endswith('/audit')); page.locator('#entity-close').click()
    if mobile: page.locator('#mobile-menu').click()
-   page.locator('[data-page=devices]').click(); page.get_by_text('BRIDGE1',exact=True).click(); page.locator('[data-detail=audit]').click(); expect(page.locator('#entity-audit-events')).to_contain_text('not proof of device initiation'); assert any(q.get('scope')==['device'] and q.get('id')==['BRIDGE1'] for p,q in requests if p.endswith('/audit')); page.locator('#entity-close').click()
+   page.locator('[data-page=devices]').click(); page.get_by_text('BRIDGE1',exact=True).click(); page.locator('[data-detail=audit]').click(); page.locator('#entity-audit-events summary').click(); expect(page.locator('#entity-audit-events')).to_contain_text('not proof of device initiation'); assert any(q.get('scope')==['device'] and q.get('id')==['BRIDGE1'] for p,q in requests if p.endswith('/audit')); page.locator('#entity-close').click()
    if mobile: page.locator('#mobile-menu').click()
    page.locator('[data-page=providers]').click(); expect(page.locator('#last-discovery')).to_be_visible()
    if mobile: page.locator('#mobile-menu').click()
