@@ -1,0 +1,4 @@
+# Upgrade from 0.2.1-dev
+Back up configuration and database. Extract alongside the previous release. Run install.sh --check, migrate.sh --check, php tests/simulator.php and php tests/config.php. No schema or configuration changes required. Do not run setup again. Atomically switch public symlink, verify health version, and reload PHP-FPM only if stale code persists and shared service interruption is acceptable. Roll back by switching the symlink to the previous release and verifying backend version again.
+
+New navigation separates Dashboard, Providers and API Explorer. Theme switching is session-page only. Provider timestamps use browser local time. Physical tado control, history and additional management pages are not implemented. API Explorer shows HTTP status and successful request duration. JSON is plain text, not syntax highlighted.

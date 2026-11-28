@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="no-referrer" name="referrer"/>
+  <meta content="width=device-width,initial-scale=1" name="viewport"/>
+  <title>
+   Climate Gateway
+  </title>
+  <link href="/style.css?v=0.4.0-dev" rel="stylesheet"/>
+ </head>
+ <body>
+  <main>
+   <header class="global-header">
+    <div>
+     <h1>
+      Climate Gateway
+     </h1>
+     <p>
+      Climate management
+     </p>
+    </div>
+    <button id="mobile-menu" type="button" aria-label="Menu" aria-expanded="false">☰</button>
+    <div class="actions">
+     <button id="dashboard-refresh" class="primary" hidden>↻ Refresh</button>
+     <button id="interface-mode" hidden>Advanced mode</button>
+     <button id="theme">
+      Switch theme
+     </button>
+     <button hidden="" id="disconnect">
+      Sign out
+     </button>
+    </div>
+    <p id="sync-message" role="status" hidden></p>
+   </header>
+   <section class="panel" id="auth-form">
+    <label for="key">
+     API key
+    </label>
+    <input autocomplete="off" id="key" type="password"/>
+    <button id="connect">
+     Connect
+    </button>
+   </section>
+   <p id="status" role="status">
+   </p>
+   <nav aria-label="Main navigation" hidden="" id="navigation">
+    <button aria-current="page" data-page="dashboard">
+     Dashboard
+    </button>
+    <button data-page="devices">Devices</button>
+    
+    <button data-page="providers">
+     Providers
+    </button>
+    <button data-page="api">
+     API Explorer
+    </button>
+   </nav>
+   <section hidden="" id="dashboard">
+    <h2>
+     Heating zones
+    </h2>
+    <p class="muted">
+     Read-only tado inventory. Measurements refresh from the local cache.
+    </p>
+
+    <section id="inventory"></section>
+    <section id="rooms" hidden>
+    </section>
+   </section>
+   <section hidden id="devices"><h2>Devices</h2><section id="device-list"></section></section>
+   <dialog id="entity-dialog" aria-labelledby="entity-title">
+   <div class="entity-heading"><h2 id="entity-title"></h2><button id="entity-close" type="button" aria-label="Close popup" title="Close">×</button></div>
+   <nav aria-label="Entity details" id="entity-tabs"><button data-detail="control">Control</button><button data-detail="graphs">Trend</button><button data-detail="metrics">Performance</button><button data-detail="configuration">Configuration</button></nav>
+   <section id="entity-control"></section>
+   <section hidden id="performance">
+    
+    <div class="panel">
+     <select id="performance-entity" hidden aria-label="Selected entity"></select>
+     <div id="trend-toolbar"><select id="performance-days" aria-label="Time range"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440" selected>24 hours</option><option value="10080">7 days</option><option value="43200">30 days</option></select><div id="trend-periods" aria-label="Time range"></div><button id="trend-full" type="button" aria-label="Fullscreen trend" title="Fullscreen trend">⛶</button></div>
+     <div id="entity-config"><div class="metrics"><div><label for="performance-lower">Lower tolerance (°C)</label><input id="performance-lower" type="number" min="0" max="5" step="0.1" value="0.2"></div><div><label for="performance-upper">Upper tolerance (°C)</label><input id="performance-upper" type="number" min="0" max="5" step="0.1" value="0.2"></div></div>
+     <label for="comfort-minimum">Minimum comfort setpoint (°C; lower targets excluded)</label><input id="comfort-minimum" type="number" min="0" max="30" step="0.1" value="10"><label for="settling">Settling exclusion (minutes)</label><input id="settling" type="number" min="0" max="1440" value="30" step="1"><label for="tolerance-scope">Save settings at level</label><select id="tolerance-scope"><option value="entity">Selected room / device</option><option value="home">Home</option><option value="tenant">Tenant</option></select><button id="tolerance-load">Load saved settings</button><button id="tolerance-save">Save tolerances</button><button id="tolerance-reset">Reset to inherited</button><p id="tolerance-status" role="status"></p></div>
+     <p id="report-note" class="muted">Report overrides are temporary until saved. Device temperature reporting requires individual sensor data. Unknown and inactive periods are excluded from TIR.</p>
+    </div>
+    <div id="performance-result" class="panel" role="status"></div>
+    <div id="trend-view"><canvas id="performance-chart" width="900" height="480" aria-label="Historical temperature, humidity or connectivity trend"></canvas><div id="trend-legend"></div><div id="trend-values"></div><p id="trend-status" role="status">Live · 60s</p></div>
+   </section>
+   </dialog>
+   <section hidden="" id="providers">
+    <h2>
+     Connected providers
+    </h2>
+    <section class="panel" hidden="" id="tado">
+     <h3>
+      Tado Gen 1
+     </h3>
+     <p id="tado-status" role="status">
+     </p>
+     <div class="metrics">
+      <div>
+       <span>
+        Local daily quota
+       </span>
+       <strong id="quota-text">
+        —
+       </strong>
+       <progress id="quota" max="90" value="0">
+       </progress>
+      </div>
+      <div>
+       <span>
+        Refresh interval
+       </span>
+       <strong id="interval">
+        —
+       </strong>
+      </div>
+      <div>
+       <span>
+        Last discovery (local time)
+       </span>
+       <strong id="last-discovery">
+        —
+       </strong>
+      </div>
+     </div>
+     <div class="actions">
+      <button id="tado-start">
+       Connect Tado
+      </button>
+      <button id="tado-poll">
+       Check authorization
+      </button>
+      <button id="tado-refresh">
+       Refresh
+      </button>
+      <button id="tado-force">
+       Force discovery
+      </button>
+      <button class="quiet" id="tado-disconnect">
+       Disconnect Tado
+      </button>
+     </div>
+     <a hidden="" id="tado-link" rel="noopener noreferrer" target="_blank">
+      Authorize at tado
+     </a>
+     <p id="tado-message" role="status">
+     </p>
+     <details>
+      <summary>
+       Discovery response
+      </summary>
+      <pre id="tado-data"></pre>
+     </details>
+    </section>
+   </section>
+   <section hidden="" id="api">
+    <h2>
+     API Explorer
+    </h2>
+    <p class="muted">
+     Requests use your current Climate Gateway credentials.
+    </p>
+    <div class="panel">
+     <label for="endpoint">
+      Endpoint
+     </label>
+     <select id="endpoint">
+      <option value="/api/v1/inventory" data-method="GET">GET /api/v1/inventory</option>
+      <option value="/api/v1/zones" data-method="GET">GET /api/v1/zones</option>
+      <option value="/api/v1/system/health" data-method="GET">GET /api/v1/system/health</option>
+     </select>
+     <div class="request">
+      <div>
+       <label for="method">
+        Method
+       </label>
+       <select id="method">
+        <option>
+         GET
+        </option>
+        <option>
+         POST
+        </option>
+        <option>
+         PUT
+        </option>
+        <option>
+         PATCH
+        </option>
+        <option>
+         DELETE
+        </option>
+       </select>
+      </div>
+      <div>
+       <label for="custom-path">
+        API path
+       </label>
+       <input id="custom-path" placeholder="/api/v1/zones"/>
+      </div>
+     </div>
+     <div hidden="" id="body-field">
+      <label for="body">
+       JSON request body (optional)
+      </label>
+      <textarea id="body" rows="5" spellcheck="false"></textarea>
+     </div>
+     <button class="primary" id="execute">
+      Execute request
+     </button>
+    </div>
+    <div class="panel response">
+     <div class="actions">
+      <h3>
+       Response
+      </h3>
+      <span id="response-meta" role="status">
+      </span>
+      <button id="copy" disabled>
+       Copy JSON
+      </button>
+     </div>
+     <pre id="response"></pre>
+    </div>
+   </section>
+   <footer>
+    Climate Gateway · v0.4.0-dev
+   </footer>
+  </main>
+  <script src="/app.js?v=0.4.0-dev">
+  </script>
+ </body>
+</html>

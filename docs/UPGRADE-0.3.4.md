@@ -1,0 +1,3 @@
+# Upgrade to 0.3.4-dev
+
+Use the existing upgrade script after verifying the archive checksum. No new schema or configuration changes are required. Keep the existing monitoring timer enabled. Verify the active version, timer and sample count after activation. The Performance page reads existing snapshots, supports 1, 7 and 30 day windows and independent report-level tolerances. No historical data is deleted. Availability is estimated using consecutive observations and a 180-second maximum gap; TIR excludes inactive, offline and stale readings. Coverage is relative to the entire requested window. Tolerances are not saved. No automatic retention or new physical controls are included. Existing monitoring service files are unchanged.

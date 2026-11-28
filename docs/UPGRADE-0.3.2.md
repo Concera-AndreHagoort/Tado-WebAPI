@@ -1,0 +1,3 @@
+# Upgrade to 0.3.2-dev
+
+Use deployment script v3. No database or configuration changes. Global Refresh uses the existing administrator-only forced discovery endpoint when enabled, otherwise the interval-limited refresh endpoint. It does not introduce background cloud polling or historical storage. Tiles distinguish heating demand, off, offline and unknown in both themes. Offline temperatures are hidden; timestamps remain visible. The simulator remains hidden. Run all PHP tests including inventory manually if using deployment script v3. Historical availability, TIR, migrations and full code formatting remain pending.
