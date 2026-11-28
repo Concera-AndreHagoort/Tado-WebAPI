@@ -248,7 +248,15 @@ final class Tado
      */
     public function disconnect(): array
     {
-        $this->sql('UPDATE tado_accounts SET token_box=NULL,pending_box=NULL,cache_json=NULL,cache_at=0 WHERE tenant_id=?', [$this->tenant]);
+        $this->db->beginTransaction();
+        try {
+            $this->sql('UPDATE tado_accounts SET token_box=NULL,pending_box=NULL,cache_json=NULL,cache_at=0 WHERE tenant_id=?', [$this->tenant]);
+            $this->sql('DELETE FROM audit_zone_baselines WHERE tenant_id=?', [$this->tenant]);
+            $this->db->commit();
+        } catch (\Throwable $error) {
+            $this->db->rollBack();
+            throw $error;
+        }
         return ['status' => 'disconnected'];
     }
 
@@ -285,6 +293,8 @@ final class Tado
             require_once __DIR__ . '/Inventory.php';
             require_once __DIR__ . '/Monitoring.php';
             Monitoring::record($this->db, $this->tenant, Inventory::project(['homes' => $homes], $at));
+            require_once __DIR__ . '/Audit.php';
+            Audit::observe($this->db, $this->tenant, $homes, $at);
             $this->db->commit();
         } catch (\Throwable $error) {
             $this->db->rollBack();
@@ -294,9 +304,10 @@ final class Tado
     }
 
     /** Execute one explicitly enabled heating zone command under the provider lock. */
-    public function control(string $zone, string $user, array $body): array
+    public function control(string $zone, string $user, array $body, array $context): array
     {
         require_once __DIR__ . '/Control.php';
+        require_once __DIR__ . '/Audit.php';
         $overlay = Control::overlay($body);
         $config = require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php';
         if (!in_array($zone, $config['physical_control']['allowed_zones'][$this->tenant] ?? [], true)) {
@@ -319,20 +330,45 @@ final class Tado
             $base = "homes/{$m[1]}/zones/{$m[2]}";
             $state = $this->api($base . '/state');
             if (($state['link']['state'] ?? null) !== 'ONLINE') throw new \DomainException('Zone not online');
-            $this->sql('INSERT INTO control_commands(tenant_id,user_id,zone_id,requested_at,command_json,status) VALUES (?,?,?,?,?,?)', [$this->tenant,$user,$zone,time(),json_encode($body, JSON_THROW_ON_ERROR),'requested']);
-            $id = $this->db->lastInsertId();
+            $before = Audit::settings($state);
+            $requested = ['zone_id'=>$zone,'mode'=>$body['mode']];
+            if ($body['mode'] === 'manual') {
+                $requested['temperature'] = $body['temperature'];
+                $requested['override'] = $body['override'];
+                if ($body['override'] === 'timer') $requested['minutes'] = $body['minutes'];
+            }
+            $this->db->beginTransaction();
+            try {
+                $this->sql('INSERT INTO control_commands(tenant_id,user_id,zone_id,requested_at,command_json,status) VALUES (?,?,?,?,?,?)', [$this->tenant,$user,$zone,time(),json_encode($requested, JSON_THROW_ON_ERROR),'requested']);
+                $id = $this->db->lastInsertId();
+                Audit::record($this->db,$this->tenant,$m[1],'zone',$zone,'command_intent','requested',$context,$before,$requested,$id);
+                $this->db->commit();
+            } catch (\Throwable $error) {
+                $this->db->rollBack();
+                throw $error;
+            }
+            $after = null;
             $status = 'unconfirmed';
             try {
                 $this->api($base . '/overlay', $overlay === null ? 'DELETE' : 'PUT', $overlay);
                 $state = $this->api($base . '/state');
-                if (Control::verified($overlay, $state)) $status = 'verified';
+                $after = Audit::settings($state);
+                if ($after !== null && Control::verified($overlay, $state)) $status = 'verified';
                 foreach ($homes as &$home) {
                     if ((string)$home['id'] === $m[1]) $home['zone_states'][$m[2]] = $state;
                 }
                 unset($home);
                 $this->sql('UPDATE tado_accounts SET cache_json=? WHERE tenant_id=?', [json_encode($homes, JSON_THROW_ON_ERROR),$this->tenant]);
             } finally {
-                $this->sql('UPDATE control_commands SET status=? WHERE id=? AND tenant_id=?', [$status,$id,$this->tenant]);
+                $this->db->beginTransaction();
+                try {
+                    $this->sql('UPDATE control_commands SET status=? WHERE id=? AND tenant_id=?', [$status,$id,$this->tenant]);
+                    Audit::record($this->db,$this->tenant,$m[1],'zone',$zone,'command_result',$status,$context,$before,$after,$id);
+                    $this->db->commit();
+                } catch (\Throwable $error) {
+                    $this->db->rollBack();
+                    throw $error;
+                }
             }
             return ['status'=>$status,'command_id'=>$id,'state'=>$state];
         } finally {

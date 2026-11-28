@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.1-dev (development candidate)
+
+- Add tenant-scoped advanced global and room/device audit views, filters and pagination.
+- Record authenticated WebApp/API attribution, peer IP, command intent/result and tolerance/simulator changes.
+- Detect normalized external heating-setting transitions and correlate unique verified commands.
+- Move discovery metadata off the dashboard; retain diagnostics on Providers.
+- Add migration 008, preserving existing migrations and history.
+- Add audit unit and disposable-database integration tests; see test report for pending validation.
+
+## 0.4.0-dev
+
+- Selected-zone physical control, command audit and migration 007 (see UPGRADE-0.4.0.md).
+
 ## 0.2.3-dev
 
 - Expanded PHP formatting and PHPDoc for provider, core and API methods.
@@ -39,3 +52,7 @@ Added time-weighted regulation and observed connectivity reliability metrics. No
 
 ## 0.3.7-dev
 - Configurable low-target exclusion, shorter reporting periods, KPI cards and coverage warnings.
+
+### 0.4.1-dev migration correction
+
+- Explicit upgrade mode applies additive migration 008, checks existing schema first, and reports actionable failures. Check, status and dry-run remain read-only.

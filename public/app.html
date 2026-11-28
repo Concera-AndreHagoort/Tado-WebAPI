@@ -7,7 +7,7 @@
   <title>
    Climate Gateway
   </title>
-  <link href="/style.css?v=0.4.0-dev" rel="stylesheet"/>
+  <link href="/style.css?v=0.4.1-dev" rel="stylesheet"/>
  </head>
  <body>
   <main>
@@ -53,6 +53,7 @@
     <button data-page="providers">
      Providers
     </button>
+    <button data-page="audit" hidden>Audit</button>
     <button data-page="api">
      API Explorer
     </button>
@@ -61,9 +62,7 @@
     <h2>
      Heating zones
     </h2>
-    <p class="muted">
-     Read-only tado inventory. Measurements refresh from the local cache.
-    </p>
+
 
     <section id="inventory"></section>
     <section id="rooms" hidden>
@@ -72,7 +71,7 @@
    <section hidden id="devices"><h2>Devices</h2><section id="device-list"></section></section>
    <dialog id="entity-dialog" aria-labelledby="entity-title">
    <div class="entity-heading"><h2 id="entity-title"></h2><button id="entity-close" type="button" aria-label="Close popup" title="Close">×</button></div>
-   <nav aria-label="Entity details" id="entity-tabs"><button data-detail="control">Control</button><button data-detail="graphs">Trend</button><button data-detail="metrics">Performance</button><button data-detail="configuration">Configuration</button></nav>
+   <nav aria-label="Entity details" id="entity-tabs"><button data-detail="control">Control</button><button data-detail="graphs">Trend</button><button data-detail="metrics">Performance</button><button data-detail="configuration">Configuration</button><button data-detail="audit" hidden>Audit</button></nav>
    <section id="entity-control"></section>
    <section hidden id="performance">
     
@@ -86,6 +85,7 @@
     <div id="performance-result" class="panel" role="status"></div>
     <div id="trend-view"><canvas id="performance-chart" width="900" height="480" aria-label="Historical temperature, humidity or connectivity trend"></canvas><div id="trend-legend"></div><div id="trend-values"></div><p id="trend-status" role="status">Live · 60s</p></div>
    </section>
+   <section id="entity-audit" hidden><div id="entity-audit-events" class="audit-events" role="status"></div><button id="entity-audit-more" hidden>Load more</button></section>
    </dialog>
    <section hidden="" id="providers">
     <h2>
@@ -155,6 +155,13 @@
      </details>
     </section>
    </section>
+   <section hidden id="audit"><h2>Audit</h2><div class="audit-filters">
+     <label>Period<select id="audit-period"><option value="0">All time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label>
+     <label>Origin<select id="audit-origin"><option value="">All origins</option><option value="gateway_webapp">WebApp</option><option value="gateway_api">Gateway API</option><option value="external_provider">External provider</option><option value="unknown">Unknown</option></select></label>
+     <label>Action<select id="audit-action"><option value="">All actions</option><option value="command_intent">Command intent</option><option value="command_result">Command result</option><option value="setting_observed">Observed setting</option><option value="tolerance_save">Save tolerance</option><option value="tolerance_reset">Reset tolerance</option><option value="simulator_setpoint">Simulator setpoint</option><option value="simulator_mode">Simulator mode</option></select></label>
+     <label>Outcome<select id="audit-outcome"><option value="">All outcomes</option><option value="requested">Requested</option><option value="verified">Verified</option><option value="unconfirmed">Unconfirmed</option><option value="observed">Observed</option><option value="applied">Applied</option></select></label>
+     <button id="audit-refresh">Refresh audit</button>
+    </div><div id="audit-events" class="audit-events" role="status"></div><button id="audit-more" hidden>Load more</button></section>
    <section hidden="" id="api">
     <h2>
      API Explorer
@@ -226,10 +233,10 @@
     </div>
    </section>
    <footer>
-    Climate Gateway · v0.4.0-dev
+    Climate Gateway · v0.4.1-dev
    </footer>
   </main>
-  <script src="/app.js?v=0.4.0-dev">
+  <script src="/app.js?v=0.4.1-dev">
   </script>
  </body>
 </html>

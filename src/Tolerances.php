@@ -78,7 +78,7 @@ final class Tolerances
     }
 
     /** Save or reset a pair and record the authenticated actor atomically. */
-    public static function save(\PDO $db, string $tenant, string $user, string $scope, string $home, string $id, array $body): void
+    public static function save(\PDO $db, string $tenant, string $user, string $scope, string $home, string $id, array $body, array $context): void
     {
         $reset = ($body['inherit'] ?? false) === true;
         $lower = $reset ? null : self::number($body['lower'] ?? null);
@@ -95,6 +95,10 @@ final class Tolerances
                 $db->prepare('INSERT INTO performance_tolerances (tenant_id,scope,home_id,entity_id,lower_tolerance,upper_tolerance) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE lower_tolerance=?,upper_tolerance=?')->execute([...$keys,$lower,$upper,$lower,$upper]);
             }
             $db->prepare('INSERT INTO performance_tolerance_audit (tenant_id,user_id,change_json) VALUES (?,?,?)')->execute([$tenant,$user,json_encode(['scope'=>$scope,'home'=>$home,'id'=>$id,'before'=>$before,'after'=>$reset ? null : ['lower'=>$lower,'upper'=>$upper]], JSON_THROW_ON_ERROR)]);
+            $auditId = $db->lastInsertId();
+            require_once __DIR__ . '/Audit.php';
+            $auditBefore = $before === null ? null : ['lower'=>(float)$before['lower_tolerance'],'upper'=>(float)$before['upper_tolerance']];
+            Audit::record($db,$tenant,$home,$scope,$id,$reset ? 'tolerance_reset' : 'tolerance_save','applied',$context,$auditBefore,$reset ? null : ['lower'=>$lower,'upper'=>$upper],null,$auditId);
             $db->commit();
         } catch (\Throwable $error) {
             $db->rollBack();

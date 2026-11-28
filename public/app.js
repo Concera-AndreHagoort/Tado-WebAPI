@@ -3,13 +3,13 @@ const $ = id => document.getElementById(id);
 let key = '', generation = 0, sessionActive = false;
 /** Update authenticated navigation and controls. */
 function authUI(connected) { $('tado').hidden = !connected; $('navigation').hidden = !connected; if (!connected) {
-    for (const p of ['dashboard', 'devices', 'providers', 'api'])
+    for (const p of ['dashboard', 'devices', 'providers', 'api', 'audit'])
         $(p).hidden = true;
 }
-else if (['dashboard', 'devices', 'providers', 'api'].every(p => $(p).hidden))
+else if (['dashboard', 'devices', 'providers', 'api', 'audit'].every(p => $(p).hidden))
     showPage('dashboard'); $('auth-form').hidden = connected; $('disconnect').hidden = !connected; $('dashboard-refresh').hidden = !connected; $('sync-message').hidden = !connected; }
 /** Clear in-memory credentials and rendered account data. */
-function resetAuth() { closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('sync-message').textContent = '';  $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren(); $('inventory').replaceChildren(); $('device-list').replaceChildren(); $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
+function resetAuth() { closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('sync-message').textContent = '';  $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren(); $('inventory').replaceChildren(); $('device-list').replaceChildren(); $('audit-events').replaceChildren(); $('audit-more').hidden = true; $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
 /** Read and remove API key from the browser URL. */
 function urlKey() { const url = new URL(window.location.href); const fragment = new URLSearchParams(url.hash.slice(1)); const present = fragment.has('api_key') || url.searchParams.has('api_key'); if (!present)
     return null; const value = fragment.get('api_key') ?? url.searchParams.get('api_key'); fragment.delete('api_key'); url.searchParams.delete('api_key'); url.hash = fragment.toString(); history.replaceState(null, '', url.pathname + url.search + url.hash); return value; }
@@ -68,7 +68,7 @@ async function load() { const current = generation; try {
     if (current !== generation) return;
     authUI(true);
     applyMode();
-    $('status').textContent = 'Connected to Climate Gateway';
+    $('status').textContent = '';
     await tadoStatus();
     await loadInventory();
 }
@@ -159,7 +159,7 @@ for (const [method, path] of [['GET', 'status'], ['GET', 'discover'], ['POST', '
     $('endpoint').append(o);
 }
 /** Switch the visible application page. */
-function showPage(page) { if (!advanced && page !== 'dashboard') page = 'dashboard'; for (const p of ['dashboard', 'devices', 'providers', 'api'])
+function showPage(page) { if ((!advanced && page !== 'dashboard') || (page === 'audit' && !canAudit())) page = 'dashboard'; for (const p of ['dashboard', 'devices', 'providers', 'api', 'audit'])
     $(p).hidden = p !== page; for (const b of document.querySelectorAll('[data-page]')) {
     if (b.dataset.page === page)
         b.setAttribute('aria-current', 'page');
@@ -167,7 +167,7 @@ function showPage(page) { if (!advanced && page !== 'dashboard') page = 'dashboa
         b.removeAttribute('aria-current');
 } }
 for (const b of document.querySelectorAll('[data-page]'))
-    b.onclick = () => { showPage(b.dataset.page); if (b.dataset.page === 'performance') loadSavedTolerance(true); if (b.dataset.page === 'providers') tadoStatus(); };
+    b.onclick = () => { showPage(b.dataset.page); if (b.dataset.page === 'performance') loadSavedTolerance(true); if (b.dataset.page === 'providers') tadoStatus(); if (b.dataset.page === 'audit' && canAudit()) loadAudit(false); };
 /** Restore a non-sensitive display preference, falling back to the OS theme. */
 function initializeTheme() {
     let preference;
@@ -341,7 +341,6 @@ async function loadInventory() {
         $('device-list').replaceChildren();
         for (const home of data.homes) {
             container.append(node('h2', home.name));
-            container.append(node('p', 'Cached discovery: ' + (data.cache_at ? new Date(data.cache_at * 1000).toLocaleString() : 'Never')));
             const grid = node('div', '', 'inventory-grid');
             for (const zone of home.zones) {
                 const state = zoneTileState(zone);
@@ -408,7 +407,11 @@ $('dashboard-refresh').onclick = async () => {
         await loadInventory();
         await tadoStatus();
         if ($('entity-dialog').open && ['graphs','metrics'].includes(detailTab)) await loadPerformance();
-        if (current === generation) $('sync-message').textContent = result.data.cached ? 'Cached response' : 'Synchronized: ' + new Date().toLocaleString();
+        if (current === generation) {
+            $('sync-message').textContent = 'Updated: ' + new Date().toLocaleString();
+            if (!$('audit').hidden) loadAudit(false);
+            if ($('entity-dialog').open && detailTab === 'audit') loadAudit(true);
+        }
     } catch (error) {
         if (current === generation) $('sync-message').textContent = error.message;
     } finally {
@@ -612,7 +615,7 @@ let advanced = false, userRole = '', detailTab = 'control', detailRevision = 0;
 function applyMode() {
     $('interface-mode').hidden = !sessionActive || $('navigation').hidden;
     $('interface-mode').textContent = advanced ? 'User mode' : 'Advanced mode';
-    for (const b of document.querySelectorAll('[data-page]')) b.hidden = !advanced && b.dataset.page !== 'dashboard';
+    for (const b of document.querySelectorAll('[data-page]')) b.hidden = (!advanced && b.dataset.page !== 'dashboard') || (b.dataset.page === 'audit' && !canAudit());
     if (!advanced) showPage('dashboard');
 }
 async function readMode(current) {
@@ -649,6 +652,7 @@ function closeEntity() {
     trendReport=null; setTrendFull(false); $('trend-legend').replaceChildren(); $('trend-values').replaceChildren();
     if ($('entity-dialog').open) $('entity-dialog').close();
     $('entity-control').replaceChildren();
+    $('entity-audit-events').replaceChildren(); $('entity-audit-more').hidden = true;
     $('performance-result').replaceChildren();
     clearPerformanceChart();
 }
@@ -678,15 +682,17 @@ function openEntity(kind, home, entity) {
 }
 /** Only advanced mode exposes analysis and configuration. */
 function showDetail(tab) {
-    if (!advanced && ['metrics','configuration'].includes(tab)) tab = 'control';
+    if ((!advanced && ['metrics','configuration'].includes(tab)) || (tab === 'audit' && !canAudit())) tab = 'control';
     detailTab = tab;
     detailRevision++;
     for (const b of document.querySelectorAll('[data-detail]')) {
-        b.hidden = !advanced && ['metrics','configuration'].includes(b.dataset.detail);
+        b.hidden = (!advanced && ['metrics','configuration'].includes(b.dataset.detail)) || (b.dataset.detail === 'audit' && !canAudit());
         b.setAttribute('aria-pressed', String(b.dataset.detail === tab));
     }
     $('entity-control').hidden = tab !== 'control';
-    $('performance').hidden = tab === 'control';
+    $('performance').hidden = tab === 'control' || tab === 'audit';
+    $('entity-audit').hidden = tab !== 'audit';
+    if (tab === 'audit') loadAudit(true);
     $('entity-config').hidden = tab !== 'configuration';
     $('trend-toolbar').hidden = tab === 'configuration';
     $('trend-full').hidden = tab !== 'graphs';
@@ -713,3 +719,64 @@ mobileMenu.onclick = () => { const open = document.body.classList.toggle('menu-o
 for (const button of document.querySelectorAll('.global-header .actions button, #navigation button')) button.addEventListener('click', closeMobileMenu);
 document.addEventListener('keydown', event => { if (event.key === 'Escape') closeMobileMenu(); });
 
+
+/** Audit is restricted to authorized advanced operators; the API checks roles independently. */
+function canAudit() { return advanced && ['admin','operator'].includes(userRole); }
+/** Load a bounded page of audit history and ignore responses from superseded views. */
+async function loadAudit(entity, cursor = null) {
+    if (!canAudit()) return;
+    const prefix = entity ? 'entity-audit' : 'audit';
+    const panel = $(prefix + '-events'), more = $(prefix + '-more');
+    const revision = detailRevision, current = generation;
+    const requestId = String(Number(panel.dataset.requestId || 0) + 1);
+    panel.dataset.requestId = requestId;
+    const valid = () => current === generation && canAudit() && panel.dataset.requestId === requestId
+        && (entity ? revision === detailRevision && detailTab === 'audit' && $('entity-dialog').open : !$('audit').hidden);
+    const params = new URLSearchParams(cursor ? panel.dataset.auditQuery || '' : '');
+    if (entity) {
+        const value = $('performance-entity').value;
+        if (!value) return;
+        const [scope, home, id] = JSON.parse(value);
+        params.set('scope',scope); params.set('home',home); params.set('id',id);
+    } else if (!cursor) {
+        for (const field of ['origin','action','outcome']) {
+            const value = $('audit-' + field).value;
+            if (value) params.set(field,value);
+        }
+        const days = Number($('audit-period').value);
+        if (days) params.set('from',String(Math.floor(Date.now()/1000)-days*86400));
+    }
+    if (!cursor) panel.dataset.auditQuery = params.toString();
+    if (cursor) params.set('cursor',cursor);
+    more.hidden = true;
+    if (!cursor) panel.replaceChildren(node('p','Loading audit history…'));
+    try {
+        const {data} = await request('/api/v1/audit?' + params.toString());
+        if (!valid()) return;
+        if (!cursor) panel.replaceChildren();
+        if (!data.events.length && !cursor) panel.append(node('p','No audit events recorded yet.'));
+        for (const event of data.events) {
+            const item = node('article','','panel audit-event');
+            item.append(node('h3',event.action.replaceAll('_',' ') + ' · ' + event.outcome));
+            item.append(node('p',new Date(Number(event.observed_at)*1000).toLocaleString() + ' · ' + event.entity_scope + ' ' + (event.entity_id || 'all')));
+            const origin = ({gateway_webapp:'WebApp',gateway_api:'Gateway API',external_provider:'External provider',unknown:'Unknown'})[event.origin] ?? event.origin;
+            const attribution = [origin, event.confidence, event.actor_id == null ? 'Actor unknown' : 'User ' + event.actor_id];
+            if (event.api_key_id != null) attribution.push('API key ID ' + event.api_key_id);
+            if (event.ip_address) attribution.push('IP ' + event.ip_address);
+            item.append(node('p',attribution.join(' · ')));
+            if (entity && event.entity_scope === 'zone' && params.get('scope') === 'device') item.append(node('p','Associated room event; not proof of device initiation.','muted'));
+            item.append(node('p','Evidence: ' + event.evidence,'muted'));
+            if (event.command_id != null) item.append(node('p','Command #' + event.command_id,'muted'));
+            if (event.before !== null || event.after !== null) {
+                item.append(node('pre',JSON.stringify({before:event.before,after:event.after},null,2)));
+            }
+            panel.append(item);
+        }
+        more.hidden = !data.next_cursor;
+        more.onclick = () => loadAudit(entity,data.next_cursor);
+    } catch (error) {
+        if (valid()) panel.append(node('p','Audit unavailable: ' + error.message));
+    }
+}
+$('audit-refresh').onclick = () => loadAudit(false);
+for (const field of ['period','origin','action','outcome']) $('audit-' + field).onchange = () => loadAudit(false);

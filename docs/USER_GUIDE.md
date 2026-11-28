@@ -3,3 +3,15 @@ Open the HTTPS site, enter the API key and select Connect. The demo room display
 
 ## URL auto-connect
 Use `/app.html#api_key=YOUR_API_KEY` (recommended) or `/app.html?api_key=YOUR_API_KEY` (development compatibility only). The key is removed from the address bar and sent in the Authorization header for API requests. Query parameters can already be recorded in access logs; fragments can still be exposed in bookmarks, clipboard or browser history. Treat links as passwords. No persistent browser storage is used. Disconnect clears the in-memory key. Reload using the original credential-bearing link to reconnect.
+
+## Audit (0.4.1-dev)
+
+Switch to Advanced mode using an administrator or operator account, then choose
+Audit in navigation (on mobile, open the hamburger menu). Filter by period,
+origin, action or outcome; use Load more for older records. Open a room or device
+and choose Audit to see its own events and, for devices, associated room events.
+A command's request, result and observed confirmation are separate records linked
+by command ID. External actor and IP are unknown unless supported by trustworthy
+evidence. No audit tab is shown in user mode. Provider discovery time and quota
+information are on Providers, not the normal dashboard. New audit history starts
+at 0.4.1; older historical measurements and legacy audit records are preserved.

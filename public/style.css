@@ -399,3 +399,13 @@ nav { padding: 6px 0; margin-bottom: 12px; gap: 5px; }
 .control-options button { flex:1; min-width:0; font-size:.8rem; }
 .control-options button[aria-pressed="true"] { background:#a5d6c7; color:#14382e; }
 .control-options[hidden], .dial-controls[hidden] { display:none; }
+
+/* Compact, readable audit history in both themes. */
+.audit-events { display: grid; gap: .5rem; margin-block: .5rem; }
+.audit-event { min-width: 0; overflow-wrap: anywhere; }
+.audit-event h3, .audit-event p { margin: .25rem 0; }
+.audit-event pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5rem 0 0; }
+
+.audit-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.audit-filters label { flex: 1 1 140px; min-width: 0; }
+.audit-filters select { width: 100%; }

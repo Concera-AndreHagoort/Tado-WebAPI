@@ -10,6 +10,7 @@ require __DIR__ . '/../src/Monitoring.php';
 require __DIR__ . '/../src/Performance.php';
 require __DIR__ . '/../src/Tolerances.php';
 require __DIR__ . '/../src/BrowserSession.php';
+require __DIR__ . '/../src/Audit.php';
 use Climate\BrowserSession;
 use Climate\Core;
 use Climate\Simulator;
@@ -95,13 +96,28 @@ try {
         reply(['status' => 'connected']);
     }
     $tenant = $user['tenant_id'];
+    $auditContext = Climate\Audit::context($user, $bearer === '', $_SERVER);
+    if ($path === '/api/v1/audit') {
+        if (!Climate\Audit::canRead($user['role'])) fail(403, 'Forbidden');
+        if ($method !== 'GET') fail(405, 'Method not allowed');
+        $home = $_GET['home'] ?? null;
+        $scope = $_GET['scope'] ?? null;
+        $entity = $_GET['id'] ?? null;
+        $cursor = $_GET['cursor'] ?? null;
+        if ($home !== null || $scope !== null || $entity !== null) {
+            if (!is_string($home) || !is_string($scope) || !is_string($entity) || !in_array($scope,['zone','device'],true)) fail(422,'Invalid audit scope');
+            Climate\Audit::validateScope($db,(string)$tenant,$scope,$home,$entity);
+        }
+        if ($cursor !== null && (!is_string($cursor) || !ctype_digit($cursor) || strlen($cursor)>20)) fail(422,'Invalid audit cursor');
+        reply(Climate\Audit::read($db,(string)$tenant,$home,$scope,$entity,$cursor,Climate\Audit::filters($_GET)));
+    }
     if ($path === '/api/v1/control' && $method === 'PUT') {
         if (!in_array($user['role'], ['admin','operator'], true)) fail(403, 'Forbidden');
         $raw = file_get_contents('php://input', false, null, 0, 4097);
         if (strlen($raw) > 4096) fail(413, 'Request too large');
         $body = json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
         if (!is_array($body) || !is_string($body['zone_id'] ?? null)) fail(422, 'Invalid command');
-        reply((new Climate\Tado($db, (string)$tenant))->control($body['zone_id'], (string)$user['user_id'], $body));
+        reply((new Climate\Tado($db, (string)$tenant))->control($body['zone_id'], (string)$user['user_id'], $body, $auditContext));
     }
     // Display preferences never modify authorization roles.
     if ($path === '/api/v1/user/preferences') {
@@ -144,7 +160,7 @@ try {
             if (strlen($raw) > 4096) fail(413, 'Request too large');
             $body = json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
             if (!is_array($body)) fail(400, 'Invalid body');
-            Climate\Tolerances::save($db, (string) $tenant, (string) $user['user_id'], $scope, $home, $id, $body);
+            Climate\Tolerances::save($db, (string) $tenant, (string) $user['user_id'], $scope, $home, $id, $body, $auditContext);
         } elseif ($method !== 'GET') {
             fail(405, 'Method not allowed');
         }
@@ -202,7 +218,7 @@ try {
         reply($rows);
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.4.0-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.4.1-dev']);
     }
     if (preg_match('~^/api/v1/zones/([0-9]+)/(setpoint|mode)$~D', $path, $m) && $method === 'PUT') {
         if ($user['role'] === 'viewer') {
@@ -215,24 +231,34 @@ try {
         if (!is_array($body)) {
             fail(400, 'Invalid body');
         }
-        if ($m[2] === 'setpoint') {
-            if (!isset($body['temperature']) || !(is_float($body['temperature']) || is_int($body['temperature']))) {
-                fail(422, 'Invalid temperature');
+        $db->beginTransaction();
+        try {
+            $q = $db->prepare("SELECT target_temperature,mode FROM zones WHERE id=? AND tenant_id=? AND provider='simulator' FOR UPDATE");
+            $q->execute([$m[1],$tenant]);
+            $before = $q->fetch(PDO::FETCH_ASSOC);
+            if (!$before) { $db->rollBack(); fail(404,'Zone not found'); }
+            if ($m[2] === 'setpoint') {
+                if (!isset($body['temperature']) || !(is_float($body['temperature']) || is_int($body['temperature']))) {
+                    throw new InvalidArgumentException('Invalid temperature');
+                }
+                $v = (new Simulator)->setpoint((float) $body['temperature']);
+                $q = $db->prepare("UPDATE zones SET target_temperature=?,mode='heat' WHERE id=? AND tenant_id=? AND provider='simulator'");
+                $q->execute([$v['target_temperature'], $m[1], $tenant]);
+            } else {
+                if (!in_array($body['mode'] ?? null, ['heat', 'off', 'schedule'], true)) {
+                    throw new InvalidArgumentException('Invalid mode');
+                }
+                $q = $db->prepare("UPDATE zones SET mode=? WHERE id=? AND tenant_id=? AND provider='simulator'");
+                $q->execute([$body['mode'], $m[1], $tenant]);
             }
-            $v = (new Simulator)->setpoint((float) $body['temperature']);
-            $q = $db->prepare("UPDATE zones SET target_temperature=?,mode='heat' WHERE id=? AND tenant_id=? AND provider='simulator'");
-            $q->execute([$v['target_temperature'], $m[1], $tenant]);
-        } else {
-            if (!in_array($body['mode'] ?? null, ['heat', 'off', 'schedule'], true)) {
-                fail(422, 'Invalid mode');
-            }
-            $q = $db->prepare("UPDATE zones SET mode=? WHERE id=? AND tenant_id=? AND provider='simulator'");
-            $q->execute([$body['mode'], $m[1], $tenant]);
-        }
-        $q = $db->prepare("SELECT id FROM zones WHERE id=? AND tenant_id=? AND provider='simulator'");
-        $q->execute([$m[1], $tenant]);
-        if (!$q->fetch()) {
-            fail(404, 'Zone not found');
+            $q = $db->prepare("SELECT target_temperature,mode FROM zones WHERE id=? AND tenant_id=? AND provider='simulator'");
+            $q->execute([$m[1],$tenant]);
+            $after = $q->fetch(PDO::FETCH_ASSOC);
+            Climate\Audit::record($db,(string)$tenant,'','simulator',$m[1],'simulator_'.$m[2],'applied',$auditContext,$before,$after);
+            $db->commit();
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $error;
         }
         reply(['status' => 'applied', 'simulation_only' => true]);
     }

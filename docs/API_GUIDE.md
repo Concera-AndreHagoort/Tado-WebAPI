@@ -11,3 +11,29 @@ Authenticated GET `/api/v1/performance?kind=zone&home=1&id=tado_gen1%3A1%3A2&day
 ## User preferences (0.3.8)
 
 GET /api/v1/user/preferences returns interface_mode and role for the authenticated user. PUT accepts {"interface_mode":"user"} or {"interface_mode":"advanced"}. This is a presentation preference, not a permission change.
+
+## Audit (0.4.1-dev)
+
+`GET /api/v1/audit` is authenticated and available to admin/operator roles only.
+Returns `data.events` (up to 100 records, descending ID) and `data.next_cursor`
+(null at the end). Pass `cursor` for the next page using the same filters.
+Optional entity filtering requires all three parameters: `scope=zone|device`,
+`home=<home ID>`, `id=<inventory zone ID or device serial>` (URL-encode values).
+Current tenant inventory is used to validate entity identifiers. Device results
+include associated room events when the provider reported the association at
+recording time; this is not evidence of physical device initiation.
+Optional filters: `origin` (`gateway_webapp`, `gateway_api`, `external_provider`,
+`unknown`), `action` (`command_intent`, `command_result`, `setting_observed`,
+`tolerance_save`, `tolerance_reset`, `simulator_setpoint`, `simulator_mode`),
+`outcome` (`requested`, `verified`, `unconfirmed`, `observed`, `applied`), and
+`from`/`to` (inclusive Unix seconds for observed_at). Unknown or invalid filter
+values are rejected for recognized parameters.
+
+Events contain entity scope, home, entity ID, observed/event times, action,
+outcome, origin, actor/API key IDs, peer IP, evidence/confidence, command or
+tolerance ID and before/after values. Unknown values are null. The command ID
+links intent, result and at most one correlated observation. A verified result
+means the provider overlay matched, not physical equipment verification. Never
+retry an unconfirmed physical command automatically. External event_at is unknown;
+observed_at is the gateway collection time. A correlated observation is not
+independent proof of who physically initiated a change.
