@@ -576,6 +576,7 @@ async function loadSavedTolerance(run = false, action = 'GET') {
     const selected = $('performance-entity').value;
     if (!selected || !sessionActive) return;
     const [kind, home, id] = JSON.parse(selected);
+    if (kind === 'device' && action !== 'GET') return;
     const level = $('tolerance-scope').value;
     const scope = level === 'entity' ? kind : level;
     const query = new URLSearchParams({scope, home: scope === 'tenant' ? '' : home, id: level === 'entity' ? id : ''});
@@ -682,11 +683,14 @@ function openEntity(kind, home, entity) {
 }
 /** Only advanced mode exposes analysis and configuration. */
 function showDetail(tab) {
-    if ((!advanced && ['metrics','configuration'].includes(tab)) || (tab === 'audit' && !canAudit())) tab = 'control';
+    const selected = $('performance-entity').value;
+    const device = selected && JSON.parse(selected)[0] === 'device';
+    if ((!advanced && ['metrics','configuration'].includes(tab)) || (tab === 'audit' && !canAudit()) || (device && tab === 'configuration')) tab = 'control';
     detailTab = tab;
     detailRevision++;
     for (const b of document.querySelectorAll('[data-detail]')) {
-        b.hidden = (!advanced && ['metrics','configuration'].includes(b.dataset.detail)) || (b.dataset.detail === 'audit' && !canAudit());
+        b.hidden = (!advanced && ['metrics','configuration'].includes(b.dataset.detail)) || (b.dataset.detail === 'audit' && !canAudit()) || (device && b.dataset.detail === 'configuration');
+        if (b.dataset.detail === 'control') b.textContent = device ? 'Overview' : 'Control';
         b.setAttribute('aria-pressed', String(b.dataset.detail === tab));
     }
     $('entity-control').hidden = tab !== 'control';

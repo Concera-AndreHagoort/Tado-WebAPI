@@ -6,6 +6,19 @@ namespace Climate;
 /** Validate provider-independent heating commands and translate to tado overlays. */
 final class Control
 {
+    /** Physical writes are enabled unless explicitly disabled; invalid flags fail closed. */
+    public static function enabled(array $config): bool
+    {
+        $physical = $config['physical_control'] ?? [];
+        return is_array($physical) && (!array_key_exists('enabled', $physical) || $physical['enabled'] === true);
+    }
+
+    /** Only authorized roles may control supported heating zones. */
+    public static function allowed(array $config, string $role, mixed $type): bool
+    {
+        return self::enabled($config) && in_array($role, ['admin', 'operator'], true) && $type === 'HEATING';
+    }
+
     public static function overlay(array $body): ?array
     {
         $mode = $body['mode'] ?? null;

@@ -17,4 +17,14 @@ foreach ([-1, 6, '0.2', INF, null] as $invalid) {
     try { Tolerances::number($invalid); } catch (InvalidArgumentException $e) { continue; }
     throw new RuntimeException('Invalid tolerance accepted');
 }
+// The device write guard must run before any database interaction.
+$db = new class extends PDO { public function __construct() {} };
+foreach ([['lower'=>0.2,'upper'=>0.2], ['inherit'=>true]] as $body) {
+    try {
+        Tolerances::save($db, '1', '1', 'device', '1', 'd', $body, []);
+        throw new RuntimeException('Device configuration write accepted');
+    } catch (InvalidArgumentException $e) {
+        if ($e->getMessage() !== 'Device configuration is read-only') throw $e;
+    }
+}
 echo "Tolerance tests passed\n";

@@ -7,7 +7,7 @@
   <title>
    Climate Gateway
   </title>
-  <link href="/style.css?v=0.4.2-dev" rel="stylesheet"/>
+  <link href="/style.css?v=0.4.3-dev" rel="stylesheet"/>
  </head>
  <body>
   <main>
@@ -79,7 +79,7 @@
      <select id="performance-entity" hidden aria-label="Selected entity"></select>
      <div id="trend-toolbar"><select id="performance-days" aria-label="Time range"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440" selected>24 hours</option><option value="10080">7 days</option><option value="43200">30 days</option></select><div id="trend-periods" aria-label="Time range"></div><button id="trend-full" type="button" aria-label="Fullscreen trend" title="Fullscreen trend">⛶</button></div>
      <div id="entity-config"><div class="metrics"><div><label for="performance-lower">Lower tolerance (°C)</label><input id="performance-lower" type="number" min="0" max="5" step="0.1" value="0.2"></div><div><label for="performance-upper">Upper tolerance (°C)</label><input id="performance-upper" type="number" min="0" max="5" step="0.1" value="0.2"></div></div>
-     <label for="comfort-minimum">Minimum comfort setpoint (°C; lower targets excluded)</label><input id="comfort-minimum" type="number" min="0" max="30" step="0.1" value="10"><label for="settling">Settling exclusion (minutes)</label><input id="settling" type="number" min="0" max="1440" value="30" step="1"><label for="tolerance-scope">Save settings at level</label><select id="tolerance-scope"><option value="entity">Selected room / device</option><option value="home">Home</option><option value="tenant">Tenant</option></select><button id="tolerance-load">Load saved settings</button><button id="tolerance-save">Save tolerances</button><button id="tolerance-reset">Reset to inherited</button><p id="tolerance-status" role="status"></p></div>
+     <label for="comfort-minimum">Minimum comfort setpoint (°C; lower targets excluded)</label><input id="comfort-minimum" type="number" min="0" max="30" step="0.1" value="10"><label for="settling">Settling exclusion (minutes)</label><input id="settling" type="number" min="0" max="1440" value="30" step="1"><label for="tolerance-scope">Save settings at level</label><select id="tolerance-scope"><option value="entity">Selected room</option><option value="home">Home</option><option value="tenant">Tenant</option></select><button id="tolerance-load">Load saved settings</button><button id="tolerance-save">Save tolerances</button><button id="tolerance-reset">Reset to inherited</button><p id="tolerance-status" role="status"></p></div>
      <p id="report-note" class="muted">Report overrides are temporary until saved. Device temperature reporting requires individual sensor data. Unknown and inactive periods are excluded from TIR.</p>
     </div>
     <div id="performance-result" class="panel" role="status"></div>
@@ -233,10 +233,10 @@
     </div>
    </section>
    <footer>
-    Climate Gateway · v0.4.2-dev
+    Climate Gateway · v0.4.3-dev
    </footer>
   </main>
-  <script src="/app.js?v=0.4.2-dev">
+  <script src="/app.js?v=0.4.3-dev">
   </script>
  </body>
 </html>

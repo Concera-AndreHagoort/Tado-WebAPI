@@ -303,15 +303,15 @@ final class Tado
         return ['homes' => $homes, 'cached' => false];
     }
 
-    /** Execute one explicitly enabled heating zone command under the provider lock. */
+    /** Execute one supported heating zone command under the provider lock. */
     public function control(string $zone, string $user, array $body, array $context): array
     {
         require_once __DIR__ . '/Control.php';
         require_once __DIR__ . '/Audit.php';
         $overlay = Control::overlay($body);
         $config = require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php';
-        if (!in_array($zone, $config['physical_control']['allowed_zones'][$this->tenant] ?? [], true)) {
-            throw new \InvalidArgumentException('Physical control not enabled for this zone');
+        if (!Control::enabled($config)) {
+            throw new \DomainException('Physical control disabled');
         }
         if (!preg_match('/^tado_gen1:([0-9]+):([0-9]+)$/D', $zone, $m)) throw new \InvalidArgumentException('Invalid zone');
         $lock = 'cg-tado-' . $this->tenant;

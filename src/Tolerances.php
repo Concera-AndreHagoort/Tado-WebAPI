@@ -80,6 +80,9 @@ final class Tolerances
     /** Save or reset a pair and record the authenticated actor atomically. */
     public static function save(\PDO $db, string $tenant, string $user, string $scope, string $home, string $id, array $body, array $context): void
     {
+        if ($scope === 'device') {
+            throw new \InvalidArgumentException('Device configuration is read-only');
+        }
         $reset = ($body['inherit'] ?? false) === true;
         $lower = $reset ? null : self::number($body['lower'] ?? null);
         $upper = $reset ? null : self::number($body['upper'] ?? null);

@@ -39,3 +39,6 @@ observed_at is the gateway collection time. A correlated observation is not
 independent proof of who physically initiated a change.
 
 From 0.4.2, audit records include nullable `actor_name` (current tenant user email, not a historical snapshot). Existing actor IDs are retained.
+
+## Control policy (0.4.3-dev)
+`PUT /api/v1/control` supports heating zones only, for admin/operator roles within the authenticated tenant. Physical control defaults to enabled; set `physical_control.enabled` to boolean `false` to disable it globally. The legacy zone allowlist is ignored. Existing online-state and inventory validation still apply. `PUT /api/v1/performance/settings` rejects device scope; GET and reporting remain available. Existing device tolerance data is preserved.

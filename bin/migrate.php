@@ -55,12 +55,12 @@ try {
                 throw new RuntimeException('Missing required columns in ' . $table);
             }
         }
-        echo "Migration 008 applied; required schema present for 0.4.2-dev.\n";
+        echo "Migration 008 applied; required schema present for 0.4.3-dev.\n";
     } elseif ($missingAudit) {
         echo "Migration 008 required. Run ./migrate.sh --upgrade after backing up the database. No data modified.\n";
         exit($mode === '--dry-run' || $mode === '--status' ? 0 : 1);
     } else {
-        echo "Required schema present for 0.4.2-dev. No data modified.\n";
+        echo "Required schema present for 0.4.3-dev. No data modified.\n";
     }
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.

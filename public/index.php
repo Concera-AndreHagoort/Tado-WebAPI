@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/../src/Core.php';
+require_once __DIR__ . '/../src/Control.php';
 require __DIR__ . '/../src/ProviderConfig.php';
 require __DIR__ . '/../src/Tado.php';
 require __DIR__ . '/../src/Inventory.php';
@@ -113,6 +114,8 @@ try {
     }
     if ($path === '/api/v1/control' && $method === 'PUT') {
         if (!in_array($user['role'], ['admin','operator'], true)) fail(403, 'Forbidden');
+        $config = require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php';
+        if (!Climate\Control::enabled($config)) fail(403, 'Physical control disabled');
         $raw = file_get_contents('php://input', false, null, 0, 4097);
         if (strlen($raw) > 4096) fail(413, 'Request too large');
         $body = json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
@@ -153,6 +156,7 @@ try {
         if (!is_string($scope) || !is_string($home) || !is_string($id) || strlen($id) > 128) {
             fail(422, 'Invalid settings identifiers');
         }
+        if ($method === 'PUT' && $scope === 'device') fail(403, 'Device configuration is read-only');
         Climate\Tolerances::validateScope($db, (string) $tenant, $scope, $home, $id);
         if ($method === 'PUT') {
             if ($user['role'] !== 'admin') fail(403, 'Forbidden');
@@ -199,7 +203,7 @@ try {
         $inventory = Climate\Inventory::project($discovery, (int) ($account['cache_at'] ?? 0));
         $config = require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php';
         foreach ($inventory['homes'] as &$home) foreach ($home['zones'] as &$zone) {
-            $zone['control_enabled'] = in_array($user['role'], ['admin','operator'], true) && in_array($zone['id'], $config['physical_control']['allowed_zones'][$tenant] ?? [], true) && $zone['type'] === 'HEATING';
+            $zone['control_enabled'] = Climate\Control::allowed($config, $user['role'], $zone['type']);
         }
         unset($home,$zone);
         reply($inventory);
@@ -218,7 +222,7 @@ try {
         reply($rows);
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.4.2-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.4.3-dev']);
     }
     if (preg_match('~^/api/v1/zones/([0-9]+)/(setpoint|mode)$~D', $path, $m) && $method === 'PUT') {
         if ($user['role'] === 'viewer') {
