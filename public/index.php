@@ -104,12 +104,15 @@ try {
         $scope = $_GET['scope'] ?? null;
         $entity = $_GET['id'] ?? null;
         $cursor = $_GET['cursor'] ?? null;
-        if ($home !== null || $scope !== null || $entity !== null) {
+        if ($scope !== null || $entity !== null) {
             if (!is_string($home) || !is_string($scope) || !is_string($entity) || !in_array($scope,['zone','device'],true)) fail(422,'Invalid audit scope');
             Climate\Audit::validateScope($db,(string)$tenant,$scope,$home,$entity);
         }
         if ($cursor !== null && (!is_string($cursor) || !ctype_digit($cursor) || strlen($cursor)>20)) fail(422,'Invalid audit cursor');
-        reply(Climate\Audit::read($db,(string)$tenant,$home,$scope,$entity,$cursor,Climate\Audit::filters($_GET)));
+        if ($home !== null && (!is_string($home) || !ctype_digit($home) || strlen($home)>32)) fail(422,'Invalid home');
+        $filters=Climate\Audit::filters($_GET);
+        if (($_GET['visible_only'] ?? '') === '1') $filters['hidden_homes']=Climate\Accounts::hidden($db,(string)$user['user_id']);
+        reply(Climate\Audit::read($db,(string)$tenant,$home,$scope,$entity,$cursor,$filters));
     }
     $zoneCommand = preg_match('~^/api/v1/zones/([^/]+)/(setpoint|mode)$~D', $path, $commandMatch);
     if (($path === '/api/v1/control' || $zoneCommand) && $method === 'PUT') {
@@ -124,7 +127,7 @@ try {
             $body = Climate\Control::zoneCommand(rawurldecode($commandMatch[1]), $commandMatch[2], $body);
         }
         if (!is_string($body['zone_id'] ?? null)) fail(422, 'Invalid command');
-        reply((new Climate\Tado($db, (string)$tenant))->control($body['zone_id'], (string)$user['user_id'], $body, $auditContext));
+        reply((new Climate\Tado($db, (string)$tenant,Climate\Accounts::route($db,(string)$tenant,$body['zone_id'])))->control($body['zone_id'], (string)$user['user_id'], $body, $auditContext));
     }
     // Display preferences never modify authorization roles.
     if ($path === '/api/v1/user/preferences') {
@@ -144,14 +147,44 @@ try {
         reply(['interface_mode' => $q->fetchColumn() ?: 'user', 'role' => $user['role']]);
     }
 
+    if ($path === '/api/v1/user/homes') {
+        if ($method === 'PUT') {
+            $raw=file_get_contents('php://input',false,null,0,65537);
+            if (strlen($raw)>65536) fail(413,'Request too large');
+            $body=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
+            if (!is_array($body['hidden_homes'] ?? null) || !array_is_list($body['hidden_homes'])) fail(422,'Invalid home preferences');
+            Climate\Accounts::saveHidden($db,(string)$tenant,(string)$user['user_id'],$body['hidden_homes']);
+        } elseif ($method !== 'GET') fail(405,'Method not allowed');
+        reply(['hidden_homes'=>Climate\Accounts::hidden($db,(string)$user['user_id'])]);
+    }
+    if ($path === '/api/v1/providers') {
+        if ($user['role'] !== 'admin') fail(403,'Forbidden');
+        if ($method === 'POST') {
+            $raw=file_get_contents('php://input',false,null,0,4097);
+            if (strlen($raw)>4096) fail(413,'Request too large');
+            $body=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
+            if (!is_string($body['name'] ?? null)) fail(422,'Invalid account name');
+            reply(['id'=>Climate\Accounts::create($db,(string)$tenant,$body['name'])],201);
+        }
+        if ($method !== 'GET') fail(405,'Method not allowed');
+        $accounts=[];
+        foreach (Climate\Accounts::rows($db,(string)$tenant) as $row) {
+            $accounts[]=['id'=>(string)$row['account_id'],'name'=>$row['name'],'connected'=>!empty($row['token_box']),'cache_at'=>(int)$row['cache_at']];
+        }
+        reply($accounts);
+    }
     if (preg_match('~^/api/v1/tado/(status|start|poll|disconnect|discover|refresh)$~D', $path, $tm)) {
-        if ($user['role'] !== 'admin') {
-            fail(403, 'Forbidden');
+        if ($user['role'] !== 'admin') fail(403,'Forbidden');
+        if ($method !== (in_array($tm[1],['status','discover'],true)?'GET':'POST')) fail(405,'Method not allowed');
+        $account=$_GET['account_id'] ?? '1';
+        if (!is_string($account) || !ctype_digit($account) || strlen($account)>20) fail(422,'Invalid account');
+        $found=false;
+        foreach (Climate\Accounts::rows($db,(string)$tenant) as $row) if ((string)$row['account_id']===$account) $found=true;
+        if (!$found && $account==='1' && $tm[1]==='start' && !Climate\Accounts::rows($db,(string)$tenant)) {
+            $account=Climate\Accounts::create($db,(string)$tenant,'Tado'); $found=true;
         }
-        if ($method !== (in_array($tm[1], ['status', 'discover'], true) ? 'GET': 'POST')) {
-            fail(405, 'Method not allowed');
-        }
-        reply((new Climate\Tado($db, (string) $tenant))->run($tm[1], $tm[1] === 'refresh' && ($_GET['force'] ?? '') === 'true'));
+        if (!$found) fail(404,'Provider account not found');
+        reply((new Climate\Tado($db,(string)$tenant,$account))->run($tm[1],$tm[1]==='refresh' && ($_GET['force']??'')==='true'));
     }
     if ($path === '/api/v1/performance/settings') {
         $scope = $_GET['scope'] ?? '';
@@ -196,21 +229,26 @@ try {
         if ($settling === false || $settling < 0 || $settling > 86400) fail(422, 'Invalid settling exclusion');
         $end = time();
         $start = $end - ($minutes === null ? (int) $days * 86400 : (int) $minutes * 60);
-        $rows = Climate\Performance::read($db, (string) $tenant, $start, $end);
+        $rows = Climate\Performance::read($db, (string) $tenant, $start, $end,$home);
         reply(Climate\Performance::report($rows, $home, $id, $kind, $start, $end, $lower, $upper, $settling, $comfortMinimum));
     }
-    if ($method === 'GET' && ($path === '/api/v1/inventory' || preg_match('~^/api/v1/(zones|devices)(?:/([^/]+))?$~D', $path, $entityMatch))) {
-        $query = $db->prepare('SELECT cache_json, cache_at FROM tado_accounts WHERE tenant_id=?');
-        $query->execute([$tenant]);
-        $account = $query->fetch(PDO::FETCH_ASSOC) ?: [];
-        $discovery = ['homes' => json_decode($account['cache_json'] ?? '[]', true, 512, JSON_THROW_ON_ERROR)];
-        $inventory = Climate\Inventory::project($discovery, (int) ($account['cache_at'] ?? 0));
+    if ($method === 'GET' && ($path === '/api/v1/inventory' || preg_match('~^/api/v1/(homes|zones|devices)(?:/([^/]+))?$~D', $path, $entityMatch))) {
+        $inventory = Climate\Accounts::inventory($db,(string)$tenant);
         $config = require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php';
         foreach ($inventory['homes'] as &$home) foreach ($home['zones'] as &$zone) {
             $zone['control_enabled'] = Climate\Control::allowed($config, $user['role'], $zone['type']);
         }
         unset($home,$zone);
         if ($path === '/api/v1/inventory') reply($inventory);
+        if ($entityMatch[1]==='homes') {
+            if (!isset($entityMatch[2])) reply($inventory['homes']);
+            foreach ($inventory['homes'] as $home) if ($home['id']===rawurldecode($entityMatch[2])) reply($home);
+            fail(404,'Home not found');
+        }
+        if (isset($_GET['home_id'])) {
+            if (!is_string($_GET['home_id']) || !ctype_digit($_GET['home_id'])) fail(422,'Invalid home');
+            $inventory['homes']=array_values(array_filter($inventory['homes'],static fn($h)=>$h['id']===$_GET['home_id']));
+        }
         $entities = Climate\Inventory::entities($inventory, $entityMatch[1]);
         if (!isset($entityMatch[2])) reply($entities);
         $id = rawurldecode($entityMatch[2]);
@@ -218,7 +256,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.4.5-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.0-dev']);
     }
     fail(404, 'Not found');
 } catch (DomainException $e) {

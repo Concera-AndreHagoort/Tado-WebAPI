@@ -25,3 +25,16 @@ $result['homes'][0]['zones'][0]['control_enabled'] = false;
 if (in_array('temperature.write', Climate\Inventory::entities($result, 'zones')[0]['capabilities'], true)) throw new RuntimeException('Read-only zone capability failed');
 if (Climate\Inventory::entities(['homes'=>[], 'cache_at'=>0], 'zones') !== []) throw new RuntimeException('Empty inventory failed');
 echo "Public inventory projection tests passed\n";
+
+$prior = ['sensorDataPoints'=>['insideTemperature'=>['celsius'=>19.5,'timestamp'=>'2026-01-01T00:00:00Z'],'humidity'=>['percentage'=>40,'timestamp'=>'2026-01-01T00:00:00Z']], 'link'=>['state'=>'ONLINE'],'setting'=>['power'=>'ON']];
+$missing = Climate\Inventory::retainSensors(['sensorDataPoints'=>['humidity'=>['percentage'=>0]]], $prior);
+if ($missing['sensorDataPoints']['insideTemperature'] !== $prior['sensorDataPoints']['insideTemperature'] || $missing['_retained_sensors'] !== ['insideTemperature'=>true] || isset($missing['link'], $missing['setting']) || $missing['sensorDataPoints']['humidity']['percentage'] !== 0) throw new RuntimeException('Retained sensor provenance failed');
+$recovered = Climate\Inventory::retainSensors($prior, $missing);
+if (isset($recovered['_retained_sensors'])) throw new RuntimeException('Sensor recovery failed');
+$homes = [['id'=>1,'name'=>'A','zones'=>[['id'=>2,'name'=>'R']], 'zone_states'=>[2=>$prior]]];
+$new = [['id'=>1,'name'=>'A','zones'=>[['id'=>2,'name'=>'R'],['id'=>3,'name'=>'New']], 'zone_states'=>[]],['id'=>4,'name'=>'B','zones'=>[['id'=>2,'name'=>'Other']], 'zone_states'=>[]]];
+$merged = Climate\Inventory::retainInventory($new,$homes);
+$projected = Climate\Inventory::project(['homes'=>$merged],123);
+if ($projected['homes'][0]['zones'][0]['temperature'] !== 19.5 || !$projected['homes'][0]['zones'][0]['temperature_retained'] || $projected['homes'][0]['zones'][0]['connectivity'] !== null || $projected['homes'][0]['zones'][1]['temperature'] !== null || $projected['homes'][1]['zones'][0]['temperature'] !== null) throw new RuntimeException('Inventory retention isolation failed');
+if (Climate\Inventory::retainInventory([], $homes) !== []) throw new RuntimeException('Removed homes resurrected');
+echo "Sensor retention tests passed\n";

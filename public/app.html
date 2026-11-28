@@ -7,7 +7,7 @@
   <title>
    Climate Gateway
   </title>
-  <link href="/style.css?v=0.4.5-dev" rel="stylesheet"/>
+  <link href="/style.css?v=0.5.0-dev" rel="stylesheet"/>
  </head>
  <body>
   <main>
@@ -64,6 +64,8 @@
     </h2>
 
 
+    <p id="inventory-sync" class="muted" role="status"></p>
+    <details id="home-settings"><summary>Visible homes</summary><div id="home-options"></div><button id="home-save" type="button">Save home visibility</button><p id="home-message" role="status"></p></details>
     <section id="inventory"></section>
     <section id="rooms" hidden>
     </section>
@@ -95,6 +97,7 @@
      <h3>
       Tado Gen 1
      </h3>
+     <label>Provider account <select id="provider-account"></select></label><label>New account name <input id="provider-name" maxlength="150"/></label><button id="provider-add" type="button">Add Tado account</button>
      <p id="tado-status" role="status">
      </p>
      <div class="metrics">
@@ -158,7 +161,7 @@
    <section hidden id="audit"><h2>Audit</h2><div class="audit-filters">
      <label>Period<select id="audit-period"><option value="0">All time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label>
      <label>Origin<select id="audit-origin"><option value="">All origins</option><option value="gateway_webapp">WebApp</option><option value="gateway_api">Gateway API</option><option value="external_provider">External provider</option><option value="unknown">Unknown</option></select></label>
-     <label>Action<select id="audit-action"><option value="">All actions</option><option value="command_intent">Command intent</option><option value="command_result">Command result</option><option value="setting_observed">Observed setting</option><option value="tolerance_save">Save tolerance</option><option value="tolerance_reset">Reset tolerance</option><option value="simulator_setpoint">Simulator setpoint</option><option value="simulator_mode">Simulator mode</option></select></label>
+     <label>Action<select id="audit-action"><option value="">All actions</option><option value="command_intent">Command intent</option><option value="command_result">Command result</option><option value="setting_observed">Observed setting</option><option value="device_observed">Device state change</option><option value="tolerance_save">Save tolerance</option><option value="tolerance_reset">Reset tolerance</option><option value="simulator_setpoint">Simulator setpoint</option><option value="simulator_mode">Simulator mode</option></select></label>
      <label>Outcome<select id="audit-outcome"><option value="">All outcomes</option><option value="requested">Requested</option><option value="verified">Verified</option><option value="unconfirmed">Unconfirmed</option><option value="observed">Observed</option><option value="applied">Applied</option></select></label>
      <button id="audit-refresh">Refresh audit</button>
     </div><div id="audit-events" class="audit-events" role="status"></div><button id="audit-more" hidden>Load more</button></section>
@@ -174,6 +177,8 @@
       Endpoint
      </label>
      <select id="endpoint">
+      <option value="/api/v1/homes" data-method="GET">GET /api/v1/homes</option>
+      <option value="/api/v1/providers" data-method="GET">GET /api/v1/providers</option>
       <option value="/api/v1/inventory" data-method="GET">GET /api/v1/inventory</option>
       <option value="/api/v1/zones" data-method="GET">GET /api/v1/zones</option>
       <option value="/api/v1/devices" data-method="GET">GET /api/v1/devices</option>
@@ -234,10 +239,10 @@
     </div>
    </section>
    <footer>
-    Climate Gateway · v0.4.5-dev
+    Climate Gateway · v0.5.0-dev
    </footer>
   </main>
-  <script src="/app.js?v=0.4.5-dev">
+  <script src="/app.js?v=0.5.0-dev">
   </script>
  </body>
 </html>

@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+namespace Climate;
+
+/** Tenant-scoped provider connections and stable home routing. */
+final class Accounts
+{
+    public static function rows(\PDO $db, string $tenant): array
+    {
+        $q = $db->prepare('SELECT * FROM provider_accounts WHERE tenant_id=? ORDER BY account_id');
+        $q->execute([$tenant]);
+        return $q->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** Choose the freshest connected account for each home, with deterministic ties. */
+    public static function merge(array $rows): array
+    {
+        usort($rows, static fn($a,$b) => ((int)$b['cache_at'] <=> (int)$a['cache_at']) ?: ((int)$a['account_id'] <=> (int)$b['account_id']));
+        $homes = [];
+        foreach ($rows as $row) {
+            if (empty($row['token_box'])) continue;
+            foreach (json_decode($row['cache_json'] ?? '[]',true,512,JSON_THROW_ON_ERROR) as $home) {
+                $id = (string)$home['id'];
+                if (isset($homes[$id])) {
+                    $at=(int)($home['_observed_at'] ?? $row['cache_at']);
+                    if ($homes[$id]['cache_at'] > $at || ($homes[$id]['cache_at']===$at && (int)$homes[$id]['account_id'] <= (int)$row['account_id'])) continue;
+                }
+                $home['account_id'] = (string)$row['account_id'];
+                $home['cache_at'] = (int)($home['_observed_at'] ?? $row['cache_at']);
+                $homes[$id] = $home;
+            }
+        }
+        ksort($homes,SORT_NATURAL);
+        return array_values($homes);
+    }
+
+    public static function homes(\PDO $db, string $tenant): array
+    {
+        return self::merge(self::rows($db,$tenant));
+    }
+
+    public static function inventory(\PDO $db, string $tenant): array
+    {
+        $homes = self::homes($db,$tenant);
+        $at = $homes ? min(array_column($homes,'cache_at')) : 0;
+        return Inventory::project(['homes'=>$homes],$at);
+    }
+
+    public static function route(\PDO $db, string $tenant, string $zone): string
+    {
+        if (!preg_match('/^tado_gen1:([0-9]+):([0-9]+)$/D',$zone,$m)) throw new \InvalidArgumentException('Invalid zone');
+        foreach (self::homes($db,$tenant) as $home) {
+            if ((string)$home['id'] === $m[1]) return $home['account_id'];
+        }
+        throw new \InvalidArgumentException('Unknown home');
+    }
+
+    /** Allocate an account under the tenant lock; never expose encrypted tokens. */
+    public static function create(\PDO $db, string $tenant, string $name): string
+    {
+        if (trim($name)==='' || strlen($name)>150) throw new \InvalidArgumentException('Invalid account name');
+        $db->beginTransaction();
+        try {
+            $q=$db->prepare('SELECT id FROM tenants WHERE id=? FOR UPDATE'); $q->execute([$tenant]);
+            if (!$q->fetchColumn()) throw new \InvalidArgumentException('Unknown tenant');
+            $q=$db->prepare('SELECT COALESCE(MAX(account_id),0)+1 FROM provider_accounts WHERE tenant_id=?'); $q->execute([$tenant]);
+            $id=(string)$q->fetchColumn();
+            $db->prepare('INSERT INTO provider_accounts (tenant_id,account_id,name) VALUES (?,?,?)')->execute([$tenant,$id,trim($name)]);
+            $db->commit(); return $id;
+        } catch (\Throwable $e) { $db->rollBack(); throw $e; }
+    }
+
+    public static function hidden(\PDO $db, string $user): array
+    {
+        $q=$db->prepare('SELECT home_id FROM user_hidden_homes WHERE user_id=? ORDER BY home_id'); $q->execute([$user]);
+        return $q->fetchAll(\PDO::FETCH_COLUMN);
+    }
+
+    public static function saveHidden(\PDO $db, string $tenant, string $user, array $ids): void
+    {
+        $known=array_merge(array_map('strval',array_column(self::homes($db,$tenant),'id')),self::hidden($db,$user));
+        foreach ($ids as $id) if (!is_string($id) || !in_array($id,$known,true)) throw new \InvalidArgumentException('Unknown home preference');
+        $db->beginTransaction();
+        try {
+            $q=$db->prepare('SELECT id FROM users WHERE tenant_id=? AND id=? FOR UPDATE'); $q->execute([$tenant,$user]);
+            if (!$q->fetchColumn()) throw new \InvalidArgumentException('Unknown user');
+            $db->prepare('DELETE FROM user_hidden_homes WHERE user_id=?')->execute([$user]);
+            $q=$db->prepare('INSERT INTO user_hidden_homes (user_id,home_id) VALUES (?,?)');
+            foreach (array_unique($ids) as $id) $q->execute([$user,$id]);
+            $db->commit();
+        } catch (\Throwable $e) { $db->rollBack(); throw $e; }
+    }
+}

@@ -1,6 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let key = '', generation = 0, sessionActive = false;
+let providerAccount = '', homePreferences = [], homeDraft = null, homeLabels = new Map();
 let writeRefresh = Promise.resolve(), pendingWrites = 0, inventorySequence = 0;
 /** Update authenticated navigation and controls. */
 function authUI(connected) { $('tado').hidden = !connected; $('navigation').hidden = !connected; if (!connected) {
@@ -10,7 +11,7 @@ function authUI(connected) { $('tado').hidden = !connected; $('navigation').hidd
 else if (['dashboard', 'devices', 'providers', 'api', 'audit'].every(p => $(p).hidden))
     showPage('dashboard'); $('auth-form').hidden = connected; $('disconnect').hidden = !connected; $('dashboard-refresh').hidden = !connected; $('sync-message').hidden = !connected; }
 /** Clear in-memory credentials and rendered account data. */
-function resetAuth() { closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('sync-message').textContent = '';  $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren(); $('inventory').replaceChildren(); $('device-list').replaceChildren(); $('audit-events').replaceChildren(); $('audit-more').hidden = true; $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
+function resetAuth() { providerAccount=''; homePreferences=[]; homeDraft=null; homeLabels.clear(); $('home-options').dataset.signature=''; $('home-options').replaceChildren(); $('provider-account').replaceChildren(); $('provider-name').value=''; $('home-message').textContent=''; $('home-settings').open=false; closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('sync-message').textContent = ''; $('inventory-sync').textContent = ''; $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren(); $('inventory').replaceChildren(); $('device-list').replaceChildren(); $('audit-events').replaceChildren(); $('audit-more').hidden = true; $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
 /** Read and remove API key from the browser URL. */
 function urlKey() { const url = new URL(window.location.href); const fragment = new URLSearchParams(url.hash.slice(1)); const present = fragment.has('api_key') || url.searchParams.has('api_key'); if (!present)
     return null; const value = fragment.get('api_key') ?? url.searchParams.get('api_key'); fragment.delete('api_key'); url.searchParams.delete('api_key'); url.hash = fragment.toString(); history.replaceState(null, '', url.pathname + url.search + url.hash); return value; }
@@ -130,20 +131,35 @@ catch (e) {
     }
 } };
 /** Refresh provider status without cloud discovery. */
+function providerPath(action, account = providerAccount) {
+    return '/api/v1/tado/' + (action === 'force' ? 'refresh?force=true&' : action + '?') + 'account_id=' + encodeURIComponent(account || '1');
+}
 async function tadoStatus() { const current = generation; try {
-    const { data: d } = await request('/api/v1/tado/status');
+    if (userRole !== 'admin') return;
+    const {data:accounts}=await request('/api/v1/providers');
+    if (current !== generation) return;
+    const select=$('provider-account');
+    if (!accounts.some(a=>a.id===providerAccount)) providerAccount=accounts[0]?.id || '';
+    select.replaceChildren();
+    for (const account of accounts) { const option=node('option',account.name + (account.connected?' (connected)':'')); option.value=account.id; select.append(option); }
+    select.value=providerAccount;
+    if (!providerAccount) { $('tado-status').textContent='Add a provider account to begin'; for (const action of ['start','poll','refresh','force','disconnect']) $('tado-'+action).disabled=true; return; }
+    const selected=providerAccount;
+    const { data: d } = await request(providerPath('status'));
+    if (selected!==providerAccount) return;
+    $('tado-start').disabled=false; $('tado-poll').disabled=false; $('tado-disconnect').disabled=false;
     if (current !== generation)
         return;
     $('tado-status').textContent = d.connected ? 'Connected (stored authorization)' : 'Not connected';
-    $('quota-text').textContent = d.quota_used + ' / ' + d.quota_limit;
+    $('quota-text').textContent = d.quota_used + ' / ' + d.quota_limit + (d.quota_used >= d.quota_limit ? ' · Daily budget exhausted' : '');
     $('quota').max = d.quota_limit || 1;
     $('quota').value = d.quota_used;
     $('interval').textContent = d.minimum_refresh_interval + ' seconds';
     $('last-discovery').textContent = d.cache_at ? new Date(d.cache_at * 1000).toLocaleString() : 'Never';
     $('tado-start').hidden = d.connected;
     $('tado-poll').hidden = !d.authorization_pending;
-    $('tado-refresh').disabled = !d.connected;
-    $('tado-force').disabled = !d.connected || !d.allow_force_discovery;
+    $('tado-refresh').disabled = !d.connected || d.quota_used >= d.quota_limit;
+    $('tado-force').disabled = !d.connected || !d.allow_force_discovery || d.quota_used >= d.quota_limit;
     $('tado-disconnect').hidden = !d.connected;
 }
 catch (e) {
@@ -151,11 +167,17 @@ catch (e) {
         $('tado-status').textContent = e.message;
 } }
 let busy = false;
+$('provider-account').onchange=()=>{ if (busy) { $('provider-account').value=providerAccount; return; } providerAccount=$('provider-account').value; $('tado-link').hidden=true; $('tado-message').textContent=''; $('tado-data').textContent=''; tadoStatus(); };
+$('provider-add').onclick=async()=>{
+    if (busy) return; busy=true; const current=generation;
+    try { const {data}=await request('/api/v1/providers','POST',{name:$('provider-name').value}); if (current!==generation) return; providerAccount=data.id; $('provider-name').value=''; $('tado-link').hidden=true; await tadoStatus(); }
+    catch(e) { if(current===generation) $('tado-message').textContent=e.message; } finally {busy=false;}
+};
 for (const action of ['start', 'poll', 'refresh', 'force', 'disconnect'])
     $('tado-' + action).onclick = async () => { if (busy)
         return; if (action === 'disconnect' && !confirm('Disconnect tado and remove stored authorization?'))
         return; busy = true; $('tado-message').textContent = 'Working…'; $('tado').setAttribute('aria-busy', 'true'); const current = generation; try {
-        const j = await request('/api/v1/tado/' + (action === 'force' ? 'refresh?force=true' : action), 'POST');
+        const j = await request(providerPath(action), 'POST');
         if (current !== generation)
             return;
         const d = j.data;
@@ -291,7 +313,8 @@ function sensorReading(zone, field, unit, cls = '') {
     const stamp = Date.parse(zone[field + '_at']);
     const time = Number.isFinite(stamp) ? new Date(stamp).toLocaleString() : 'Unknown';
     element.title = 'Measurement: ' + time + ' · Connection: ' + (zone.connectivity ?? 'Unknown');
-    if (zone.connectivity !== 'ONLINE') element.classList.add('last-known-reading');
+    if (zone[field + '_retained']) element.title += ' · Last known value (not supplied in latest response)';
+    if (zone.connectivity !== 'ONLINE' || zone[field + '_retained']) element.classList.add('last-known-reading');
     return element;
 }
 /** Read-only thermostat dial; never simulate a successful physical write. */
@@ -375,12 +398,21 @@ async function loadInventory(refreshPopup = false, command = null) {
     const current = generation, sequence = ++inventorySequence;
     const container = $('inventory');
     try {
-        const { data } = await request('/api/v1/inventory');
+        const [{data},{data:preferences}] = await Promise.all([request('/api/v1/inventory'),request('/api/v1/user/homes')]);
         if (current !== generation || sequence !== inventorySequence) return false;
-        updatePerformanceEntities(data.homes);
+        const sync = $('inventory-sync');
+        if (sync) {
+            const age = data.cache_at ? Math.max(0, Math.floor(Date.now()/1000 - data.cache_at)) : null;
+            sync.textContent = age === null ? 'No provider data received yet' : age > 180 ? 'Data may be out of date · Last provider sync: ' + new Date(data.cache_at*1000).toLocaleString() : ''; 
+        }
+        homePreferences=preferences.hidden_homes;
+        homeLabels=new Map(data.homes.map(h=>[h.id,h.name]));
+        renderHomeOptions(data.homes);
+        const visibleHomes=data.homes.filter(h=>!homePreferences.includes(h.id));
+        updatePerformanceEntities(visibleHomes);
         container.replaceChildren();
         $('device-list').replaceChildren();
-        for (const home of data.homes) {
+        for (const home of visibleHomes) {
             container.append(node('h2', home.name));
             const grid = node('div', '', 'inventory-grid');
             for (const zone of home.zones) {
@@ -399,16 +431,37 @@ async function loadInventory(refreshPopup = false, command = null) {
                 attachEntity(card, 'zone', home, zone);
                 grid.append(card);
             }
+            if (!home.zones.length) grid.append(node('p','No rooms discovered yet.','muted'));
             container.append(grid);
             renderDevices(home);
         }
-        refreshOpenEntity(data.homes, refreshPopup, command);
+        refreshOpenEntity(visibleHomes, refreshPopup, command);
         return true;
     } catch (error) {
         if (current === generation && sequence === inventorySequence) $('sync-message').textContent = 'Inventory unavailable: ' + error.message;
         return false;
     }
 }
+
+/** Keep unsaved home visibility edits while local inventory polls. */
+function renderHomeOptions(homes) {
+    const container=$('home-options');
+    const selected=homeDraft ?? homePreferences;
+    const signature=JSON.stringify(homes.map(h=>[h.id,h.name,selected.includes(h.id)]));
+    if (container.dataset.signature===signature) return;
+    container.dataset.signature=signature; container.replaceChildren();
+    for (const home of homes) {
+        const label=node('label',''); const input=document.createElement('input'); input.type='checkbox'; input.checked=!selected.includes(home.id);
+        input.onchange=()=>{ const draft=new Set(homeDraft ?? homePreferences); if(input.checked) draft.delete(home.id); else draft.add(home.id); homeDraft=[...draft]; };
+        label.append(input,document.createTextNode(' '+home.name)); container.append(label);
+    }
+    if(!homes.length) container.append(node('p','No homes discovered yet.','muted'));
+}
+$('home-save').onclick=async()=>{
+    const current=generation; $('home-save').disabled=true;
+    try { if(homeDraft!==null) await request('/api/v1/user/homes','PUT',{hidden_homes:homeDraft}); if(current!==generation) return; homeDraft=null; await loadInventory(true); $('home-message').textContent='Saved'; }
+    catch(e) { if(current===generation) $('home-message').textContent=e.message; } finally { $('home-save').disabled=false; }
+};
 
 /** Render provider-reported connectivity, without inventing historical uptime. */
 function renderDevices(home) {
@@ -441,11 +494,15 @@ $('dashboard-refresh').onclick = async () => {
     $('dashboard-refresh').disabled = true;
     $('sync-message').textContent = 'Refreshing…';
     try {
-        const status = await request('/api/v1/tado/status');
-        if (current !== generation) return;
-        if (!status.data.connected) throw Error('No connected tado account');
-        const path = status.data.allow_force_discovery ? '/api/v1/tado/refresh?force=true' : '/api/v1/tado/refresh';
-        await request(path, 'POST');
+        if (userRole !== 'admin') { await loadInventory(true); return; }
+        const {data:accounts}=await request('/api/v1/providers');
+        const errors=[];
+        for (const account of accounts.filter(a=>a.connected)) {
+            if(current!==generation) return;
+            try { const {data:status}=await request(providerPath('status',account.id)); await request(providerPath(status.allow_force_discovery?'force':'refresh',account.id),'POST'); }
+            catch(e) { errors.push(account.name+': '+e.message); }
+        }
+        if(errors.length) throw Error(errors.join('; '));
     } catch (error) {
         if (current === generation) $('sync-message').textContent = error.message;
     } finally {
@@ -461,6 +518,17 @@ setInterval(() => {
     }
     if (sessionActive && !busy && !pendingWrites && !document.hidden && !$('providers').hidden) tadoStatus();
 }, 5000);
+
+// Refresh visible audit history for changes from other API clients; never overwrite configuration edits.
+setInterval(() => {
+    if (!sessionActive || busy || pendingWrites || document.hidden) return;
+    if (!$('audit').hidden && !auditHasMorePages(false)) loadAudit(false);
+    if ($('entity-dialog').open && detailTab === 'audit' && !auditHasMorePages(true)) loadAudit(true);
+}, 60000);
+
+function auditHasMorePages(entity) {
+    return $(entity ? 'entity-audit-events' : 'audit-events').dataset.paginated === 'true';
+}
 
 /** Populate report choices without resetting the selected entity. */
 function updatePerformanceEntities(homes) {
@@ -810,7 +878,8 @@ function auditChange(event) {
     for (const [field, label, format] of [
         ['target','Target temperature',temperature], ['target_temperature','Target temperature',temperature],
         ['power','Heating',mode], ['termination','Control mode',mode], ['mode','Control mode',mode],
-        ['lower','Lower tolerance',temperature], ['upper','Upper tolerance',temperature]
+        ['lower','Lower tolerance',temperature], ['upper','Upper tolerance',temperature],
+        ['online','Connectivity',v=>v===true?'Online':v===false?'Offline':'Unknown'], ['battery','Battery',v=>v??'Unknown']
     ]) {
         if (!Object.hasOwn(after, field)) continue;
         const old = before[field], next = after[field];
@@ -820,7 +889,7 @@ function auditChange(event) {
     const description = changes.join('; ');
     if (event.action === 'command_result') return description ? description + ' (confirmed)' : 'Command confirmed (no recorded change)';
     if (event.action === 'tolerance_save') return description || 'Saved temperature tolerances';
-    return description || ({setting_observed:'Setting change detected',simulator_setpoint:'Simulator target updated',simulator_mode:'Simulator mode updated'})[event.action] || 'Audit event: ' + String(event.action).replaceAll('_',' ');
+    return description || ({device_observed:'Device state changed',setting_observed:'Setting change detected',simulator_setpoint:'Simulator target updated',simulator_mode:'Simulator mode updated'})[event.action] || 'Audit event: ' + String(event.action).replaceAll('_',' ');
 }
 
 /** Render the same compact, accessible disclosure in every audit view. */
@@ -833,7 +902,7 @@ function renderAuditEvent(event, associatedDevice) {
     const time = new Date(Number(event.event_at ?? event.observed_at)*1000).toLocaleString(undefined,{timeZoneName:'short'});
     const entityKey = JSON.stringify([event.entity_scope,event.home_id,event.entity_id]);
     const option = [...$('performance-entity').options].find(option => option.value === entityKey);
-    const target = option ? option.textContent.replace(' · zone · ', ' · ').replace(' · device · ', ' · ') : event.entity_scope + ' ' + (event.entity_id || 'all');
+    const target = option ? option.textContent.replace(' · zone · ', ' · ').replace(' · device · ', ' · ') : (homeLabels.get(event.home_id) || (event.home_id ? 'Home '+event.home_id : '')) + (event.entity_scope==='home' ? '' : (event.home_id?' · ':'')+event.entity_scope+' '+(event.entity_id||'all'));
     const description = target + ' — ' + auditChange(event);
     const attribution = origin + ' · ' + actor;
     for (const [cls,value] of [['audit-time',time],['audit-change',description],['audit-originator',attribution]]) {
@@ -859,6 +928,26 @@ function renderAuditEvent(event, associatedDevice) {
     return item;
 }
 
+/** Group only uniquely correlated observations with their verified result on the same page. */
+function groupAuditEvents(events) {
+    const key = event => JSON.stringify([event.home_id, event.entity_scope, event.entity_id, event.command_id]);
+    const results = new Map();
+    for (const event of events) {
+        if (event.action === 'command_result' && event.outcome === 'verified' && event.command_id != null) results.set(key(event), event);
+    }
+    const grouped = new Map();
+    const hidden = new Set();
+    for (const event of events) {
+        if (event.action !== 'setting_observed' || event.confidence !== 'correlated' || event.command_id == null) continue;
+        const result = results.get(key(event));
+        if (!result) continue;
+        if (!grouped.has(result.id)) grouped.set(result.id, []);
+        grouped.get(result.id).push(event);
+        hidden.add(event.id);
+    }
+    return events.filter(event => !hidden.has(event.id)).map(event => ({event, observations: grouped.get(event.id) ?? []}));
+}
+
 /** Load a bounded page of audit history and ignore responses from superseded views. */
 async function loadAudit(entity, cursor = null) {
     if (!canAudit()) return;
@@ -876,6 +965,7 @@ async function loadAudit(entity, cursor = null) {
         const [scope, home, id] = JSON.parse(value);
         params.set('scope',scope); params.set('home',home); params.set('id',id);
     } else if (!cursor) {
+        params.set('visible_only','1');
         for (const field of ['origin','action','outcome']) {
             const value = $('audit-' + field).value;
             if (value) params.set(field,value);
@@ -883,7 +973,8 @@ async function loadAudit(entity, cursor = null) {
         const days = Number($('audit-period').value);
         if (days) params.set('from',String(Math.floor(Date.now()/1000)-days*86400));
     }
-    if (!cursor) panel.dataset.auditQuery = params.toString();
+    if (!cursor) { panel.dataset.auditQuery = params.toString(); panel.dataset.paginated = 'false'; }
+    else panel.dataset.paginated = 'true';
     if (cursor) params.set('cursor',cursor);
     more.hidden = true;
     const expanded = new Set([...panel.querySelectorAll('details[open]')].map(item => item.parentElement.dataset.eventId));
@@ -893,8 +984,12 @@ async function loadAudit(entity, cursor = null) {
         if (!valid()) return;
         if (!cursor) panel.replaceChildren();
         if (!data.events.length && !cursor) panel.append(node('p','No audit events recorded yet.'));
-        for (const event of data.events) {
-            const item = renderAuditEvent(event, entity && params.get('scope') === 'device');
+        for (const {event, observations} of groupAuditEvents(data.events)) {
+            const associatedDevice = entity && params.get('scope') === 'device';
+            const item = renderAuditEvent(event, associatedDevice);
+            for (const observation of observations) {
+                item.firstElementChild.append(renderAuditEvent(observation, associatedDevice));
+            }
             item.dataset.eventId = event.id;
             item.firstElementChild.open = expanded.has(String(event.id));
             panel.append(item);

@@ -64,3 +64,13 @@ From 0.4.2, audit records include nullable `actor_name` (current tenant user ema
 
 ## Control policy (0.4.3-dev)
 `PUT /api/v1/control` supports heating zones only, for admin/operator roles within the authenticated tenant. Physical control defaults to enabled; set `physical_control.enabled` to boolean `false` to disable it globally. The legacy zone allowlist is ignored. Existing online-state and inventory validation still apply. `PUT /api/v1/performance/settings` rejects device scope; GET and reporting remain available. Existing device tolerance data is preserved.
+
+## 0.5.0-dev: multiple accounts and homes
+
+All existing authenticated inventory reads return the combined, deduplicated tenant inventory. GET `/api/v1/homes` lists homes, and GET `/api/v1/homes/{id}` retrieves one. `/api/v1/zones?home_id=...` and `/api/v1/devices?home_id=...` filter by home. Zone IDs remain `tado_gen1:HOME_ID:ZONE_ID`; devices remain read-only. Home visibility is a presentation preference only, not a permission boundary.
+
+- GET `/api/v1/providers` (admin): list provider connection IDs, names and connection status; never tokens.
+- POST `/api/v1/providers` (admin): `{"name":"Second account"}` creates a connection record.
+- Existing `/api/v1/tado/{status|start|poll|disconnect|discover|refresh}` operations accept `?account_id=ID`. Omitted ID selects legacy account 1. `refresh` may also accept `force=true`. Complete authorization independently for each account.
+- GET `/api/v1/user/homes` returns the authenticated user's hidden home IDs. PUT with `{"hidden_homes":["123"]}` replaces the preference. Empty array shows all; newly discovered homes are visible by default.
+- GET `/api/v1/audit?home=123` filters by home; `visible_only=1` applies the current user's stored visibility to global audit. Existing entity queries remain available. Direct device observations and linked room events share the same audit records. Audit cursor is still the numeric event ID, with chronological ordering by observation time and ID.

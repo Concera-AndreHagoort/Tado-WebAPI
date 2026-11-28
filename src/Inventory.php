@@ -27,8 +27,10 @@ final class Inventory
                     'name' => $zone['name'],
                     'type' => $zone['type'] ?? null,
                     'temperature' => self::sensorValue($sensor['insideTemperature']['celsius'] ?? null),
+                    'temperature_retained' => !empty($state['_retained_sensors']['insideTemperature']),
                     'temperature_at' => $sensor['insideTemperature']['timestamp'] ?? null,
                     'humidity' => self::sensorValue($sensor['humidity']['percentage'] ?? null),
+                    'humidity_retained' => !empty($state['_retained_sensors']['humidity']),
                     'humidity_at' => $sensor['humidity']['timestamp'] ?? null,
                     'target_temperature' => $state['setting']['temperature']['celsius'] ?? null,
                     'overlay_type' => $state['overlay']['termination']['type'] ?? null,
@@ -49,10 +51,40 @@ final class Inventory
                     'connection_at' => $device['connectionState']['timestamp'] ?? null,
                 ];
             }
-            $homes[] = ['id' => (string) $home['id'], 'name' => $home['name'], 'zones' => $zones, 'devices' => $devices];
+            $homes[] = ['id' => (string) $home['id'], 'name' => $home['name'], 'zones' => $zones, 'devices' => $devices] + array_intersect_key($home,array_flip(['account_id','cache_at']));
         }
         return ['homes' => $homes, 'cache_at' => $cacheAt, 'read_only' => true];
     }
+    /** Carry forward only omitted sensor readings from the same home and zone. */
+    public static function retainSensors(array $state, array $previous): array
+    {
+        unset($state['_retained_sensors']);
+        foreach (['insideTemperature'=>'celsius', 'humidity'=>'percentage'] as $sensor=>$field) {
+            if (self::sensorValue($state['sensorDataPoints'][$sensor][$field] ?? null) !== null) continue;
+            $old = $previous['sensorDataPoints'][$sensor] ?? [];
+            if (self::sensorValue($old[$field] ?? null) === null) continue;
+            $state['sensorDataPoints'][$sensor] = $old;
+            $state['_retained_sensors'][$sensor] = true;
+        }
+        return $state;
+    }
+
+    /** Never carry forward control settings, connectivity or removed inventory. */
+    public static function retainInventory(array $homes, array $previous): array
+    {
+        $byHome = [];
+        foreach ($previous as $home) $byHome[(string)$home['id']] = $home['zone_states'] ?? [];
+        foreach ($homes as &$home) {
+            foreach ($home['zones'] as $zone) {
+                $id = $zone['id'];
+                $state = $home['zone_states'][$id] ?? [];
+                $home['zone_states'][$id] = self::retainSensors($state, $byHome[(string)$home['id']][$id] ?? []);
+            }
+        }
+        unset($home);
+        return $homes;
+    }
+
     /** Normalize numeric sensor values without turning missing data into zero. */
     private static function sensorValue(mixed $value): ?float
     {
@@ -83,7 +115,7 @@ final class Inventory
                         $entity['capabilities'][] = 'mode.write';
                     }
                 }
-                $result[] = $entity + ['provider' => 'tado_gen1', 'home_id' => $home['id'], 'home_name' => $home['name'], 'cache_at' => $inventory['cache_at']];
+                $result[] = $entity + ['provider' => 'tado_gen1', 'home_id' => $home['id'], 'home_name' => $home['name'], 'cache_at' => $home['cache_at'] ?? $inventory['cache_at']];
             }
         }
         return $result;

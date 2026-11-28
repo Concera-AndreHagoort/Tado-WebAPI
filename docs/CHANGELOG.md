@@ -81,3 +81,19 @@ Added time-weighted regulation and observed connectivity reliability metrics. No
 - Replace simulator-only public zone routes with real tenant-scoped cached inventory, add zone/device detail and device list endpoints, and route zone setpoint/mode writes through the existing authorized, audited provider control implementation.
 - Remove hidden simulator UI calls; keep simulator implementation and unit tests for development. No new schema or configuration requirements.
 - Accept provider-qualified IDs in API Explorer and refresh the frontend after zone-specific API writes.
+
+## 0.4.6-dev
+- Retain omitted zone temperature and humidity from the previous successful cache, with original timestamps and explicit retained flags. Do not carry forward settings or connectivity.
+- Exclude retained readings from historical temperature/humidity metrics until actually supplied again.
+- Preserve the previous cache on incomplete discovery; mark aged provider synchronization in the dashboard.
+- Stop API requests after upstream HTTP 429 for the current UTC budget day; reserve sufficient local quota before control and verification.
+- Group correlated observed audit events under verified command results when both occur on the same page; poll visible first-page audit history locally.
+
+## 0.5.0-dev (acceptance candidate)
+
+- Multiple independently authorized Tado Gen1 connections per tenant, merged home inventory and stable zone IDs.
+- Home visibility preferences stored per user in the database; all homes displayed together by default.
+- Home-specific monitoring samples and combined historical reports; existing samples preserved.
+- Centralized tolerance and device audit events, room/device relationships and legacy audit import.
+- Migration 009 copies the existing account and adds new tables; no edits to migrations 001-008.
+- Live database, browser, multi-account OAuth and provider failure/failover acceptance remain outstanding. See UPGRADE-0.5.0.md before activation.

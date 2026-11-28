@@ -18,11 +18,11 @@ final class Performance
      * @param int $end Window end in UTC epoch seconds.
      * @return \Generator Historical snapshots in chronological order.
      */
-    public static function read(\PDO $db, string $tenant, int $start, int $end): \Generator
+    public static function read(\PDO $db, string $tenant, int $start, int $end, string $home): \Generator
     {
         $db->setAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
-        $query = $db->prepare('SELECT observed_at, inventory_json FROM monitoring_samples WHERE tenant_id=? AND observed_at BETWEEN ? AND ? ORDER BY observed_at');
-        $query->execute([$tenant, max(0, $start - 180), $end]);
+        $query = $db->prepare('SELECT observed_at, inventory_json FROM monitoring_samples m WHERE tenant_id=? AND observed_at BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM monitoring_home_samples h WHERE h.tenant_id=m.tenant_id AND h.home_id=? AND h.observed_at=m.observed_at) UNION ALL SELECT observed_at,inventory_json FROM monitoring_home_samples WHERE tenant_id=? AND home_id=? AND observed_at BETWEEN ? AND ? ORDER BY observed_at');
+        $query->execute([$tenant,max(0,$start-180),$end,$home,$tenant,$home,max(0,$start-180),$end]);
         while ($row = $query->fetch(\PDO::FETCH_ASSOC)) {
             yield ['at' => (int) $row['observed_at'], 'inventory' => json_decode($row['inventory_json'], true, 512, JSON_THROW_ON_ERROR)];
         }
@@ -68,7 +68,7 @@ final class Performance
             $reason = $kind === 'zone' && $entity !== null && (($entity['power'] ?? null) === 'OFF' || (($entity['power'] ?? null) === 'ON' && is_numeric($entity['target_temperature'] ?? null) && (float) $entity['target_temperature'] < $comfortMinimum)) ? 'inactive' : ($value === null ? 'unknown' : 'valid');
             // Trend observations are independent of comfort KPI eligibility.
             $observed = static function (string $field, string $timestamp) use ($entity, $at): ?float {
-                if (($entity['connectivity'] ?? null) !== 'ONLINE' || !is_numeric($entity[$field] ?? null)) return null;
+                if (($entity['connectivity'] ?? null) !== 'ONLINE' || !empty($entity[$field . '_retained']) || !is_numeric($entity[$field] ?? null)) return null;
                 $measured = strtotime($entity[$timestamp] ?? '');
                 return $measured !== false && $measured <= $at ? (float) $entity[$field] : null;
             };

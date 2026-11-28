@@ -16,11 +16,12 @@ if (!Climate\ProviderConfig::load($config)['enabled']) {
     exit(0);
 }
 $failed = false;
-foreach ($db->query('SELECT tenant_id FROM tado_accounts WHERE token_box IS NOT NULL')->fetchAll(PDO::FETCH_COLUMN) as $tenant) {
+foreach ($db->query('SELECT tenant_id,account_id FROM provider_accounts WHERE token_box IS NOT NULL ORDER BY tenant_id,account_id')->fetchAll(PDO::FETCH_ASSOC) as $account) {
+    $tenant=$account['tenant_id'];
     try {
-        (new Tado($db, (string) $tenant))->run('refresh');
+        (new Tado($db, (string) $tenant,(string)$account['account_id']))->run('refresh');
     } catch (Throwable $error) {
-        fwrite(STDERR, "Monitoring refresh failed for tenant $tenant\n");
+        fwrite(STDERR, "Monitoring refresh failed for tenant $tenant account {$account['account_id']}\n");
         $failed = true;
     }
 }

@@ -17,3 +17,12 @@ assert.equal(run("sensorReading({temperature:19,connectivity:'ONLINE'},'temperat
 for (const path of ['/api/v1/zones/tado_gen1:1:2','/api/v1/zones/tado_gen1%3A1%3A2/setpoint','/api/v1/audit?scope=zone&id=tado_gen1%3A1%3A2']) assert.equal(run(`validApiPath(${JSON.stringify(path)})`),true);
 for (const path of ['/api/v1/../config','/api/v1/%2e%2e/config','/api/v1/zones/%2fetc','/api/v1/zones/%GG','https://example.com']) assert.equal(run(`validApiPath(${JSON.stringify(path)})`),false);
 console.log('Sensor display and API Explorer path tests passed');
+assert.equal(run("sensorReading({temperature:19,connectivity:'ONLINE',temperature_retained:true},'temperature','°','temp').classList.name"),'last-known-reading');
+assert.match(run("sensorReading({temperature:19,connectivity:'ONLINE',temperature_retained:true},'temperature','°','temp').title"),/Last known value/);
+vm.runInContext(section('function groupAuditEvents(', '/** Load a bounded page'),context);
+const base = {home_id:'1',entity_scope:'zone',entity_id:'z',command_id:'5'};
+const events = [{...base,id:'3',action:'setting_observed',confidence:'correlated'}, {...base,id:'2',action:'command_result',outcome:'verified'}, {...base,id:'1',action:'command_intent'}, {...base,id:'4',action:'setting_observed',confidence:'unknown'}, {...base,id:'6',home_id:'2',action:'setting_observed',confidence:'correlated'}];
+const grouped = JSON.parse(JSON.stringify(run(`groupAuditEvents(${JSON.stringify(events)})`)));
+assert.deepEqual(grouped.map(x=>x.event.id),['2','1','4','6']);
+assert.equal(grouped[0].observations[0].id,'3');
+console.log('Retained reading and audit grouping tests passed');

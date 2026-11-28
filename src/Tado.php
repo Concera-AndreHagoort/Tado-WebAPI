@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Climate;
 
+require_once __DIR__ . "/Accounts.php";
+
 /** Tenant-scoped Tado cloud integration. */
 final class Tado
 {
@@ -18,7 +20,7 @@ final class Tado
      * @param \PDO $db
      * @param string $tenant
      */
-    public function __construct(private \PDO $db, private string $tenant)
+    public function __construct(private \PDO $db, private string $tenant, private string $account = "1")
     {
         $this->config = ProviderConfig::load(require(getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php'));
         if (!$this->config['enabled']) {
@@ -76,7 +78,7 @@ final class Tado
      */
     private function row(): array
     {
-        return $this->sql('SELECT * FROM tado_accounts WHERE tenant_id=?', [$this->tenant])->fetch(\PDO::FETCH_ASSOC) ?: [];
+        return $this->sql('SELECT * FROM provider_accounts WHERE tenant_id=? AND account_id=?', [$this->tenant, $this->account])->fetch(\PDO::FETCH_ASSOC) ?: [];
     }
 
     /**
@@ -113,7 +115,10 @@ final class Tado
         if ($raw === false) {
             throw new \DomainException('Tado network request failed');
         }
-        $data = $raw === '' ? []: json_decode($raw, true);
+        $data = $raw === '' ? [] : json_decode($raw, true);
+        if ($status >= 200 && $status < 300 && (($method === 'GET' && $raw === '') || ($raw !== '' && !is_array($data)))) {
+            throw new \DomainException('Tado returned an invalid response');
+        }
         return [$status, is_array($data) ? $data: []];
     }
 
@@ -129,7 +134,7 @@ final class Tado
         if (empty($v['access_token']) || empty($v['refresh_token'])) {
             throw new \DomainException('Tado token response incomplete');
         }
-        $this->sql('UPDATE tado_accounts SET token_box=?,expires_at=?,pending_box=NULL,pending_until=0 WHERE tenant_id=?', [$this->seal($v), time() + (int)($v['expires_in'] ?? 300), $this->tenant]);
+        $this->sql('UPDATE provider_accounts SET token_box=?,expires_at=?,pending_box=NULL,pending_until=0 WHERE tenant_id=? AND account_id=?', [$this->seal($v), time() + (int)($v['expires_in'] ?? 300), $this->tenant, $this->account]);
     }
 
     /**
@@ -140,13 +145,15 @@ final class Tado
      */
     public function start(): array
     {
+        if (!$this->row()) throw new \DomainException('Unknown provider account');
+        if ($this->status()['connected']) throw new \DomainException('Disconnect this account before authorizing again');
         [$s, $v] = $this->http($this->config['auth_url'] . 'device_authorize', ['client_id' => $this->config['client_id'], 'scope' => $this->config['scope']]);
         if ($s !== 200 || empty($v['device_code'])) {
             throw new \DomainException('Tado device authorization failed');
         }
         $interval = max(5, (int)($v['interval'] ?? 5));
-        $this->sql('INSERT IGNORE INTO tado_accounts(tenant_id) VALUES (?)', [$this->tenant]);
-        $this->sql('UPDATE tado_accounts SET pending_box=?,pending_until=?,next_poll=?,poll_interval=? WHERE tenant_id=?', [$this->seal($v), time() + (int)($v['expires_in'] ?? 300), time() + $interval, $interval, $this->tenant]);
+        if (!$this->row()) throw new \DomainException('Unknown provider account');
+        $this->sql('UPDATE provider_accounts SET pending_box=?,pending_until=?,next_poll=?,poll_interval=? WHERE tenant_id=? AND account_id=?', [$this->seal($v), time() + (int)($v['expires_in'] ?? 300), time() + $interval, $interval, $this->tenant, $this->account]);
         return array_intersect_key($v, array_flip(['user_code', 'verification_uri', 'verification_uri_complete', 'expires_in', 'interval']));
     }
 
@@ -168,7 +175,7 @@ final class Tado
         if (time() < $r['next_poll']) {
             return ['status' => 'pending'];
         }
-        $this->sql('UPDATE tado_accounts SET next_poll=? WHERE tenant_id=?', [time() + $r['poll_interval'], $this->tenant]);
+        $this->sql('UPDATE provider_accounts SET next_poll=? WHERE tenant_id=? AND account_id=?', [time() + $r['poll_interval'], $this->tenant, $this->account]);
         $v = $this->open($r['pending_box']);
         [$s, $t] = $this->http($this->config['auth_url'] . 'token', ['client_id' => $this->config['client_id'], 'grant_type' => 'urn:ietf:params:oauth:grant-type:device_code', 'device_code' => $v['device_code']]);
         if ($s === 200) {
@@ -177,7 +184,7 @@ final class Tado
         }
         if (in_array($t['error'] ?? '', ['authorization_pending', 'slow_down'], true)) {
             if ($t['error'] === 'slow_down') {
-                $this->sql('UPDATE tado_accounts SET poll_interval=poll_interval+5,next_poll=next_poll+5 WHERE tenant_id=?', [$this->tenant]);
+                $this->sql('UPDATE provider_accounts SET poll_interval=poll_interval+5,next_poll=next_poll+5 WHERE tenant_id=? AND account_id=?', [$this->tenant, $this->account]);
             }
             return ['status' => 'pending'];
         }
@@ -218,12 +225,17 @@ final class Tado
      */
     private function api(string $path, string $method = 'GET', ?array $json = null): array
     {
-        $token = $this->access();
-        $this->sql('UPDATE tado_accounts SET quota_used=IF(quota_day=UTC_DATE(),quota_used+1,1),quota_day=UTC_DATE() WHERE tenant_id=? AND (quota_day IS NULL OR quota_day<>UTC_DATE() OR quota_used<?)', [$this->tenant, $this->config['daily_request_limit']]);
+        $this->sql('UPDATE provider_accounts SET quota_used=IF(quota_day=UTC_DATE(),quota_used+1,1),quota_day=UTC_DATE() WHERE tenant_id=? AND account_id=? AND (quota_day IS NULL OR quota_day<>UTC_DATE() OR quota_used<?)', [$this->tenant, $this->account, $this->config['daily_request_limit']]);
         if ($this->sql('SELECT ROW_COUNT()')->fetchColumn() == 0) {
             throw new \DomainException('Local daily request budget exhausted');
         }
+        $token = $this->access();
         [$s, $v] = $this->http($this->config['api_url'] . $path, null, $token, $method, $json);
+        if ($s === 429) {
+            // No new schema: conservatively stop cloud API requests until the next UTC budget day.
+            $this->sql('UPDATE provider_accounts SET quota_used=GREATEST(quota_used,?),quota_day=UTC_DATE() WHERE tenant_id=? AND account_id=?', [$this->config['daily_request_limit'], $this->tenant, $this->account]);
+            throw new \DomainException('Tado request limit reached; cloud requests paused until the next UTC day');
+        }
         if ($s < 200 || $s >= 300) {
             throw new \DomainException('Tado API returned HTTP ' . $s);
         }
@@ -250,8 +262,8 @@ final class Tado
     {
         $this->db->beginTransaction();
         try {
-            $this->sql('UPDATE tado_accounts SET token_box=NULL,pending_box=NULL,cache_json=NULL,cache_at=0 WHERE tenant_id=?', [$this->tenant]);
-            $this->sql('DELETE FROM audit_zone_baselines WHERE tenant_id=?', [$this->tenant]);
+            $this->sql('UPDATE provider_accounts SET token_box=NULL,pending_box=NULL,cache_json=NULL,cache_at=0 WHERE tenant_id=? AND account_id=?', [$this->tenant, $this->account]);
+            if ($this->account === '1') $this->sql('UPDATE tado_accounts SET token_box=NULL,pending_box=NULL WHERE tenant_id=?',[$this->tenant]);
             $this->db->commit();
         } catch (\Throwable $error) {
             $this->db->rollBack();
@@ -271,6 +283,7 @@ final class Tado
     public function discover(bool $refresh, bool $force = false): array
     {
         $r = $this->row();
+        if (empty($r['token_box'])) throw new \DomainException('Connect a Tado account first');
         if ($force && !$this->config['allow_force_discovery']) {
             throw new \DomainException('Forced discovery disabled');
         }
@@ -278,23 +291,59 @@ final class Tado
             return ['homes' => json_decode($r['cache_json'] ?? '[]', true), 'cached' => true];
         }
         $me = $this->api('me');
+        if (!isset($me['homes']) || !is_array($me['homes']) || !array_is_list($me['homes'])) {
+            throw new \DomainException('Tado returned incomplete home inventory');
+        }
         $homes = [];
+        $observed = [];
+        $previous = json_decode($r['cache_json'] ?? '[]',true,512,JSON_THROW_ON_ERROR);
+        $other = [];
+        foreach (Accounts::homes($this->db,$this->tenant) as $known) {
+            if ($known['account_id'] !== $this->account) $other[(string)$known['id']]=$known;
+        }
         foreach ($me['homes'] ?? [] as $h) {
+            if (!isset($h['id']) || !ctype_digit((string)$h['id']) || (int)$h['id'] < 1) {
+                throw new \DomainException('Tado returned an invalid home identifier');
+            }
             $id = (int) $h['id'];
+            if (isset($other[(string)$id]) && time() - $other[(string)$id]['cache_at'] < $this->config['minimum_refresh_interval']) {
+                foreach ($previous as $old) if ((string)$old['id'] === (string)$id) {
+                    $old['_observed_at'] ??= (int)$r['cache_at']; $homes[]=$old; break;
+                }
+                continue;
+            }
+            $observed[(string)$id]=true;
             $zones = $this->api("homes/$id/zones");
             $states = $this->api("homes/$id/zoneStates");
             $devices = $this->api("homes/$id/devices");
-            $homes[] = ['id' => $id, 'name' => $h['name'] ?? '', 'zones' => $zones, 'zone_states' => $states['zoneStates'] ?? [], 'devices' => $devices];
+            if (!array_is_list($zones) || !array_is_list($devices) || !isset($states['zoneStates']) || !is_array($states['zoneStates'])) {
+                throw new \DomainException('Tado returned incomplete room or device inventory');
+            }
+            foreach ($zones as $zone) {
+                if (!isset($zone['id'], $zone['name'])) throw new \DomainException('Tado returned an invalid room');
+            }
+            $homes[] = ['id' => $id, 'name' => $h['name'] ?? '', 'zones' => $zones, 'zone_states' => $states['zoneStates'] ?? [], 'devices' => $devices, '_observed_at'=>time()];
         }
+        require_once __DIR__ . '/Inventory.php';
+        foreach ($homes as &$home) {
+            if (isset($observed[(string)$home['id']])) $home=Inventory::retainInventory([$home],$previous)[0];
+        }
+        unset($home);
         $at = time();
         $this->db->beginTransaction();
         try {
-            $this->sql('UPDATE tado_accounts SET cache_json=?,cache_at=? WHERE tenant_id=?', [json_encode($homes, JSON_THROW_ON_ERROR), $at, $this->tenant]);
+            $this->sql('UPDATE provider_accounts SET cache_json=?,cache_at=? WHERE tenant_id=? AND account_id=?', [json_encode($homes, JSON_THROW_ON_ERROR), $at, $this->tenant, $this->account]);
             require_once __DIR__ . '/Inventory.php';
             require_once __DIR__ . '/Monitoring.php';
-            Monitoring::record($this->db, $this->tenant, Inventory::project(['homes' => $homes], $at));
+            // Only newly observed homes are recorded; never re-date another account's cache.
+            foreach ($homes as $home) {
+                if (!isset($observed[(string)$home['id']])) continue;
+                Monitoring::recordHome($this->db,$this->tenant,(string)$home['id'],Inventory::project(['homes'=>[$home]],$at));
+            }
             require_once __DIR__ . '/Audit.php';
-            Audit::observe($this->db, $this->tenant, $homes, $at);
+            $freshHomes=array_values(array_filter($homes,static fn($h)=>isset($observed[(string)$h['id']])));
+            Audit::observe($this->db,$this->tenant,$freshHomes,$at,false);
+            Audit::observeDevices($this->db,$this->tenant,$freshHomes,$at);
             $this->db->commit();
         } catch (\Throwable $error) {
             $this->db->rollBack();
@@ -327,6 +376,10 @@ final class Tado
                 }
             }
             if (!$found) throw new \InvalidArgumentException('Unknown heating zone');
+            $used = ($row['quota_day'] ?? '') === gmdate('Y-m-d') ? (int)$row['quota_used'] : 0;
+            if ($this->config['daily_request_limit'] - $used < 3) {
+                throw new \DomainException('Insufficient request budget to verify room control');
+            }
             $base = "homes/{$m[1]}/zones/{$m[2]}";
             $state = $this->api($base . '/state');
             if (($state['link']['state'] ?? null) !== 'ONLINE') throw new \DomainException('Zone not online');
@@ -355,10 +408,13 @@ final class Tado
                 $after = Audit::settings($state);
                 if ($after !== null && Control::verified($overlay, $state)) $status = 'verified';
                 foreach ($homes as &$home) {
-                    if ((string)$home['id'] === $m[1]) $home['zone_states'][$m[2]] = $state;
+                    if ((string)$home['id'] === $m[1]) {
+                        require_once __DIR__ . '/Inventory.php';
+                        $home['zone_states'][$m[2]] = Inventory::retainSensors($state, $home['zone_states'][$m[2]] ?? []);
+                    }
                 }
                 unset($home);
-                $this->sql('UPDATE tado_accounts SET cache_json=? WHERE tenant_id=?', [json_encode($homes, JSON_THROW_ON_ERROR),$this->tenant]);
+                $this->sql('UPDATE provider_accounts SET cache_json=? WHERE tenant_id=? AND account_id=?', [json_encode($homes, JSON_THROW_ON_ERROR),$this->tenant, $this->account]);
             } finally {
                 $this->db->beginTransaction();
                 try {

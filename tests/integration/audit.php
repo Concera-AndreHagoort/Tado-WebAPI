@@ -34,7 +34,10 @@ migrate($db,$root.'008.sql'); migrate($db,$root.'008.sql');
 foreach ($tables as $table) check($before[$table]===$db->query('SELECT * FROM '.$table)->fetchAll(PDO::FETCH_ASSOC),'Migration changed '.$table);
 $state=['link'=>['state'=>'ONLINE'],'setting'=>['power'=>'ON','temperature'=>['celsius'=>20]],'overlay'=>null];
 $home=['id'=>1,'name'=>'Synthetic','zones'=>[['id'=>2,'name'=>'Room','type'=>'HEATING','devices'=>[['serialNo'=>'TEST1']]]],'devices'=>[['serialNo'=>'TEST1','deviceType'=>'VA02'],['serialNo'=>'BRIDGE1','deviceType'=>'IB01']],'zone_states'=>[2=>$state]];
-$db->prepare('INSERT INTO tado_accounts(tenant_id,cache_json) VALUES (?,?)')->execute([1,json_encode([$home])]);
+migrate($db,$root.'009.sql');
+check(count(events($db))===2,'Legacy audit imported');
+$db->exec('DELETE FROM audit_events'); // reset fixture events before testing new observations
+$db->prepare('INSERT INTO provider_accounts(tenant_id,account_id,token_box,cache_json) VALUES (?,?,?,?)')->execute([1,1,'synthetic-not-a-token',json_encode([$home])]);
 function observe(PDO $db, array $home, int $at): void
 {
     $db->beginTransaction();
@@ -71,8 +74,9 @@ check($rows[0]['actor_name']==='fixture@example.invalid','Actor name resolved wi
 $home['zone_states'][2]['link']['state']='OFFLINE'; observe($db,$home,160);
 $home['zone_states'][2]['link']['state']='ONLINE'; $home['zone_states'][2]['setting']['temperature']['celsius']=23; observe($db,$home,170);
 check(count(events($db))===4,'Offline recovery establishes baseline');
-Tolerances::save($db,'1','10','device','1','TEST1',['lower'=>0.3,'upper'=>0.4],$context);
-Tolerances::save($db,'1','10','device','1','TEST1',['inherit'=>true],$context);
+Tolerances::save($db,'1','10','zone','1','tado_gen1:1:2',['lower'=>0.3,'upper'=>0.4],$context);
+Tolerances::save($db,'1','10','zone','1','tado_gen1:1:2',['inherit'=>true],$context);
+check((int)$db->query('SELECT COUNT(*) FROM performance_tolerance_audit')->fetchColumn()===1,'No duplicate tolerance log');
 check(count(events($db,'1','1','device','TEST1'))===6,'Device tolerance events');
 check(count(events($db,'1',null,null,null,null,['origin'=>'external_provider']))===1,'Origin filtering');
 for ($i=0;$i<101;$i++) Audit::record($db,'2','','simulator','1','simulator_mode','applied',$context,null,['mode'=>'off']);

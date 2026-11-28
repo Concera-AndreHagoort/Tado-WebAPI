@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace Climate;
 
+require_once __DIR__ . "/Accounts.php";
+
 /** Tenant-scoped audit events; observations are separate from command intent and result. */
 final class Audit
 {
     private const CORRELATION_SECONDS = 900;
     private const FILTER_VALUES = [
         'origin' => ['gateway_webapp','gateway_api','external_provider','unknown'],
-        'action' => ['command_intent','command_result','setting_observed','tolerance_save','tolerance_reset','simulator_setpoint','simulator_mode'],
+        'action' => ['command_intent','command_result','setting_observed','tolerance_save','tolerance_reset','simulator_setpoint','simulator_mode','device_observed'],
         'outcome' => ['requested','verified','unconfirmed','observed','applied'],
     ];
 
@@ -65,9 +67,7 @@ final class Audit
         if (!in_array($scope,['zone','device'],true) || !ctype_digit($home) || strlen($home)>32 || $id==='' || strlen($id)>128) {
             throw new \InvalidArgumentException('Invalid audit scope');
         }
-        $q = $db->prepare('SELECT cache_json FROM tado_accounts WHERE tenant_id=?');
-        $q->execute([$tenant]);
-        foreach (json_decode($q->fetchColumn() ?: '[]', true, 512, JSON_THROW_ON_ERROR) as $building) {
+        foreach (Accounts::homes($db,$tenant) as $building) {
             if ((string)$building['id'] !== $home) continue;
             foreach ($building[$scope === 'zone' ? 'zones' : 'devices'] ?? [] as $entity) {
                 $entityId = $scope === 'zone' ? 'tado_gen1:' . $home . ':' . $entity['id'] : ($entity['serialNo'] ?? null);
@@ -110,9 +110,7 @@ final class Audit
             $after === null ? null : json_encode($after, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION)]);
         if ($scope === 'zone') {
             $eventId = $db->lastInsertId();
-            $q = $db->prepare('SELECT cache_json FROM tado_accounts WHERE tenant_id=?');
-            $q->execute([$tenant]);
-            foreach (json_decode($q->fetchColumn() ?: '[]', true, 512, JSON_THROW_ON_ERROR) as $building) {
+            foreach (Accounts::homes($db,$tenant) as $building) {
                 if ((string)$building['id'] !== $home) continue;
                 foreach ($building['zones'] ?? [] as $zone) {
                     if ('tado_gen1:' . $home . ':' . $zone['id'] !== $entity) continue;
@@ -152,7 +150,7 @@ final class Audit
     }
 
     /** Called under the provider lock and the existing monitoring transaction. */
-    public static function observe(\PDO $db, string $tenant, array $homes, int $at): void
+    public static function observe(\PDO $db, string $tenant, array $homes, int $at, bool $complete = true): void
     {
         $seen = [];
         foreach ($homes as $home) {
@@ -179,11 +177,40 @@ final class Audit
                 $db->prepare('INSERT INTO audit_zone_baselines (tenant_id,home_id,zone_id,observed_at,settings_json) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE observed_at=VALUES(observed_at),settings_json=VALUES(settings_json)')->execute([...$keys,$at,$json]);
             }
         }
+        $observedHomes=array_map('strval',array_column($homes,'id'));
         $q = $db->prepare('SELECT home_id,zone_id FROM audit_zone_baselines WHERE tenant_id=?');
         $q->execute([$tenant]);
         foreach ($q->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-            if (!isset($seen[$row['home_id'] . ':' . $row['zone_id']])) {
+            if (($complete || in_array($row['home_id'],$observedHomes,true)) && !isset($seen[$row['home_id'] . ':' . $row['zone_id']])) {
                 $db->prepare('DELETE FROM audit_zone_baselines WHERE tenant_id=? AND home_id=? AND zone_id=?')->execute([$tenant,$row['home_id'],$row['zone_id']]);
+            }
+        }
+    }
+
+    /** Record changes to explicitly reported device connectivity or battery, once per observation. */
+    public static function observeDevices(\PDO $db, string $tenant, array $homes, int $at): void
+    {
+        foreach ($homes as $home) {
+            $homeId=(string)$home['id'];
+            foreach ($home['devices'] ?? [] as $device) {
+                $serial=$device['serialNo'] ?? null;
+                if (!is_string($serial) || !preg_match('/^[A-Za-z0-9_-]{1,128}$/D',$serial)) continue;
+                $keys=[$tenant,$homeId,$serial];
+                $q=$db->prepare('SELECT observed_at,state_json FROM audit_device_baselines WHERE tenant_id=? AND home_id=? AND device_id=? FOR UPDATE');
+                $q->execute($keys); $previous=$q->fetch(\PDO::FETCH_ASSOC);
+                if ($previous && (int)$previous['observed_at'] >= $at) continue;
+                $before=$previous ? json_decode($previous['state_json'],true,32,JSON_THROW_ON_ERROR) : [];
+                $next=['online'=>is_bool($device['connectionState']['value']??null)?$device['connectionState']['value']:null,'battery'=>is_string($device['batteryState']??null)?$device['batteryState']:null];
+                $oldValues=[]; $newValues=[];
+                foreach ($next as $field=>$value) if ($value!==null && isset($before[$field]) && $before[$field]!==$value) { $oldValues[$field]=$before[$field]; $newValues[$field]=$value; }
+                if ($newValues) {
+                    self::record($db,$tenant,$homeId,'device',$serial,'device_observed','observed',['origin'=>'external_provider','confidence'=>'observed','evidence'=>'provider_device_state'],$oldValues,$newValues,null,null,$at);
+                    $eventId=$db->lastInsertId();
+                    foreach ($home['zones'] ?? [] as $zone) foreach ($zone['devices'] ?? [] as $member) if (($member['serialNo']??null)===$serial) {
+                        $db->prepare('INSERT INTO audit_event_zones (event_id,zone_id) VALUES (?,?) ON DUPLICATE KEY UPDATE event_id=event_id')->execute([$eventId,'tado_gen1:'.$homeId.':'.$zone['id']]);
+                    }
+                }
+                $db->prepare('INSERT INTO audit_device_baselines (tenant_id,home_id,device_id,observed_at,state_json) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE observed_at=VALUES(observed_at),state_json=VALUES(state_json)')->execute([...$keys,$at,json_encode($next,JSON_THROW_ON_ERROR)]);
             }
         }
     }
@@ -193,12 +220,21 @@ final class Audit
     {
         $sql = 'SELECT audit_events.*, (SELECT u.email FROM users u WHERE u.id=audit_events.actor_id AND u.tenant_id=audit_events.tenant_id) AS actor_name FROM audit_events WHERE tenant_id=?';
         $params = [$tenant];
-        if ($home !== null) {
+        if (isset($filters['hidden_homes']) && $filters['hidden_homes']) {
+            $sql .= ' AND home_id NOT IN (' . implode(',',array_fill(0,count($filters['hidden_homes']),'?')) . ')';
+            array_push($params,...$filters['hidden_homes']);
+        }
+        if ($home !== null && $scope === null) { $sql .= ' AND home_id=?'; $params[]=$home; }
+        elseif ($home !== null) {
             $sql .= ' AND home_id=? AND ((entity_scope=? AND entity_id=?)';
             array_push($params,$home,$scope,$entity);
             if ($scope === 'device') {
                 $sql .= " OR (entity_scope='zone' AND EXISTS (SELECT 1 FROM audit_event_devices d WHERE d.event_id=audit_events.id AND d.device_id=?))";
                 $params[] = $entity;
+            }
+            if ($scope === 'zone') {
+                $sql .= " OR (entity_scope='device' AND EXISTS (SELECT 1 FROM audit_event_zones z WHERE z.event_id=audit_events.id AND z.zone_id=?))";
+                $params[]=$entity;
             }
             $sql .= ')';
         }
@@ -207,8 +243,14 @@ final class Audit
         }
         if (isset($filters['from'])) { $sql .= ' AND observed_at>=?'; $params[] = $filters['from']; }
         if (isset($filters['to'])) { $sql .= ' AND observed_at<=?'; $params[] = $filters['to']; }
-        if ($cursor !== null) { $sql .= ' AND id<?'; $params[] = $cursor; }
-        $q = $db->prepare($sql . ' ORDER BY id DESC LIMIT 101');
+        if ($cursor !== null) {
+            $q=$db->prepare('SELECT observed_at FROM audit_events WHERE tenant_id=? AND id=?');
+            $q->execute([$tenant,$cursor]); $at=$q->fetchColumn();
+            if ($at===false) throw new \InvalidArgumentException('Invalid audit cursor');
+            $sql .= ' AND (observed_at<? OR (observed_at=? AND id<?))';
+            array_push($params,$at,$at,$cursor);
+        }
+        $q = $db->prepare($sql . ' ORDER BY observed_at DESC,id DESC LIMIT 101');
         $q->execute($params);
         $rows = $q->fetchAll(\PDO::FETCH_ASSOC);
         $more = count($rows) > 100;

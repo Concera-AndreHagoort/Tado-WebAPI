@@ -15,53 +15,37 @@ try {
     $db = Climate\Core::db();
     $stage = 'schema inspection';
     $expected = ['audit_events'=>'id,tenant_id,home_id,entity_scope,entity_id,observed_at,event_at,action,outcome,origin,actor_id,api_key_id,ip_address,command_id,tolerance_id,confidence,evidence,before_json,after_json','audit_zone_baselines'=>'tenant_id,home_id,zone_id,observed_at,settings_json','audit_event_devices'=>'event_id,device_id', 'control_commands' => 'id,tenant_id,user_id,zone_id,requested_at,command_json,status', 'browser_sessions' => 'token_hash,api_key_id,expires_at,last_seen', 'user_preferences' => 'user_id,interface_mode', 'performance_tolerances' => 'tenant_id,scope,home_id,entity_id,lower_tolerance,upper_tolerance', 'performance_tolerance_audit' => 'id,tenant_id,user_id,changed_at,change_json', 'monitoring_samples' => 'tenant_id,observed_at,inventory_json', 'tenants' => 'id,name', 'users' => 'id,tenant_id,email,password_hash,role', 'zones' => 'id,tenant_id,name,provider,temperature,target_temperature,mode,updated_at', 'api_keys' => 'id,user_id,token_hash', 'tado_accounts' => 'tenant_id,token_box,expires_at,pending_box,pending_until,next_poll,poll_interval,cache_json,cache_at,quota_day,quota_used'];
-    $auditTables = ['audit_events', 'audit_zone_baselines', 'audit_event_devices'];
-    $missingAudit = [];
-    foreach ($expected as $table => $columns) {
-        $stage = 'checking ' . $table;
-        try {
-            $actual = $db->query('SHOW COLUMNS FROM `' . $table . '`')->fetchAll(PDO::FETCH_COLUMN);
-        } catch (PDOException $e) {
-            if (($e->errorInfo[1] ?? null) === 1146 && in_array($table, $auditTables, true)) {
-                $missingAudit[] = $table;
-                echo "$table: missing (migration 008)\n";
-                continue;
+    $expected += ['provider_accounts'=>'tenant_id,account_id,name,token_box,expires_at,pending_box,pending_until,next_poll,poll_interval,cache_json,cache_at,quota_day,quota_used','user_hidden_homes'=>'user_id,home_id','monitoring_home_samples'=>'tenant_id,home_id,observed_at,inventory_json','audit_device_baselines'=>'tenant_id,home_id,device_id,observed_at,state_json','audit_event_zones'=>'event_id,zone_id'];
+    $newTables=['provider_accounts','user_hidden_homes','monitoring_home_samples','audit_device_baselines','audit_event_zones'];
+    $inspect = static function () use ($db,$expected,$newTables): array {
+        $missing=[];
+        foreach ($expected as $table=>$columns) {
+            try { $actual=$db->query('SHOW COLUMNS FROM `'.$table.'`')->fetchAll(PDO::FETCH_COLUMN); }
+            catch (PDOException $e) {
+                if ((int)($e->errorInfo[1]??0)===1146 && in_array($table,$newTables,true)) {
+                    echo "$table: missing (migration 009)\n"; $missing[]=$table; continue;
+                }
+                throw $e;
             }
-            throw $e;
+            if ($diff=array_diff(explode(',',$columns),$actual)) throw new RuntimeException('Missing columns in '.$table.': '.implode(', ',$diff));
+            echo "$table: required columns present\n";
         }
-        $missing = array_diff(explode(',', $columns), $actual);
-        if ($missing) {
-            throw new RuntimeException('Missing columns in ' . $table . ': ' . implode(', ', $missing));
-        }
-        echo "$table: required columns present\n";
-    }
-
-    if ($missingAudit && $mode === '--upgrade') {
-        $stage = 'applying migration 008';
-        $sql = file_get_contents(__DIR__ . '/../migrations/008.sql');
-        if ($sql === false) {
-            throw new RuntimeException('Cannot read migrations/008.sql');
-        }
-        // Migration 008 contains only three CREATE TABLE statements, with no embedded semicolons.
-        foreach (explode(';', $sql) as $statement) {
-            if (trim($statement) !== '') {
-                $db->exec($statement);
-            }
-        }
-        foreach ($auditTables as $table) {
-            $stage = 'verifying ' . $table;
-            $actual = $db->query('SHOW COLUMNS FROM `' . $table . '`')->fetchAll(PDO::FETCH_COLUMN);
-            if (array_diff(explode(',', $expected[$table]), $actual)) {
-                throw new RuntimeException('Missing required columns in ' . $table);
-            }
-        }
-        echo "Migration 008 applied; required schema present for 0.4.5-dev.\n";
-    } elseif ($missingAudit) {
-        echo "Migration 008 required. Run ./migrate.sh --upgrade after backing up the database. No data modified.\n";
-        exit($mode === '--dry-run' || $mode === '--status' ? 0 : 1);
-    } else {
-        echo "Required schema present for 0.4.5-dev. No data modified.\n";
-    }
+        if (!$missing && $db->query('SELECT COUNT(*) FROM tado_accounts t WHERE NOT EXISTS (SELECT 1 FROM provider_accounts p WHERE p.tenant_id=t.tenant_id AND p.account_id=1)')->fetchColumn()) $missing[]='legacy account import';
+        if (!$missing && $db->query('SELECT COUNT(*) FROM control_commands c WHERE NOT EXISTS (SELECT 1 FROM audit_events a WHERE a.tenant_id=c.tenant_id AND a.command_id=c.id)')->fetchColumn()) $missing[]='legacy command audit import';
+        if (!$missing && $db->query('SELECT COUNT(*) FROM performance_tolerance_audit t WHERE NOT EXISTS (SELECT 1 FROM audit_events a WHERE a.tenant_id=t.tenant_id AND a.tolerance_id=t.id)')->fetchColumn()) $missing[]='legacy tolerance audit import';
+        return $missing;
+    };
+    $missing=$inspect();
+    if ($missing && $mode==='--upgrade') {
+        $stage='applying migration 009';
+        foreach (explode(';',file_get_contents(__DIR__.'/../migrations/009.sql')) as $statement) if (trim($statement)!=='') $db->exec($statement);
+        $stage='verifying migration 009';
+        if ($inspect()) throw new RuntimeException('Migration 009 incomplete');
+        echo "Migration 009 applied; required schema present for 0.5.0-dev.\n";
+    } elseif ($missing) {
+        echo "Migration 009 required: ".implode(', ',$missing).". Back up and quiesce old release before upgrading.\n";
+        exit(in_array($mode,['--dry-run','--status'],true)?0:1);
+    } else echo "Required schema present for 0.5.0-dev. No data modified.\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException
@@ -69,7 +53,7 @@ try {
         : ($stage === 'database connection' ? 'Unable to load configuration or initialize database connection.' : $e->getMessage());
     fwrite(STDERR, "Schema operation failed ($stage): $detail\n");
     if ($mode === '--upgrade') {
-        fwrite(STDERR, "Do not activate the release. MySQL DDL is not transactional; migration 008 can be retried after resolving the error.\n");
+        fwrite(STDERR, "Do not activate the release. MySQL DDL is not transactional; migration 009 can be retried after resolving the error.\n");
     }
     exit(1);
 }

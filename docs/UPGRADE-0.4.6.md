@@ -1,0 +1,9 @@
+# Upgrade to 0.4.6-dev
+
+Use the existing revision 9 upgrade utility after backing up the database. No new migrations or configuration changes. Existing physical control policy is unchanged. Verify the schema, then activate the release. Roll back to 0.4.5-dev using the existing upgrade utility if necessary; all historical records remain intact. Older releases ignore the new retained flags, so historical reports in older versions may treat retained readings as fresh observations.
+
+## Acceptance
+- Confirm normal and hours-old reported temperatures remain visible. When a sensor is omitted, the last cached reading is muted and labelled in its tooltip; recovery clears that label. No fallback is available for values already absent from the cache. No fabricated device readings.
+- Confirm a failed discovery does not replace the previous inventory or create monitoring samples. The dashboard warns after 180 seconds without a complete provider sync (not a sensor-age limit).
+- Test quota exhaustion and upstream 429 with a mock provider and disposable database. The existing local quota counter is conservatively set to its configured limit until the next UTC day; Retry-After is not parsed and no immediate retry is performed. This is a budget estimate, not a provider-reported count. Three remaining requests are required before zone control. Failed token renewal can consume a local reservation.
+- Verify control, configuration, overview, trends and audit. Correlated observations are nested only when their verified result appears on the same page. Underlying events remain separate. Visible audit first pages refresh every minute; paginated views are left intact. External room state changes continue to appear through local polling; external configuration changes in open forms require manual refresh to avoid losing unsaved edits.

@@ -423,3 +423,8 @@ nav { padding: 6px 0; margin-bottom: 12px; gap: 5px; }
 /* Last known readings remain visible when provider connectivity is unavailable. */
 .last-known-reading { opacity: .8; font-style: italic; }
 .sensor-stat { font-weight: bold; }
+
+#home-options { display:flex; flex-wrap:wrap; gap: .5rem 1.2rem; margin: .75rem 0; }
+#home-options label { display:flex; align-items:center; gap:.35rem; margin:0; }
+#home-options input { width:auto; min-width:0; margin:0; }
+#home-settings { margin-bottom:1rem; }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Climate;
 
+require_once __DIR__ . "/Accounts.php";
+
 /** Persistent, tenant-isolated temperature tolerance settings. */
 final class Tolerances
 {
@@ -16,10 +18,7 @@ final class Tolerances
         if (!in_array($scope, ['home', 'zone', 'device'], true) || !ctype_digit($home) || strlen($home) > 32) {
             throw new \InvalidArgumentException('Invalid settings scope');
         }
-        $query = $db->prepare('SELECT cache_json, cache_at FROM tado_accounts WHERE tenant_id=?');
-        $query->execute([$tenant]);
-        $row = $query->fetch(\PDO::FETCH_ASSOC) ?: [];
-        $inventory = Inventory::project(['homes' => json_decode($row['cache_json'] ?? '[]', true, 512, JSON_THROW_ON_ERROR)], (int) ($row['cache_at'] ?? 0));
+        $inventory = Accounts::inventory($db,$tenant);
         foreach ($inventory['homes'] as $building) {
             if ($building['id'] !== $home) {
                 continue;
@@ -97,11 +96,9 @@ final class Tolerances
             } else {
                 $db->prepare('INSERT INTO performance_tolerances (tenant_id,scope,home_id,entity_id,lower_tolerance,upper_tolerance) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE lower_tolerance=?,upper_tolerance=?')->execute([...$keys,$lower,$upper,$lower,$upper]);
             }
-            $db->prepare('INSERT INTO performance_tolerance_audit (tenant_id,user_id,change_json) VALUES (?,?,?)')->execute([$tenant,$user,json_encode(['scope'=>$scope,'home'=>$home,'id'=>$id,'before'=>$before,'after'=>$reset ? null : ['lower'=>$lower,'upper'=>$upper]], JSON_THROW_ON_ERROR)]);
-            $auditId = $db->lastInsertId();
             require_once __DIR__ . '/Audit.php';
             $auditBefore = $before === null ? null : ['lower'=>(float)$before['lower_tolerance'],'upper'=>(float)$before['upper_tolerance']];
-            Audit::record($db,$tenant,$home,$scope,$id,$reset ? 'tolerance_reset' : 'tolerance_save','applied',$context,$auditBefore,$reset ? null : ['lower'=>$lower,'upper'=>$upper],null,$auditId);
+            Audit::record($db,$tenant,$home,$scope,$id,$reset ? 'tolerance_reset' : 'tolerance_save','applied',$context,$auditBefore,$reset ? null : ['lower'=>$lower,'upper'=>$upper],null,null);
             $db->commit();
         } catch (\Throwable $error) {
             $db->rollBack();

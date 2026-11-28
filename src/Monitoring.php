@@ -14,6 +14,13 @@ final class Monitoring
         $query->execute([$tenant, $inventory['cache_at'], json_encode($inventory, JSON_THROW_ON_ERROR)]);
     }
 
+    /** Record only a freshly observed home; duplicate observations in the same second are ignored. */
+    public static function recordHome(\PDO $db, string $tenant, string $home, array $inventory): void
+    {
+        $q=$db->prepare('INSERT INTO monitoring_home_samples (tenant_id,home_id,observed_at,inventory_json) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE observed_at=observed_at');
+        $q->execute([$tenant,$home,$inventory['cache_at'],json_encode($inventory,JSON_THROW_ON_ERROR)]);
+    }
+
     /**
      * Calculate observed availability or temperature tracking over a bounded window.
      * Intervals are credited only between consecutive valid observations within the gap limit.
@@ -49,6 +56,7 @@ final class Monitoring
     {
         $measured = strtotime($zone['temperature_at'] ?? '');
         if (($zone['power'] ?? null) !== 'ON' || ($zone['connectivity'] ?? null) !== 'ONLINE'
+            || !empty($zone['temperature_retained'])
             || !is_numeric($zone['temperature'] ?? null) || !is_numeric($zone['target_temperature'] ?? null)
             || (float) $zone['target_temperature'] < $comfortMinimum
             || $measured === false || $measured > $at) {
