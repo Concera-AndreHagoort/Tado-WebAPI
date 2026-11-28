@@ -32,6 +32,7 @@ final class Inventory
                     'humidity_at' => $sensor['humidity']['timestamp'] ?? null,
                     'target_temperature' => $state['setting']['temperature']['celsius'] ?? null,
                     'overlay_type' => $state['overlay']['termination']['type'] ?? null,
+                    'overlay_duration_seconds' => $state['overlay']['termination']['durationInSeconds'] ?? null,
                     'power' => $state['setting']['power'] ?? null,
                     'heating_demand' => $state['activityDataPoints']['heatingPower']['percentage'] ?? null,
                     'connectivity' => $state['link']['state'] ?? null,

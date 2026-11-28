@@ -1,6 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let key = '', generation = 0, sessionActive = false;
+let writeRefresh = Promise.resolve(), pendingWrites = 0, inventorySequence = 0;
 /** Update authenticated navigation and controls. */
 function authUI(connected) { $('tado').hidden = !connected; $('navigation').hidden = !connected; if (!connected) {
     for (const p of ['dashboard', 'devices', 'providers', 'api', 'audit'])
@@ -28,18 +29,64 @@ async function connect(value) { resetAuth(); key = value.trim(); $('key').value 
     } catch (error) { if (current === generation) { resetAuth(); $('status').textContent = error.message; } }
 }
 /** Execute an authenticated API request and collect response metadata. */
-async function request(path, method = 'GET', body) { const requestGeneration = generation; const started = performance.now(); const r = await fetch(path, { method, referrerPolicy: 'no-referrer', cache: 'no-store', credentials: 'same-origin', headers: { ...(key ? { Authorization: 'Bearer ' + key } : {}), 'X-Climate-CSRF': '1', 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); const j = await r.json(); if (!r.ok) {
+async function rawRequest(path, method = 'GET', body) { const requestGeneration = generation; const started = performance.now(); const r = await fetch(path, { method, referrerPolicy: 'no-referrer', cache: 'no-store', credentials: 'same-origin', headers: { ...(key ? { Authorization: 'Bearer ' + key } : {}), 'X-Climate-CSRF': '1', 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); const j = await r.json(); if (!r.ok) {
     if (r.status === 401 && sessionActive && requestGeneration === generation) { resetAuth(); $('status').textContent = 'Session expired; please connect again'; }
     const e = Error(j.title || 'Request failed');
     e.payload = j;
     e.httpStatus = r.status;
     throw e;
 } return Object.assign(j, { httpStatus: r.status, elapsed: Math.round(performance.now() - started) }); }
+/** Refresh cached application state after every authenticated modifying request. */
+async function request(path, method = 'GET', body) {
+    const current = generation;
+    const modifies = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase())
+        && path.split('?')[0] !== '/api/v1/session' && sessionActive;
+    if (!modifies) return rawRequest(path, method, body);
+    pendingWrites++;
+    try {
+        const result = await rawRequest(path, method, body);
+        const refresh = async () => {
+            if (current !== generation || !sessionActive) return;
+            try {
+                await refreshLocalData(path, result.data, body, current);
+            } catch (error) {
+                if (current === generation) $('sync-message').textContent = 'Saved; refresh failed: ' + error.message;
+            }
+        };
+        writeRefresh = writeRefresh.then(refresh, refresh);
+        await writeRefresh;
+        return result;
+    } finally { pendingWrites--; }
+}
+
+/** Reload local API data without issuing another provider write or discovery. */
+async function refreshLocalData(path, data, body, current) {
+    const valid = () => current === generation && sessionActive;
+    if (!valid()) return;
+    if (path.split('?')[0] === '/api/v1/user/preferences') {
+        await readMode(current);
+        if (!valid()) return;
+        applyMode();
+    }
+    await tadoStatus();
+    if (!valid()) return;
+    if (path.startsWith('/api/v1/zones/')) await loadSimulator(current);
+    if (!valid()) return;
+    const updated = await loadInventory(true, path === '/api/v1/control' ? {data, body} : null);
+    if (!valid()) return;
+    if ($('entity-dialog').open) {
+        if (detailTab === 'configuration') await loadSavedTolerance();
+        else if (['graphs', 'metrics'].includes(detailTab)) await loadSavedTolerance(true);
+        else if (detailTab === 'audit') await loadAudit(true);
+    }
+    if (valid() && !$('audit').hidden) await loadAudit(false);
+    if (valid() && updated) $('sync-message').textContent = 'Updated: ' + new Date().toLocaleString();
+}
 /** Create a DOM element using safe text content. */
 function node(tag, text, cls) { const e = document.createElement(tag); e.textContent = text; if (cls)
     e.className = cls; return e; }
-/** Load simulator zones and provider status. */
-async function load() { const current = generation; try {
+/** Reload hidden simulator controls from local data. */
+async function loadSimulator(current) {
     const j = await request('/api/v1/zones');
     if (current !== generation)
         return;
@@ -52,8 +99,6 @@ async function load() { const current = generation; try {
             const b = node('button', label);
             b.onclick = async () => { const current = generation; try {
                 await request('/api/v1/zones/' + encodeURIComponent(z.id) + '/' + path, 'PUT', body);
-                if (current === generation)
-                    await load();
             }
             catch (e) {
                 if (current === generation)
@@ -64,6 +109,12 @@ async function load() { const current = generation; try {
         card.append(controls);
         $('rooms').append(card);
     }
+}
+
+/** Initialize authenticated application state. */
+async function load() { const current = generation; try {
+    await loadSimulator(current);
+    if (current !== generation) return;
     await readMode(current);
     if (current !== generation) return;
     authUI(true);
@@ -141,8 +192,6 @@ for (const action of ['start', 'poll', 'refresh', 'force', 'disconnect'])
                 $('tado-link').hidden = true;
         }
         $('tado-data').textContent = action === 'start' ? '' : JSON.stringify(d, null, 2);
-        await tadoStatus();
-    await loadInventory();
     }
     catch (e) {
         if (current === generation)
@@ -283,7 +332,7 @@ function renderThermostat(panel, zone) {
     let mode = zone.power === 'OFF' ? 'off' : zone.overlay_type ? 'manual' : 'schedule';
     let override = zone.overlay_type === 'MANUAL' ? 'permanent' : zone.overlay_type === 'TIMER' ? 'timer' : 'schedule';
     let temperature = typeof target === 'number' ? Math.max(5, Math.min(25, Math.round(target*2)/2)) : 20;
-    let minutes = 120, pending, busy = false;
+    let minutes = Number.isFinite(zone.overlay_duration_seconds) && zone.overlay_duration_seconds > 0 ? Math.max(15, Math.min(1440, Math.round(zone.overlay_duration_seconds / 900) * 15)) : 120, pending, busy = false;
     const buttons = [];
     const make = (parent, label, action) => {
         const button = node('button', label);
@@ -307,17 +356,20 @@ function renderThermostat(panel, zone) {
         buttons.forEach(b=>b.disabled=!enabled||busy); minus.disabled=plus.disabled=!enabled||busy||mode==='off';
     }
     function change() {
+        panel.dataset.editPending = 'true';
         draw(); clearTimeout(pending); status.textContent='Pending…';
         pending=setTimeout(async()=>{
             if (!panel.contains(dial) || !sessionActive || busy) return;
             busy=true; draw(); status.textContent='Synchronizing…';
             try {
                 const {data}=await request('/api/v1/control','PUT',{zone_id:zone.id,mode,temperature,override,minutes});
-                status.textContent=data.status==='verified'?'Confirmed':'Unconfirmed — reopen room to check';
-                await loadInventory();
-                if(data.status!=='verified') {buttons.forEach(b=>b.disabled=true);return;}
+                if (!panel.contains(dial)) return; // refreshed from the authoritative inventory
+                status.textContent=data.status==='verified'?'Confirmed — refresh pending':'Unconfirmed — reopen room to check';
+                if(data.status!=='verified') {buttons.forEach(b=>b.disabled=true);panel.dataset.controlLocked='true';return;}
+                delete panel.dataset.snapshot;
                 busy=false; draw();
-            } catch(e) {status.textContent=e.message+' — reopen room to check'; buttons.forEach(b=>b.disabled=true);}
+            } catch(e) {status.textContent=e.message+' — reopen room to check'; buttons.forEach(b=>b.disabled=true);if(panel.contains(dial))panel.dataset.controlLocked='true';}
+            finally { if (panel.contains(dial)) delete panel.dataset.editPending; }
         },1000);
     }
     panel.prepend(modes); panel.append(controls,overrides,timer,status);
@@ -330,12 +382,12 @@ function renderThermostat(panel, zone) {
 }
 
 /** Load tenant inventory from the local cache; never trigger cloud discovery. */
-async function loadInventory() {
-    const current = generation;
+async function loadInventory(refreshPopup = false, command = null) {
+    const current = generation, sequence = ++inventorySequence;
     const container = $('inventory');
     try {
         const { data } = await request('/api/v1/inventory');
-        if (current !== generation) return;
+        if (current !== generation || sequence !== inventorySequence) return false;
         updatePerformanceEntities(data.homes);
         container.replaceChildren();
         $('device-list').replaceChildren();
@@ -360,10 +412,12 @@ async function loadInventory() {
             }
             container.append(grid);
             renderDevices(home);
-
         }
+        refreshOpenEntity(data.homes, refreshPopup, command);
+        return true;
     } catch (error) {
-        if (current === generation) $('sync-message').textContent = 'Inventory unavailable: ' + error.message;
+        if (current === generation && sequence === inventorySequence) $('sync-message').textContent = 'Inventory unavailable: ' + error.message;
+        return false;
     }
 }
 
@@ -402,16 +456,7 @@ $('dashboard-refresh').onclick = async () => {
         if (current !== generation) return;
         if (!status.data.connected) throw Error('No connected tado account');
         const path = status.data.allow_force_discovery ? '/api/v1/tado/refresh?force=true' : '/api/v1/tado/refresh';
-        const result = await request(path, 'POST');
-        if (current !== generation) return;
-        await loadInventory();
-        await tadoStatus();
-        if ($('entity-dialog').open && ['graphs','metrics'].includes(detailTab)) await loadPerformance();
-        if (current === generation) {
-            $('sync-message').textContent = 'Updated: ' + new Date().toLocaleString();
-            if (!$('audit').hidden) loadAudit(false);
-            if ($('entity-dialog').open && detailTab === 'audit') loadAudit(true);
-        }
+        await request(path, 'POST');
     } catch (error) {
         if (current === generation) $('sync-message').textContent = error.message;
     } finally {
@@ -422,10 +467,10 @@ $('dashboard-refresh').onclick = async () => {
 
 /** Poll local data only; cloud requests are handled separately. */
 setInterval(() => {
-    if (sessionActive && !busy && !document.hidden && (!$('dashboard').hidden || !$('devices').hidden)) {
+    if (sessionActive && !busy && !pendingWrites && !document.hidden && (!$('dashboard').hidden || !$('devices').hidden || $('entity-dialog').open)) {
         loadInventory();
     }
-    if (sessionActive && !busy && !document.hidden && !$('providers').hidden) tadoStatus();
+    if (sessionActive && !busy && !pendingWrites && !document.hidden && !$('providers').hidden) tadoStatus();
 }, 5000);
 
 /** Populate report choices without resetting the selected entity. */
@@ -572,7 +617,9 @@ async function loadPerformance() {
 
 
 /** Read or persist the selected tolerance scope without changing historical samples. */
+let toleranceReadSequence = 0, toleranceAppliedSequence = 0;
 async function loadSavedTolerance(run = false, action = 'GET') {
+    const sequence = action === 'GET' ? ++toleranceReadSequence : toleranceReadSequence;
     const selected = $('performance-entity').value;
     if (!selected || !sessionActive) return;
     const [kind, home, id] = JSON.parse(selected);
@@ -589,10 +636,15 @@ async function loadSavedTolerance(run = false, action = 'GET') {
         const body = action === 'reset' ? {inherit: true} : {lower: Number($('performance-lower').value), upper: Number($('performance-upper').value)};
         if (action === 'save' && (!$('performance-lower').value || !$('performance-upper').value)) throw new Error('Enter both tolerances');
         const {data} = await request('/api/v1/performance/settings?' + query, action === 'GET' ? 'GET' : 'PUT', action === 'GET' ? undefined : body);
-        if (current !== generation || revision !== detailRevision || selected !== $('performance-entity').value || level !== $('tolerance-scope').value) return;
-        $('performance-lower').value = data.lower;
-        $('performance-upper').value = data.upper;
-        status.textContent = (action === 'GET' ? 'Loaded' : 'Saved') + ' · source: ' + data.source;
+        if (current !== generation || revision !== detailRevision || selected !== $('performance-entity').value || level !== $('tolerance-scope').value || (action === 'GET' && sequence !== toleranceReadSequence)) return;
+        if (action === 'GET' || toleranceAppliedSequence <= sequence) {
+            if (action === 'GET') toleranceAppliedSequence = sequence;
+            $('performance-lower').value = data.lower;
+            $('performance-upper').value = data.upper;
+            status.textContent = (action === 'GET' ? 'Loaded' : 'Saved') + ' · source: ' + data.source;
+        } else {
+            status.textContent = status.textContent.replace(/^Loaded/, 'Saved');
+        }
         if (run) await loadPerformance();
     } catch (error) {
         if (current === generation && revision === detailRevision) status.textContent = error.message;
@@ -671,15 +723,43 @@ function openEntity(kind, home, entity) {
     $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2';
     $('comfort-minimum').value = '10'; $('settling').value = '30';
     $('tolerance-status').textContent = '';
-    const panel = $('entity-control');
-    panel.replaceChildren();
-    if (kind === 'zone') {
-        renderThermostat(panel, entity);
-    } else {
-        panel.append(node('p', 'Serial: ' + id), node('p', 'Connectivity: ' + (entity.online === true ? 'Online' : entity.online === false ? 'Offline' : 'Unknown')), node('p', 'Battery: ' + (entity.battery ?? 'Unknown')));
-    }
+    renderEntityControl(kind, entity);
     $('entity-dialog').showModal();
     showDetail('control');
+}
+/** Redraw the selected entity without resetting its dialog, tab or report options. */
+function renderEntityControl(kind, entity) {
+    const panel = $('entity-control');
+    panel.replaceChildren();
+    delete panel.dataset.editPending;
+    delete panel.dataset.controlLocked;
+    panel.dataset.snapshot = JSON.stringify(entity);
+    if (kind === 'zone') renderThermostat(panel, entity);
+    else panel.append(node('p', 'Serial: ' + entity.serial), node('p', 'Connectivity: ' + (entity.online === true ? 'Online' : entity.online === false ? 'Offline' : 'Unknown')), node('p', 'Battery: ' + (entity.battery ?? 'Unknown')));
+}
+
+function refreshOpenEntity(homes, force, command) {
+    if (!$('entity-dialog').open) return;
+    const selected = $('performance-entity').value;
+    if (!selected) return;
+    const [kind, homeId, id] = JSON.parse(selected);
+    const home = homes.find(item => item.id === homeId);
+    const entity = home && (kind === 'zone' ? home.zones : home.devices).find(item => (kind === 'zone' ? item.id : item.serial) === id);
+    if (!entity) return;
+    const panel = $('entity-control');
+    const ownCommand = kind === 'zone' && command && command.body?.zone_id === id;
+    if ((panel.dataset.editPending || panel.dataset.controlLocked) && !ownCommand) return;
+    if (!force && panel.dataset.snapshot === JSON.stringify(entity)) return;
+    $('entity-title').textContent = entity.name ?? entity.type ?? id;
+    renderEntityControl(kind, entity);
+    if (ownCommand) {
+        const status = panel.querySelector('.dial-note');
+        if (status) status.textContent = command.data?.status === 'verified' ? 'Confirmed' : 'Unconfirmed — reopen room to check';
+        if (command.data?.status !== 'verified') {
+            panel.querySelectorAll('button').forEach(button => button.disabled = true);
+            panel.dataset.controlLocked = 'true'; // preserve the unconfirmed-command lock until the room is reopened
+        }
+    }
 }
 /** Only advanced mode exposes analysis and configuration. */
 function showDetail(tab) {

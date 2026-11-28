@@ -67,3 +67,10 @@ Added time-weighted regulation and observed connectivity reliability metrics. No
 ### 0.4.1-dev migration correction
 
 - Explicit upgrade mode applies additive migration 008, checks existing schema first, and reports actionable failures. Check, status and dry-run remain read-only.
+
+## 0.4.4-dev
+- Centralized local frontend synchronization after successful modifying WebApp API requests.
+- Refresh open room/device details, visible audit and performance data, and overview tiles without additional cloud discovery.
+- Preserve pending thermostat edits and guard against stale inventory/tolerance reads.
+- Project provider-reported overlay duration when available.
+- No new database migrations.
