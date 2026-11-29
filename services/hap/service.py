@@ -18,16 +18,17 @@ async def main():
     zc = AsyncZeroconf()
     controller = Controller(async_zeroconf_instance=zc)
     listener = ZeroconfServiceListener()
-    browser = AsyncServiceBrowser(
-        zc.zeroconf,
-        ["_hap._tcp.local.", "_hap._udp.local."],
-        listener=listener
-    )
+    browser = AsyncServiceBrowser(zc.zeroconf, ["_hap._tcp.local.", "_hap._udp.local."], listener=listener)
     await controller.async_start()
     pairings = ROOT / 'pairings.json'
     if pairings.exists():
         controller.load_data(str(pairings))
     lock = asyncio.Lock()
+    def is_tado(d):
+        desc = d.description
+        return ('tado' in (desc.name + ' ' + str(getattr(desc, 'model', ''))).lower()
+                or re.match(r'^IB[0-9]+(?:[- .]|$)', desc.name, re.I) is not None)
+
     async def dispatch(req):
         scope = req['scope']
         if not re.fullmatch(r'[0-9]+-[0-9]+', scope):
@@ -40,13 +41,24 @@ async def main():
             # Give mDNS time to populate it, including immediately after startup.
             for _ in range(5):
                 async for d in controller.async_discover(5):
-                    if 'tado' not in d.description.name.lower():
+                    if not is_tado(d):
                         continue
-                    found[d.description.id.lower()] = {'id': d.description.id.lower(), 'name': d.description.name, 'paired': d.paired}
+                    device = d.description.id.lower()
+                    owned = prefix + device in controller.aliases
+                    known = any(a.endswith(':'+device) for a in controller.aliases)
+                    address = getattr(d.description, 'address', None)
+                    found[device] = {'id': device, 'name': d.description.name, 'address': str(address) if address else None, 'paired': bool(d.paired or known), 'owned': owned}
                 await asyncio.sleep(1)
+            # Include our offline bridges for management, not for new pairing.
+            for alias in controller.aliases:
+                if alias.startswith(prefix):
+                    device = alias[len(prefix):]
+                    found.setdefault(device, {'id':device, 'name':device, 'paired':True, 'owned':True, 'offline':True})
             return list(found.values())
         if action == 'list':
             return [{'id': alias[len(prefix):]} for alias in controller.aliases if alias.startswith(prefix)]
+        if scope.endswith('-0'):
+            raise ValueError('Account required')
         device = req['id'].lower()
         if not re.fullmatch(r'(?:[0-9a-f]{2}:){5}[0-9a-f]{2}', device):
             raise ValueError('Invalid bridge ID')
@@ -58,7 +70,7 @@ async def main():
             if alias in controller.aliases or any(a.endswith(':'+device) for a in controller.aliases):
                 raise ValueError('Already paired')
             discovery = await controller.async_find(device, timeout=10)
-            if 'tado' not in discovery.description.name.lower():
+            if not is_tado(discovery):
                 raise ValueError('Not a Tado bridge')
             finish = await discovery.async_start_pairing(alias)
             await finish(pin)

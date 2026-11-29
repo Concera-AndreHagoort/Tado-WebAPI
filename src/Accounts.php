@@ -102,7 +102,7 @@ final class Accounts
     }
 
     /** Allocate an account under the tenant lock; never expose encrypted tokens. */
-    public static function create(\PDO $db, string $tenant, string $name): string
+    public static function create(\PDO $db, string $tenant, string $name, ?callable $beforeCommit = null): string
     {
         if (trim($name)==='' || strlen($name)>150) throw new \InvalidArgumentException('Invalid account name');
         $db->beginTransaction();
@@ -112,8 +112,9 @@ final class Accounts
             $q=$db->prepare('SELECT COALESCE(MAX(account_id),0)+1 FROM provider_accounts WHERE tenant_id=?'); $q->execute([$tenant]);
             $id=(string)$q->fetchColumn();
             $db->prepare('INSERT INTO provider_accounts (tenant_id,account_id,name) VALUES (?,?,?)')->execute([$tenant,$id,trim($name)]);
+            if ($beforeCommit !== null) $beforeCommit($id);
             $db->commit(); return $id;
-        } catch (\Throwable $e) { $db->rollBack(); throw $e; }
+        } catch (\Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
     }
 
     public static function rename(\PDO $db, string $tenant, string $id, string $name): void

@@ -186,16 +186,21 @@ $('provider-close').onclick=closeProvider;
 $('provider-dialog').addEventListener('cancel',e=>{e.preventDefault();closeProvider();});
 $('provider-dialog').addEventListener('close',()=>{$('hap-pin').value='';$('hap-data').textContent='';providerMode='manage';$('provider-name').value='';$('tado-link').hidden=true;});
 function providerForm(mode, account) {
-    $('hap-pin').value='';$('hap-bridge').replaceChildren();$('hap-data').textContent='';$('hap-message').textContent='';$('hap-panel').open=false;
+    $('hap-pin').value='';$('hap-cards').replaceChildren();$('hap-data').textContent='';$('hap-message').textContent='';$('hap-panel').open=false;
     providerMode=mode;
     $('provider-dialog-title').textContent=mode==='add'?'Add provider':'Manage provider';
     $('provider-disconnect-confirm').hidden=true;
     $('provider-name').value=account?.name || '';
     $('provider-toggle').setAttribute('aria-checked',String((providerStatuses.get(account?.id)?.enabled ?? account?.enabled)!==false));
     $('provider-toggle').disabled=mode==='add' || !providerStatuses.has(account?.id) || !!providerStatuses.get(account?.id)?.error;
-    $('provider-add').hidden=mode!=='add'; $('hap-add').hidden=mode!=='add'; $('provider-save').hidden=mode==='add'; $('provider-existing').hidden=mode==='add';
+    $('provider-add').hidden=mode!=='add'; $('provider-save').hidden=mode==='add'; $('provider-existing').hidden=mode==='add';
     $('tado-link').hidden=true; $('tado-message').textContent=''; $('tado-data').textContent='';
+    $('provider-choice').hidden=mode!=='add'; $('provider-name-form').hidden=mode==='add'; $('provider-cloud-back').hidden=mode!=='add';
+    $('hap-add-slot').hidden=mode!=='add'; $('hap-manage-slot').hidden=mode==='add';
+    (mode==='add'?$('hap-add-slot'):$('hap-panel')).append($('hap-content'));
+    $('hap-discovery').hidden=false; $('hap-pair-form').hidden=true; $('hap-data').hidden=true; hapSelected=null; hapLoadedFor=null;
     if (!$('provider-dialog').open) $('provider-dialog').showModal();
+    if(mode==='add')hapDiscover();
 }
 $('provider-add').onclick=async()=>{
     if (busy || providerMode!=='add') return; busy=true; const current=generation;
@@ -1350,33 +1355,48 @@ for (const field of ['home','period','origin','action','outcome']) $('audit-' + 
 function setHeaderIcon(id,glyph,label){const b=$(id);b.replaceChildren(icon(glyph,label));b.title=label;b.setAttribute('aria-label',label);}
 for(const [id,glyph,label] of [['dashboard-refresh','refresh','Refresh'],['theme','sun','Switch theme'],['disconnect','logout','Sign out'],['interface-mode','user','Advanced mode']])setHeaderIcon(id,glyph,label);
 
-$('provider-add-open').onclick=()=>{if(busy||homeSaving)return;providerForm('add');$('provider-name').focus();};
+$('provider-add-open').onclick=()=>{if(busy||homeSaving)return;providerForm('add');};
 
 for(const [selector,glyph] of [['#api .api-request h3','terminal'],['#api .response h3','code'],['#api #execute','play'],['#api #copy','copy']]){const element=document.querySelector(selector);element.prepend(icon(glyph,element.textContent.trim()));}
 
-// Optional HAP commissioning; never retain or log the setup code.
-let hapBusy=false;
-async function hapAction(action) {
-    if(hapBusy || !providerAccount || userRole!=='admin')return;
-    hapBusy=true;const account=providerAccount,current=generation;
-    const body={action};if(['pair','read'].includes(action))body.id=$('hap-bridge').value;
-    if(action==='pair'){body.pin=$('hap-pin').value;$('hap-pin').value='';}
-    $('hap-message').textContent='Working…';$('hap-data').textContent='';
-    try {const {data}=await request('/api/v1/providers/'+encodeURIComponent(account)+'/hap','POST',body);
-        if(current!==generation || account!==providerAccount || !$('provider-dialog').open)return;
-        if(['discover','list'].includes(action)){ $('hap-bridge').replaceChildren();for(const b of data)$('hap-bridge').append(new Option((b.name||b.id)+(b.paired?' (paired)':''),b.id));$('hap-message').textContent=data.length+' bridge(s) found';}
-        else if(action==='pair')$('hap-message').textContent='Paired successfully. Select Read accessories.';
-        else {$('hap-data').textContent=JSON.stringify(data,null,2);$('hap-message').textContent='Accessory measurements received';}
-    }catch(e){if(current===generation && account===providerAccount)$('hap-message').textContent=e.message;}finally{hapBusy=false;}
+// Optional HAP commissioning. Setup codes never enter logs or persistent browser state.
+let hapBusy=false, hapSelected=null, hapLoadedFor=null;
+$('provider-cloud-icon').append(icon('cloud','Cloud'));
+$('provider-cloud-choice').onclick=()=>{if(hapBusy||busy)return;$('provider-choice').hidden=true;$('hap-add-slot').hidden=true;$('provider-name-form').hidden=false;$('provider-name').focus();};
+$('provider-cloud-back').onclick=()=>{if(!busy)providerForm('add');};
+function hapPath(){return providerMode==='add'?'/api/v1/providers/hap':'/api/v1/providers/'+encodeURIComponent(providerAccount)+'/hap';}
+function hapCard(b){
+    const card=node('div','','hap-card'), title=node('div','','hap-card-text');
+    title.append(node('strong','Tado Internet Bridge'),node('span',b.name||b.id),node('small',[b.address,b.offline?'Offline':b.owned?'Connected':b.paired?'Already paired':'Available for pairing'].filter(Boolean).join(' · ')));
+    card.append(icon('router','Internet Bridge'),title);return card;
 }
-for(const action of ['discover','list','pair','read'])$('hap-'+action).onclick=()=>hapAction(action);
-
-$('hap-add').onclick=async()=>{
-    if(busy || providerMode!=='add' || userRole!=='admin')return;
-    busy=true;const current=generation;
-    try {const name=$('provider-name').value; const {data}=await request('/api/v1/providers','POST',{name});
-        if(current!==generation)return;providerAccount=data.id;providerForm('manage',{name});await tadoStatus();
-        if(current===generation)$('hap-panel').open=true;
-    }catch(e){if(current===generation)$('tado-message').textContent=e.message;}finally{busy=false;}
-    if(current===generation && $('hap-panel').open)await hapAction('discover');
+async function hapDiscover(){
+    if(hapBusy||busy||userRole!=='admin'||(providerMode!=='add'&&!providerAccount))return;
+    hapBusy=true;const current=generation,path=hapPath(),valid=()=>current===generation&&$('provider-dialog').open&&path===hapPath();
+    hapLoadedFor=path; $('hap-discover').disabled=true;$('hap-message').textContent='Searching for local Internet Bridges…';$('hap-cards').replaceChildren();$('hap-data').hidden=true;
+    try{
+        const {data}=await (providerMode==='add'?rawRequest(path):rawRequest(path,'POST',{action:'discover'}));
+        if(!valid())return;
+        for(const b of data){const card=hapCard(b),button=node('button',b.owned?'Read accessories':b.paired?'Paired':'Connect','page-primary');button.type='button';button.disabled=b.paired&&!b.owned||!!b.offline;button.onclick=()=>b.owned?hapRead(b):hapSelect(b);card.append(button);$('hap-cards').append(card);}
+        $('hap-message').textContent=data.length?data.length+' bridge(s) found':'No Internet Bridges found. Make sure they are powered on and connected to your network.';
+    }catch(e){if(valid())$('hap-message').textContent=e.message;}finally{hapBusy=false;$('hap-discover').disabled=false;}
+}
+function hapSelect(b){if(hapBusy||busy)return;hapSelected=b;$('hap-selected').replaceChildren(...hapCard(b).childNodes);$('hap-name').value=b.name||b.id;$('hap-name-label').hidden=providerMode!=='add';$('hap-pin').value='';$('hap-discovery').hidden=true;$('hap-pair-form').hidden=false;$('hap-message').textContent='';$('hap-data').hidden=true;$('hap-pin').focus();}
+$('hap-back').onclick=()=>{if(hapBusy)return;hapSelected=null;$('hap-pin').value='';$('hap-pair-form').hidden=true;$('hap-discovery').hidden=false;$('hap-message').textContent='';};
+$('hap-pin').oninput=()=>{const d=$('hap-pin').value.replace(/\D/g,'').slice(0,8);$('hap-pin').value=[d.slice(0,3),d.slice(3,5),d.slice(5)].filter(Boolean).join('-');};
+$('hap-pair').onclick=async()=>{
+    if(hapBusy||busy||!hapSelected||userRole!=='admin')return;
+    const pin=$('hap-pin').value;if(!/^\d{3}-\d{2}-\d{3}$/.test(pin)){$('hap-message').textContent='Enter the eight-digit HomeKit code.';return;}
+    const adding=providerMode==='add',name=$('hap-name').value.trim(),bridge=hapSelected,current=generation,path=hapPath();
+    if(adding&&!name){$('hap-message').textContent='Enter a provider name.';return;}
+    hapBusy=true;$('hap-pair').disabled=true;$('hap-pin').value='';$('hap-message').textContent='Connecting to Internet Bridge…';
+    let paired=false;
+    try{const {data}=await rawRequest(path,'POST',adding?{name,id:bridge.id,pin}:{action:'pair',id:bridge.id,pin});if(current!==generation||!$('provider-dialog').open)return;
+        if(adding){providerAccount=String(data.id);providerForm('manage',{id:providerAccount,name});$('hap-panel').open=true;await tadoStatus();}
+        $('hap-pair-form').hidden=true;$('hap-discovery').hidden=false;paired=true;
+    }catch(e){if(current===generation)$('hap-message').textContent=e.message;}finally{hapBusy=false;$('hap-pair').disabled=false;}
+    if(paired&&current===generation){await hapDiscover();$('hap-message').textContent='Connected successfully. Select Read accessories to test communication.';}
 };
+async function hapRead(b){if(hapBusy||busy||providerMode==='add')return;hapBusy=true;const current=generation,path=hapPath();$('hap-message').textContent='Reading accessories…';$('hap-data').hidden=true;try{const {data}=await rawRequest(path,'POST',{action:'read',id:b.id});if(current!==generation||path!==hapPath()||!$('provider-dialog').open)return;$('hap-data').textContent=JSON.stringify(data,null,2);$('hap-data').hidden=false;$('hap-message').textContent='Accessory measurements received';}catch(e){if(current===generation)$('hap-message').textContent=e.message;}finally{hapBusy=false;}}
+$('hap-discover').onclick=hapDiscover;
+$('hap-panel').addEventListener('toggle',()=>{if($('hap-panel').open&&providerMode==='manage'&&!hapBusy&&hapLoadedFor!==hapPath())hapDiscover();});

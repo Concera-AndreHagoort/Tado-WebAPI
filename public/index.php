@@ -163,6 +163,22 @@ try {
         } elseif ($method !== 'GET') fail(405,'Method not allowed');
         reply(['hidden_homes'=>Climate\Accounts::hidden($db,(string)$user['user_id']), 'providers'=>Climate\Accounts::summaries(Climate\Accounts::rows($db,(string)$tenant),Climate\ProviderConfig::load(require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php'))]);
     }
+    // Discovery does not allocate a provider. Commit the new account only after successful pairing.
+    if ($path === '/api/v1/providers/hap') {
+        if ($user['role'] !== 'admin') fail(403,'Forbidden');
+        if ($method === 'GET') reply(Climate\Hap::call((string)$tenant,'0',['action'=>'discover']));
+        if ($method !== 'POST') fail(405,'Method not allowed');
+        $raw=file_get_contents('php://input',false,null,0,4097);
+        if (strlen($raw)>4096) fail(413,'Request too large');
+        $body=json_decode($raw,true,16,JSON_THROW_ON_ERROR);
+        if (!is_string($body['name']??null) || trim($body['name'])==='' || strlen($body['name'])>150) fail(422,'Invalid account name');
+        if (!is_string($body['id']??null) || !preg_match('/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/iD',$body['id'])) fail(422,'Invalid bridge ID');
+        if (!is_string($body['pin']??null) || !preg_match('/^\d{3}-\d{2}-\d{3}$/D',$body['pin'])) fail(422,'Invalid HomeKit code');
+        $id=Climate\Accounts::create($db,(string)$tenant,$body['name'],static function(string $account) use ($tenant,$body): void {
+            Climate\Hap::call((string)$tenant,$account,['action'=>'pair','id'=>$body['id'],'pin'=>$body['pin']]);
+        });
+        reply(['id'=>$id,'paired'=>true],201);
+    }
     if (preg_match('~^/api/v1/providers/([0-9]{1,20})/hap$~D',$path,$hm)) {
         if ($user['role'] !== 'admin') fail(403,'Forbidden');
         if ($method !== 'POST') fail(405,'Method not allowed');
@@ -309,7 +325,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.14-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.15-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\ProviderDisabled $e) {

@@ -1,3 +1,11 @@
+# 0.5.15-dev (experimental commissioning)
+
+- Discovery-first Add provider popup; shared bridge cards, pairing form and read actions.
+- Admin discovery before creating an account; commit new provider only after pairing.
+- Recognize advertised IB serial names; register TCP and UDP HAP browsers.
+- Revision 19 installer repairs Python environment permissions and checks readiness.
+- No database migration or changes to Cloud inventory and control.
+
 # 0.5.14-dev (experimental commissioning)
 
 - Optional local HAP service and web-based discovery, pairing and accessory reads.

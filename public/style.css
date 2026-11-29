@@ -670,3 +670,14 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 #provider-dialog .provider-switch span { width:18px; height:18px; border-radius:50%; background:var(--ink); }
 #provider-dialog .provider-switch[aria-checked="true"] { background:#b4d5ca; justify-content:flex-end; }
 #provider-dialog .provider-switch[aria-checked="true"] span { background:#20322b; }
+
+/* Discovery-first provider setup, shared by new and existing providers. */
+#provider-dialog .hap-card {display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--input);color:var(--ink);margin:8px 0;}
+#provider-dialog .hap-card > .status-icon,#provider-cloud-icon .status-icon {width:28px;height:28px;color:var(--accent);flex:none;}
+#provider-dialog .hap-card-text,#provider-cloud-choice > span:nth-child(2) {display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere;}
+#provider-dialog .hap-card small {color:var(--muted);font-size:.78rem;}
+#provider-dialog .hap-card button {flex:none;white-space:normal;max-width:42%;}
+#provider-dialog .hap-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:16px;}
+#provider-dialog #hap-add-slot {border-top:1px solid var(--line);margin-top:16px;}
+#provider-dialog #hap-data {max-height:240px;overflow:auto;}
+#provider-dialog #hap-message {overflow-wrap:anywhere;color:var(--muted);font-size:.88rem;}

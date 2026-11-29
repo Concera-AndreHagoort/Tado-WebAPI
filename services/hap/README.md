@@ -1,3 +1,5 @@
 # Optional HAP commissioning service
 
 The systemd unit uses aiohomekit 3.2.20, pinned from the tested server installation. The library's Controller API and IP accessory retrieval were reviewed against the 3.2.20 source. Live runtime testing is pending. The service is an experimental read-only commissioning tool, not yet a monitoring provider. Admin API: POST `/api/v1/providers/{id}/hap`, action discover/list/pair/read; pair and read use `id`, pair requires `pin`. Browser session CSRF and existing tenant/role checks apply. Pairings persist by tenant/account/HAP ID. Do not reuse a bridge across accounts. No secrets are returned by the API. The service runs as www-data in this development build, like the monitoring service; it is not isolated from other applications running under that same Unix user.
+
+0.5.15 adds GET /api/v1/providers/hap for administrator discovery without an account and POST to the same endpoint with name, id and pin to create a paired account. The existing per-account API remains available. See docs/UPGRADE-0.5.15.md for limitations.
