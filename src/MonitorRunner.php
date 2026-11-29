@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Climate;
+
+/** Isolate provider failures and report only explicitly safe diagnostic details. */
+final class MonitorRunner
+{
+    public const RETRY_SECONDS = 300;
+
+    public static function reason(\Throwable $error): string
+    {
+        $message = $error->getMessage();
+        if ($error instanceof \DomainException && (in_array($message, [
+            'Tado network request failed', 'Tado returned an invalid response',
+            'Tado token renewal failed; reconnect if necessary', 'Tado token response incomplete',
+            'Connect a Tado account first', 'Tado account busy', 'Tado provider disabled',
+            'Local daily request budget exhausted',
+            'Tado request limit reached; cloud requests paused until the next UTC day',
+            'Tado returned incomplete home inventory', 'Tado returned an invalid home identifier',
+            'Tado returned incomplete room or device inventory', 'Tado returned an invalid room',
+        ], true) || preg_match('/^Tado API returned HTTP [1-5][0-9]{2}$/D', $message))) {
+            return $message;
+        }
+        return match (true) {
+            $error instanceof \PDOException => 'Database operation failed',
+            $error instanceof \JsonException => 'Invalid stored or provider JSON',
+            $error instanceof \SodiumException => 'Credential decryption failed',
+            default => 'Unexpected provider refresh error',
+        };
+    }
+
+    /** A deferred account is unavailable, not a successful observation. */
+    public static function run(iterable $accounts, callable $refresh, callable $log, int $limit, int $now, ?string $stateDir = null): int
+    {
+        $ok = $failed = $deferred = 0;
+        foreach ($accounts as $account) {
+            $tenant = (string)$account['tenant_id'];
+            $id = (string)$account['account_id'];
+            $label = "tenant $tenant account $id";
+            if (!ctype_digit($tenant) || !ctype_digit($id)) {
+                $log('ERROR: Invalid monitoring account identifier');
+                $failed++;
+                continue;
+            }
+            $file = $stateDir === null ? null : "$stateDir/$tenant-$id.retry";
+            if (($account['quota_day'] ?? null) === gmdate('Y-m-d', $now) && (int)($account['quota_used'] ?? 0) >= $limit) {
+                $log("WARNING: Monitoring deferred for $label: daily request budget exhausted");
+                $deferred++;
+                continue;
+            }
+            if ($file !== null && is_file($file) && (int)@file_get_contents($file) > $now) {
+                $deferred++;
+                continue;
+            }
+            try {
+                $refresh($tenant, $id);
+                $ok++;
+                if ($file !== null && is_file($file) && !@unlink($file)) $log("WARNING: Cannot clear retry state for $label");
+            } catch (\Throwable $error) {
+                $failed++;
+                $log("ERROR: Monitoring refresh failed for $label: " . self::reason($error));
+                if ($file !== null && @file_put_contents($file, (string)($now + self::RETRY_SECONDS), LOCK_EX) === false) {
+                    $log("WARNING: Cannot save retry state for $label");
+                }
+            }
+        }
+        if ($failed || $deferred) {
+            $status = $ok ? 'partial' : 'unavailable';
+            $log("Monitoring $status: successful=$ok failed=$failed deferred=$deferred");
+        }
+        // Healthy accounts remain usable; all unavailable accounts remain visible as a failure.
+        return !$ok && ($failed || $deferred) ? 1 : 0;
+    }
+}

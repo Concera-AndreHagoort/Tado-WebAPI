@@ -97,3 +97,9 @@ Zone read responses include `heating_demand` (percentage), `heating_demand_level
 ### Home metadata (0.5.8-dev)
 
 Every zone and device object in inventory, homes and flat entity read responses includes `home_id` (the existing string home ID, e.g. `2348318`) and `home_name`. Existing response hierarchy, identifiers, fields, forecast options and home filters are unchanged. Names need not be unique; use the entity ID for identity. No additional provider calls.
+
+### Conditional heating demand forecast (0.5.10-dev)
+
+Each existing `temperature_forecast.hours` entry adds `heating_demand` (integer percent 0-100 or null). The forecast also adds `heating_demand_method: proportional_temperature_deficit` and `heating_demand_band_c: 2.0`. For an ON zone with a valid forecast and target, demand is `round(clamp((target_temperature - temperature_c) * 50, 0, 100))`, using the returned rounded temperature. For a fresh valid OFF observation, demand is zero at every horizon even if temperature history is insufficient. Otherwise unavailable, stale, offline or invalid observations or unavailable predictions yield null. The current power and setpoint are assumed unchanged. Example for target 21 C: predicted 19.9, 20.3, 20.7, 21.1 C gives 55, 35, 15, 0 percent respectively.
+
+The result is an uncalibrated temperature-deficit estimate, not a forecast of provider-reported heating power, delivered heat, or a boiler command. Heat loss may require nonzero actual demand at the target. No schedules, equipment capacities, thermal response to changed output, or WTW/boiler logic are modeled. Existing forecast eligibility, temperature values and actual `heating_demand` are unchanged; no additional provider calls or queries. All endpoints that already include temperature forecasts include the new fields. Do not use this estimate alone to automate heating.

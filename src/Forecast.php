@@ -38,8 +38,9 @@ final class Forecast
     {
         $result = ['method'=>'recent_linear_trend', 'status'=>'unavailable', 'reason'=>null,
             'as_of'=>$now, 'observation_at'=>$at ?: null, 'baseline_temperature_c'=>null,
+            'heating_demand_method'=>'proportional_temperature_deficit', 'heating_demand_band_c'=>2.0,
             'sample_count'=>0, 'history_minutes'=>0, 'rate_c_per_hour'=>null, 'assumption'=>'recent temperature trend and operating conditions continue', 'hours'=>[]];
-        for ($h=1;$h<=4;$h++) $result['hours'][]=['hours'=>$h,'at'=>$now+$h*3600,'temperature_c'=>null];
+        for ($h=1;$h<=4;$h++) $result['hours'][]=['hours'=>$h,'at'=>$now+$h*3600,'temperature_c'=>null,'heating_demand'=>null];
         $valid = static function(array $z, int $stamp): bool {
             $measured = strtotime($z['temperature_at'] ?? '');
             return ($z['connectivity'] ?? null)==='ONLINE' && empty($z['temperature_retained'])
@@ -51,6 +52,11 @@ final class Forecast
         };
         if ($at <= 0 || $at > $now || $now-$at > self::MAX_GAP || !$valid($current,$at)) {
             $result['reason']='stale_or_unavailable_observation'; return $result;
+        }
+        // A fresh OFF setting implies zero conditional demand, even without a temperature trend.
+        if ($current['power']==='OFF') {
+            foreach ($result['hours'] as &$point) $point['heating_demand']=0;
+            unset($point);
         }
         $result['baseline_temperature_c'] = (float)$current['temperature'];
         $samples[$at]=$current; krsort($samples,SORT_NUMERIC);
@@ -76,6 +82,10 @@ final class Forecast
             $prediction=(float)$current['temperature']+$rate*($point['at']-$at)/3600;
             if ($prediction < -30 || $prediction > 60) { $result['reason']='extrapolation_out_of_range'; continue; }
             $point['temperature_c']=round($prediction,1);
+            if ($current['power']==='ON' && is_finite((float)$current['target_temperature'])) {
+                // Estimate the temperature deficit, not the provider controller output.
+                $point['heating_demand']=(int)round(max(0,min(100,((float)$current['target_temperature']-$point['temperature_c'])*50)));
+            }
         }
         unset($point);
         $result['status']=$result['reason']===null?'estimated':'partial';

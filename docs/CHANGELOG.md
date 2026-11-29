@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.11-dev
+- Isolate monitoring account failures; report safe failure reasons and partial results.
+- Defer exhausted daily quotas and optionally back off failed accounts for five minutes using systemd StateDirectory.
+- Preserve API, forecast, control and database schema.
+
+## 0.5.10-dev
+- Add conditional estimated heating demand (0-100%) to each of the four hourly temperature forecast entries.
+- Document the proportional temperature deficit model and its limitations.
+- No changes to measured demand, authentication, control, schema or UI design.
+
 ## 0.5.9-dev
 - Use origin-only referrers for modifying browser requests, preserving strict server-side origin and CSRF checks.
 - Restrict API fetches to same-origin and reject redirects. Keep no-referrer for reads and document navigation.

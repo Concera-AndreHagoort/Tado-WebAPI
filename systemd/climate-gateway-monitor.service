@@ -10,5 +10,7 @@ ExecStart=/usr/bin/php /var/www/vhosts/tado-gateway/by-chatgpt/httpdocs/public/.
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
+StateDirectory=climate-gateway-monitor
+StateDirectoryMode=0700
 ProtectHome=true
 TimeoutStartSec=300
