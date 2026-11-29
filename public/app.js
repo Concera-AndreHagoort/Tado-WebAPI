@@ -279,7 +279,7 @@ function zoneTileState(zone) {
     if (zone.connectivity === 'OFFLINE') return 'offline';
     if (zone.connectivity !== 'ONLINE') return 'unknown';
     if (zone.power === 'OFF') return 'off';
-    if (zone.power !== 'ON' || zone.heating_demand == null) return 'unknown';
+    if (zone.power !== 'ON' || zoneDemand(zone) == null) return 'unknown';
     return zone.heating_demand > 0 ? 'heating' : 'satisfied';
 }
 
@@ -324,7 +324,26 @@ function icon(name, label) {
     path.setAttribute('d', paths[name] ?? paths.unknown);
     svg.append(path); return svg;
 }
-function statusIcon(state) {
+/** Display the approved three-wave demand indicator, without inferring delivered heat. */
+function demandLevel(value) {
+    return typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100 ? null : value === 0 ? 0 : value <= 33 ? 1 : value <= 66 ? 2 : 3;
+}
+function zoneDemand(zone) {
+    return zone.connectivity === 'ONLINE' && demandLevel(zone.heating_demand) !== null ? zone.heating_demand : null;
+}
+function demandIcon(value) {
+    const level=demandLevel(value), svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 42 30'); svg.setAttribute('class','status-icon demand-waves');
+    svg.setAttribute('role','img'); svg.setAttribute('aria-label',level===null?'Heating demand unavailable':`${['No','Low','Medium','High'][level]} heating demand: ${value}%`);
+    for(let i=0;i<3;i++) {
+        const path=document.createElementNS(svg.namespaceURI,'path');
+        path.setAttribute('d',`M${9+i*12} 26 q-5 -5 0 -11 t0 -11`);
+        path.setAttribute('class',level!==null&&i<level?'wave-active':'wave-inactive'); svg.append(path);
+    }
+    return svg;
+}
+function statusIcon(state, zone) {
+    if(state==='heating' && zoneDemand(zone)!==null) return demandIcon(zoneDemand(zone));
     return icon({heating:'flame', satisfied:'thermometer', off:'snowflake', offline:'wifi-off', unknown:'unknown'}[state], tileLabel(state));
 }
 function formatValue(value, unit) {
@@ -471,8 +490,8 @@ function renderThermostat(panel, zone) {
     panel.prepend(modes); panel.append(editHint,controls,overrides,timer,status);
     status.textContent=enabled?'Ready':'Read-only · Control not enabled or zone offline'; draw();
     const stats = node('div', '', 'dial-stats');
-    for (const [name, label, value] of [['droplet','Humidity',reading(zone,'humidity','%')], ['flame','Demand',zone.connectivity === 'ONLINE' ? formatValue(zone.heating_demand,'%') : '—'], [state === 'offline' ? 'wifi-off' : state === 'unknown' ? 'unknown' : 'wifi','Connection',zone.connectivity ?? 'Unknown']]) {
-        const item = node('div'); item.append(icon(name,label), (label === 'Humidity' ? sensorReading(zone,'humidity','%','sensor-stat') : node('strong',value)), node('small',label)); stats.append(item);
+    for (const [name, label, value] of [['droplet','Humidity',reading(zone,'humidity','%')], ['demand','Demand',formatValue(zoneDemand(zone),'%')], [state === 'offline' ? 'wifi-off' : state === 'unknown' ? 'unknown' : 'wifi','Connection',zone.connectivity ?? 'Unknown']]) {
+        const item = node('div'); item.append(name==='demand'?demandIcon(zoneDemand(zone)):icon(name,label), (label === 'Humidity' ? sensorReading(zone,'humidity','%','sensor-stat') : node('strong',value)), node('small',label)); stats.append(item);
     }
     panel.append(stats);
 }
@@ -506,8 +525,11 @@ async function loadInventory(refreshPopup = false, command = null) {
                 const state = zoneTileState(zone);
                 const card = node('article', '', 'room zone-tile zone-' + state);
                 const heading = node('div', '', 'tile-heading');
-                heading.append(node('h3', zone.name), statusIcon(state));
-                card.append(heading, sensorReading(zone, 'temperature', '°', 'temp'));
+                heading.append(node('h3', zone.name), statusIcon(state, zone));
+                const temperatureRow=node('div','','zone-temperature-row');
+                const demand=zoneDemand(zone);
+                temperatureRow.append(sensorReading(zone, 'temperature', '°', 'temp'),node('span',formatValue(demand,'%'),'zone-demand-value'+(demand>0?' active':'')));
+                card.append(heading, temperatureRow);
                 const bottom = node('div', '', 'tile-bottom');
                 bottom.append(node('span', state === 'off' ? 'OFF' : state === 'offline' || state === 'unknown' ? '—' : formatValue(zone.target_temperature, '°')));
                 const humidity = node('span', '', 'tile-indicator');
@@ -692,7 +714,7 @@ function clearPerformanceChart() {
 
 /** Draw real observations on independent temperature and humidity axes. */
 let trendReport = null, trendKind = '', reportSequence = 0, reportPending = false;
-const trendVisible = {trend_temperature:true, trend_target:true, humidity:true, band:true, audit:true, forecast:true};
+const trendVisible = {trend_temperature:true, trend_target:true, humidity:true, trend_demand:false, band:true, audit:true, forecast:true};
 function drawTrendAudit(report,ctx,x,top,bottom,legend) {
     const list=$('trend-audit-events'); list.replaceChildren();
     if (!canAudit() || !report.audit) return;
@@ -708,7 +730,7 @@ function drawTrendAudit(report,ctx,x,top,bottom,legend) {
     if(!report.audit.events.length)list.append(node('p','No audit events in this period.'));
     if(report.audit.next_cursor)list.append(node('p','Showing the latest 100 audit events. Select a shorter period for more detail.'));
 }
-const trendSeries = [['trend_temperature','Temperature','#7cb8e8'],['trend_target','Setpoint','#8cc9a6'],['humidity','Humidity','#c3a0e9'],['band','Tolerance','#65a882']];
+const trendSeries = [['trend_temperature','Temperature','#7cb8e8'],['trend_target','Setpoint','#8cc9a6'],['humidity','Humidity','#c3a0e9'],['trend_demand','Heating demand','#d79145'],['band','Tolerance','#65a882']];
 function drawPerformance(report, kind) {
     trendReport = report; trendKind = kind;
     if (detailTab !== 'graphs') return;
@@ -741,19 +763,19 @@ function drawPerformance(report, kind) {
     if(showForecast) temperatures.push(...future.map(p=>p.temperature_c),forecast.baseline_temperature_c);
     const humidities=points.map(p=>p.humidity).filter(Number.isFinite);
     const min=temperatures.length?Math.floor(temperatures.reduce((a,b)=>Math.min(a,b),Infinity))-0.5:0, max=temperatures.length?Math.ceil(temperatures.reduce((a,b)=>Math.max(a,b),-Infinity))+0.5:30;
-    const hmin=humidities.length?Math.max(0,Math.floor(Math.min(...humidities)/5)*5-5):0, hmax=humidities.length?Math.min(100,Math.ceil(Math.max(...humidities)/5)*5+5):100;
+    const hmin=!trendVisible.trend_demand&&humidities.length?Math.max(0,Math.floor(Math.min(...humidities)/5)*5-5):0, hmax=!trendVisible.trend_demand&&humidities.length?Math.min(100,Math.ceil(Math.max(...humidities)/5)*5+5):100;
     const y=v=>bottom-(v-min)/(max-min)*(bottom-top), yh=v=>bottom-(v-hmin)/(hmax-hmin)*(bottom-top);
-    ctx.fillStyle='#7cb8e8';ctx.fillText('°C',4,12);ctx.fillStyle='#c3a0e9';ctx.fillText('%RH',right+4,12);
-    for(let i=0;i<=6;i++){const py=top+(bottom-top)*i/6;ctx.strokeStyle='#89949d33';ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(right,py);ctx.stroke();ctx.fillStyle='#7cb8e8';ctx.textAlign='right';ctx.fillText((max-(max-min)*i/6).toFixed(1),left-5,py+4);ctx.fillStyle='#c3a0e9';ctx.textAlign='left';ctx.fillText((hmax-(hmax-hmin)*i/6).toFixed(0),right+5,py+4);}
+    ctx.fillStyle='#7cb8e8';ctx.fillText('°C',4,12);ctx.fillStyle=trendVisible.trend_demand?getComputedStyle(canvas).color:'#c3a0e9';ctx.fillText(trendVisible.trend_demand?'%':'%RH',right+4,12);
+    for(let i=0;i<=6;i++){const py=top+(bottom-top)*i/6;ctx.strokeStyle='#89949d33';ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(right,py);ctx.stroke();ctx.fillStyle='#7cb8e8';ctx.textAlign='right';ctx.fillText((max-(max-min)*i/6).toFixed(1),left-5,py+4);ctx.fillStyle=trendVisible.trend_demand?getComputedStyle(canvas).color:'#c3a0e9';ctx.textAlign='left';ctx.fillText((hmax-(hmax-hmin)*i/6).toFixed(0),right+5,py+4);}
     if(trendVisible.band) for(let i=0;i+1<points.length;i++){const a=points[i],b=points[i+1];if(a.trend_target==null||b.trend_target==null||b.at-a.at>180)continue;ctx.fillStyle='#29976433';ctx.fillRect(x(a.at),y(a.trend_target+report.upper),x(b.at)-x(a.at),y(a.trend_target-report.lower)-y(a.trend_target+report.upper));}
     for(const [field,label,color] of trendSeries){
         const button=node('button',label);button.type='button';button.classList.add('trend-'+field);button.setAttribute('aria-pressed',String(trendVisible[field]));button.onclick=()=>{trendVisible[field]=!trendVisible[field];drawPerformance(report,kind);};legend.append(button);
-        if(field==='band')continue;
+        if(field==='band'||(field==='trend_demand'&&!trendVisible[field]))continue;
         const last=points.at(-1), v=last&&report.end-last.at<=180?last[field]:null;
-        const item=node('div');item.append(icon(field==='humidity'?'droplet':field==='trend_target'?'target':'thermometer',label),node('strong',v==null?'—':v.toFixed(field==='humidity'?0:1)+(field==='humidity'?'%':'°C')),node('small',field==='trend_temperature'?'Room temperature':field==='trend_target'?'Target temperature':label));item.classList.add('trend-'+field);values.append(item);
+        const item=node('div');item.append(field==='trend_demand'?demandIcon(v):icon(field==='humidity'?'droplet':field==='trend_target'?'target':'thermometer',label),node('strong',v==null?'—':v.toFixed(field==='humidity'||field==='trend_demand'?0:1)+(field==='humidity'||field==='trend_demand'?'%':'°C')),node('small',field==='trend_temperature'?'Room temperature':field==='trend_target'?'Target temperature':label));item.classList.add('trend-'+field);values.append(item);
         if(!trendVisible[field])continue;
-        const scale=field==='humidity'?yh:y;ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2;ctx.setLineDash(field==='trend_target'?[5,4]:[]);
-        for(let i=0;i<points.length;i++){const a=points[i],b=points[i+1];if(!Number.isFinite(a[field]))continue;ctx.fillRect(x(a.at)-1,scale(a[field])-1,2,2);if(!b||!Number.isFinite(b[field])||b.at-a.at>180)continue;ctx.beginPath();ctx.moveTo(x(a.at),scale(a[field]));if(field==='trend_target')ctx.lineTo(x(b.at),scale(a[field]));ctx.lineTo(x(b.at),scale(b[field]));ctx.stroke();}ctx.setLineDash([]);
+        const scale=field==='humidity'||field==='trend_demand'?yh:y;ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2;ctx.setLineDash(field==='trend_target'?[5,4]:[]);
+        for(let i=0;i<points.length;i++){const a=points[i],b=points[i+1];if(!Number.isFinite(a[field]))continue;ctx.fillRect(x(a.at)-1,scale(a[field])-1,2,2);if(!b||!Number.isFinite(b[field])||b.at-a.at>180)continue;ctx.beginPath();ctx.moveTo(x(a.at),scale(a[field]));if(field==='trend_target'||field==='trend_demand')ctx.lineTo(x(b.at),scale(a[field]));ctx.lineTo(x(b.at),scale(b[field]));ctx.stroke();}ctx.setLineDash([]);
     }
     if (forecast) {
         const button=node('button','Forecast (4h)','trend-forecast'); button.type='button'; button.setAttribute('aria-pressed',String(trendVisible.forecast)); button.onclick=()=>{trendVisible.forecast=!trendVisible.forecast;drawPerformance(report,kind);}; legend.append(button);

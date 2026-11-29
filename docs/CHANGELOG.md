@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.7-dev
+- Add approved three-wave heating demand indicators to Dashboard and Control.
+- Add derived demand levels and labels, and provider measurement timestamp to zone read responses.
+- Add optional historical heating demand series to Trend; no additional provider calls or migrations.
+
 ## 0.4.3-dev
 - Enable authorized heating-zone control by default; optional global disable switch replaces the legacy allowlist.
 - Device popups use a read-only Overview, Trend, Performance and Audit; device tolerance writes are rejected. Existing settings and history are preserved.

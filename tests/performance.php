@@ -29,3 +29,11 @@ $rows[0]['inventory']['homes'][0]['zones'][0]['connectivity'] = 'OFFLINE';
 $r = Performance::report($rows,'1','Z','zone',9900,10100,.2,.2);
 if ($r['points'][0]['humidity'] !== null || $r['points'][0]['trend_temperature'] !== null) throw new RuntimeException('Offline trend exclusion failed');
 echo "Trend tests passed\n";
+
+foreach ([[0,'ONLINE',0.0],[32,'ONLINE',32.0],[100,'ONLINE',100.0],[100,'OFFLINE',null],[null,'ONLINE',null],[101,'ONLINE',null]] as [$demand,$connection,$expected]) {
+    $zone['heating_demand']=$demand; $zone['connectivity']=$connection;
+    $rows=[['at'=>1000,'inventory'=>['homes'=>[['id'=>'1','zones'=>[$zone]]]]]];
+    $r=Performance::report($rows,'1','Z','zone',900,1100,.2,.2);
+    if ($r['points'][0]['trend_demand'] !== $expected) throw new RuntimeException('Demand trend projection failed');
+}
+echo "Heating demand trend tests passed\n";

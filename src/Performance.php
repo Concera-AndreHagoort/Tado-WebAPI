@@ -76,7 +76,9 @@ final class Performance
             $humidity = $kind === 'zone' ? $observed('humidity', 'humidity_at') : null;
             if ($humidity !== null && ($humidity < 0 || $humidity > 100)) $humidity = null;
             $trendTarget = $kind === 'zone' && ($entity['connectivity'] ?? null) === 'ONLINE' && ($entity['power'] ?? null) === 'ON' && is_numeric($entity['target_temperature'] ?? null) ? (float) $entity['target_temperature'] : null;
-            $points[] = ['trend_temperature' => $trendTemperature, 'trend_target' => $trendTarget, 'humidity' => $humidity, 'reason' => $reason, 'at' => $at, 'state' => $value, 'temperature' => $value !== null && $kind === 'zone' ? $entity['temperature'] : null, 'demand' => $kind === 'zone' ? ($entity['heating_demand'] ?? null) : null, 'target' => $value !== null && $kind === 'zone' ? $entity['target_temperature'] : null];
+            $demand = $entity['heating_demand'] ?? null;
+            $trendDemand = $kind === 'zone' && ($entity['connectivity'] ?? null) === 'ONLINE' && is_numeric($demand) && is_finite((float) $demand) && $demand >= 0 && $demand <= 100 ? (float) $demand : null;
+            $points[] = ['trend_demand' => $trendDemand, 'trend_temperature' => $trendTemperature, 'trend_target' => $trendTarget, 'humidity' => $humidity, 'reason' => $reason, 'at' => $at, 'state' => $value, 'temperature' => $value !== null && $kind === 'zone' ? $entity['temperature'] : null, 'demand' => $kind === 'zone' ? ($entity['heating_demand'] ?? null) : null, 'target' => $value !== null && $kind === 'zone' ? $entity['target_temperature'] : null];
         }
         $metrics = Monitoring::summarize($samples, $start, $end);
         $inactive = 0;

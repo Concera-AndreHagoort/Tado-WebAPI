@@ -8,7 +8,7 @@ with sync_playwright() as p:
  browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
  for theme,width,height in [('dark',1280,1450),('light',1280,1450),('dark',390,844)]:
   page=browser.new_page(viewport={'width':width,'height':height});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-  page.set_content((root/'app.html').read_text().replace('<link href="/style.css?v=0.5.6-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.6-dev">','<script>'))
+  page.set_content((root/'app.html').read_text().replace('<link href="/style.css?v=0.5.7-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.7-dev">','<script>'))
   page.add_style_tag(content=(root/'style.css').read_text());page.evaluate("() => {window.fetch=async()=>({ok:false,status:401,json:async()=>({title:'mock'})});}")
   page.add_script_tag(content=(root/'app.js').read_text())
   page.evaluate('''async(theme)=>{
@@ -18,7 +18,7 @@ with sync_playwright() as p:
    const a={id:'1',name:'Vossenhol 18 - Etage 0',zones:[room('z1','0 - Woonkamer',19.6,20,43,'heat'),room('z2','0 - Keuken',18.4,19,46,'heat'),room('z3','0 - Bijkeuken',25.4,null,65,'offline'),room('z4','0 - Garage',3.3,null,69,'off'),room('z5','1 - Kamer Lucas',18.9,null,46,'off'),room('z6','1 - Kamer Sterre',19.8,null,45,'off'),room('z7','1 - Kamer M&A',18.5,null,45,'off'),room('z8','1 - Badkamer',22.8,21,39,'idle'),room('z9','1 - Badkamer radiator',22.9,22,38,'idle'),room('z10','2 - Zolder',19.4,null,44,'off')],devices:[{serial:'SU00000001',type:'SU02',online:true,battery:'NORMAL',room_name:'0 - Woonkamer',zones:[{id:'z1',name:'0 - Woonkamer'}]},{serial:'RU00000002',type:'VA02',online:true,battery:'NORMAL'},{serial:'SU00000003',type:'SU02',online:false,battery:'LOW'},{serial:'IB00000004',type:'IB01',online:true,battery:null}]};
    const b={id:'2',name:'Vossenhol 18 - Etage 1',zones:[room('z11','Kamer 1',21.6,18,null,'idle')],devices:[{serial:'SU00000005',type:'SU02',online:true,battery:'NORMAL'}]};
    const c={id:'3',name:'Vossenhol 18 - Zolder',zones:[room('z12','Kamer 1',21.9,18,39,'idle')],devices:[{serial:'SU00000006',type:'SU02',online:true,battery:'NORMAL'}]};
-   const homes=[a,b,c], accounts=[{id:'1',name:'Tado — Primary',connected:true,cache_at:now,homes:[a,b,c].map(({id,name})=>({id,name}))},{id:'2',name:'Tado — Secondary',connected:true,cache_at:now,homes:[{id:'2',name:b.name}]}];
+   a.zones[0].heating_demand=100;a.zones[1].heating_demand=50; b.zones[0].heating_demand=null; c.zones[0].heating_demand=12; const homes=[a,b,c], accounts=[{id:'1',name:'Tado — Primary',connected:true,cache_at:now,homes:[a,b,c].map(({id,name})=>({id,name}))},{id:'2',name:'Tado — Secondary',connected:true,cache_at:now,homes:[{id:'2',name:b.name}]}];
    const event=(id,offset,before,after,action='setting_observed',origin='external_provider',outcome='observed')=>({id:String(id),observed_at:now-offset,home_id:'1',entity_scope:'zone',entity_id:'z1',origin,confidence:'observed',action,outcome,actor_id:null,api_key_id:null,ip_address:null,evidence:'provider_setting_transition',before,after,command_id:null});
    const events=[event(1,120,{target:20},{target:21.3},'command_result','gateway_webapp','verified'),event(2,3600,{mode:'schedule'},{mode:'manual'}),event(3,7200,{online:true},{online:false},'device_observed')];let hidden=[];window.fixtureWrites=[];window.fixturePaths=[];
    request=async(path,method='GET',body)=>{fixturePaths.push(path);if(method!=='GET')fixtureWrites.push([path,method,body]);let data={};if(path==='/api/v1/user/homes'){if(method==='PUT'){hidden=body.visible?hidden.filter(x=>x!==body.home_id):[...hidden,body.home_id];}data={hidden_homes:hidden,providers:accounts};}else if(path==='/api/v1/inventory')data={homes,cache_at:now};else if(path.startsWith('/api/v1/tado/status'))data={connected:true,quota_used:path.endsWith('=1')?84:26,quota_limit:100,minimum_refresh_interval:60,cache_at:now,allow_force_discovery:false};else if(path.startsWith('/api/v1/audit'))data={events,next_cursor:null};else if(path==='/api/v1/zones')data=a.zones;else if(path.startsWith('/api/v1/tado/refresh'))data={status:'refreshed'};return {data,httpStatus:200,elapsed:34};};
@@ -27,7 +27,12 @@ with sync_playwright() as p:
   for name in ['dashboard','devices','providers','audit','api']:
    if width<500:page.locator('#mobile-menu').click()
    page.locator(f'#navigation [data-page={name}]').click()
-   if name=='dashboard':expect(page.locator('#inventory .zone-tile')).to_have_count(12)
+   if name=='dashboard':
+    expect(page.locator('#inventory .zone-tile')).to_have_count(12)
+    for idx,count in [(0,3),(1,2),(11,1)]:
+     expect(page.locator('#inventory .zone-tile').nth(idx).locator('.wave-active')).to_have_count(count)
+    expect(page.locator('#inventory .zone-tile').nth(10).locator('.zone-demand-value')).to_have_text('—')
+    expect(page.locator('#inventory .zone-tile').first.locator('.zone-demand-value')).to_have_text('100%')
    if name=='devices':
     expect(page.locator('#device-list .device-card')).to_have_count(6)
     expect(page.locator('#device-list .device-card').first).to_contain_text('0 - Woonkamer')

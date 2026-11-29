@@ -58,3 +58,11 @@ unset($fixture['homes'][0]['zones'][0]['devices']);
 $updated = Climate\Inventory::project($fixture,124)['homes'][0]['devices'];
 if ($updated[0]['room_name'] !== 'Kitchen' || $updated[1]['room_name'] !== null) throw new RuntimeException('Removed device membership retained');
 echo "Device room membership tests passed\n";
+
+foreach ([[null,null,null], [0,0,'NONE'], [.1,1,'LOW'], [33,1,'LOW'], [33.1,2,'MEDIUM'], [66,2,'MEDIUM'], [66.1,3,'HIGH'], [100,3,'HIGH'], [-1,null,null], [101,null,null], ['bad',null,null], ['75',3,'HIGH']] as [$demand,$level,$label]) {
+    $data=['homes'=>[['id'=>1,'name'=>'H','zones'=>[['id'=>2,'name'=>'R']],'zone_states'=>[2=>['activityDataPoints'=>['heatingPower'=>['percentage'=>$demand,'timestamp'=>'2026-11-29T06:21:48Z']]]]]]];
+    $inventory=Climate\Inventory::project($data,123);
+    $zone=Climate\Inventory::entities($inventory,'zones')[0];
+    if ($zone['heating_demand_level'] !== $level || $zone['heating_demand_label'] !== $label || $zone['heating_demand'] !== ($level === null ? null : $demand + 0) || $zone['heating_demand_at'] !== '2026-11-29T06:21:48Z') throw new RuntimeException('Heating demand projection failed');
+}
+echo "Heating demand level tests passed\n";

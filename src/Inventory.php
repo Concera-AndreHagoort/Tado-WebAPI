@@ -30,6 +30,9 @@ final class Inventory
                 }
                 $state = $home['zone_states'][$zone['id']] ?? [];
                 $sensor = $state['sensorDataPoints'] ?? [];
+                $demand = $state['activityDataPoints']['heatingPower']['percentage'] ?? null;
+                $level = self::demandLevel($demand);
+                $demand = $level === null ? null : $demand + 0;
                 $zones[] = [
                     'id' => 'tado_gen1:' . $home['id'] . ':' . $zone['id'],
                     'name' => $zone['name'],
@@ -44,7 +47,10 @@ final class Inventory
                     'overlay_type' => $state['overlay']['termination']['type'] ?? null,
                     'overlay_duration_seconds' => $state['overlay']['termination']['durationInSeconds'] ?? null,
                     'power' => $state['setting']['power'] ?? null,
-                    'heating_demand' => $state['activityDataPoints']['heatingPower']['percentage'] ?? null,
+                    'heating_demand' => $demand,
+                    'heating_demand_level' => $level,
+                    'heating_demand_label' => match ($level) { 0 => 'NONE', 1 => 'LOW', 2 => 'MEDIUM', 3 => 'HIGH', default => null },
+                    'heating_demand_at' => $state['activityDataPoints']['heatingPower']['timestamp'] ?? null,
                     'connectivity' => $state['link']['state'] ?? null,
                     'capabilities' => ['temperature.read'],
                 ];
@@ -95,6 +101,13 @@ final class Inventory
         }
         unset($home);
         return $homes;
+    }
+
+    /** Gateway display mapping, not a documented provider threshold. */
+    private static function demandLevel(mixed $value): ?int
+    {
+        if (!is_numeric($value) || !is_finite((float) $value) || $value < 0 || $value > 100) return null;
+        return match (true) { (float) $value === 0.0 => 0, $value <= 33 => 1, $value <= 66 => 2, default => 3 };
     }
 
     /** Normalize numeric sensor values without turning missing data into zero. */

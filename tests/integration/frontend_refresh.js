@@ -76,7 +76,8 @@ vm.runInContext("let generation=1, providerSequence=0, inventorySequence=0, home
     const panel=el('div');
     const c=vm.createContext({node:el,document:{createElementNS:(_,tag)=>el(tag)},zoneTileState:()=> 'heating',formatValue:x=>String(x),reading:()=>'',sensorReading:()=>el('span'),icon:()=>el('span'),panel,sessionActive:true,
         setTimeout:fn=>{scheduled.set(++next,fn);return next;},clearTimeout:id=>scheduled.delete(id),request:async(path,method,body)=>{writes.push(body);return {data:{status:'verified'}};}});
-    vm.runInContext(section('function renderThermostat(', '/** Load tenant inventory'),c);
+    vm.runInContext(section('function demandLevel(', 'function statusIcon(')+section('function renderThermostat(', '/** Load tenant inventory'),c);
+    for(const [value,level] of [[null,null],[0,0],[0.1,1],[33,1],[33.1,2],[66,2],[66.1,3],[100,3],[101,null],[-1,null]]) assert.equal(vm.runInContext('demandLevel('+JSON.stringify(value)+')',c),level);
     vm.runInContext("renderThermostat(panel,{id:'z',target_temperature:20.3,power:'ON',overlay_type:'MANUAL',connectivity:'ONLINE',control_enabled:true})",c);
     const controls=panel.children.find(x=>x.cls==='dial-controls');
     const [minus,plus]=controls.children;

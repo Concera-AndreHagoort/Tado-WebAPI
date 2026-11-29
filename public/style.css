@@ -627,3 +627,16 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 #api .response > .actions h3 { margin-right:auto; }#api #execute { display:block; margin-left:auto; }#api #response { counter-reset:json-line; }#api .json-line { counter-increment:json-line; }#api .json-line::before { content:counter(json-line); display:inline-block; width:3.2em; padding-right:1em; text-align:right; color:var(--muted); opacity:.7; user-select:none; }
 #api .panel h3 .status-icon { color:var(--accent); margin-right:8px; vertical-align:middle; }#api #execute .status-icon,#api #copy .status-icon { width:15px; height:15px; vertical-align:middle; margin-right:5px; }
 .device-card-heading > .status-icon.state-alert { color:#df8985; }:root[data-theme=light] .device-card-heading > .status-icon.state-alert { color:#a82432; }
+
+/* Heating intensity: keep the approved card and thermostat layout. */
+.demand-waves { width:32px; height:24px; stroke-width:2.7; }
+.demand-waves .wave-active { stroke:#d79145; }
+.demand-waves .wave-inactive { stroke:var(--line); }
+:root[data-theme=light] .demand-waves .wave-active { stroke:#94521d; }
+.dial-stats .demand-waves { width:27px; height:19px; }
+.zone-temperature-row { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.zone-demand-value { font-size:.75rem; color:var(--muted); white-space:nowrap; }
+.zone-demand-value.active,#trend-legend .trend-trend_demand { color:#d79145; }
+:root[data-theme=light] .zone-demand-value.active,:root[data-theme=light] #trend-legend .trend-trend_demand { color:#94521d; }
+#trend-values:has(.trend-trend_demand) { grid-template-columns:repeat(4,minmax(0,1fr)); }
+@media(max-width:440px) { #trend-values:has(.trend-trend_demand) { grid-template-columns:repeat(2,minmax(0,1fr)); } }

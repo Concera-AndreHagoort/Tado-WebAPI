@@ -90,3 +90,6 @@ The first model fits a straight line to observations from up to two hours of rec
 ## Device room membership (0.5.6-dev)
 
 Device records in the inventory, homes and public device read endpoints now include `zones` (a list of objects with `id` and `name`) and `room_name` (the name when exactly one zone is associated, otherwise null). Associations are derived exclusively from provider-reported zone device serial numbers within the same home. Multiple associations are retained; missing membership is represented by an empty list. No additional provider calls or permissions are required. Devices remain read-only.
+
+### Heating demand (0.5.7-dev)
+Zone read responses include `heating_demand` (percentage), `heating_demand_level` (0–3), `heating_demand_label` (`NONE`, `LOW`, `MEDIUM`, `HIGH`), and `heating_demand_at` (provider timestamp, when supplied). The Gateway mapping is 0%, >0–33%, >33–66%, >66–100%; these are not verified Tado internal thresholds. Missing or invalid percentages produce null for the percentage, level and label. Values are provider-reported requests, not measured delivered heat. Check connectivity and timestamps before using the demand for control. Historical performance points include `trend_demand` (online observations only, otherwise null). Existing regulation metrics are unchanged.
