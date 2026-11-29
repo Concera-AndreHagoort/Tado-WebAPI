@@ -29,6 +29,27 @@ async def main():
         return ('tado' in (desc.name + ' ' + str(getattr(desc, 'model', ''))).lower()
                 or re.match(r'^IB[0-9]+(?:[- .]|$)', desc.name, re.I) is not None)
 
+    def snapshot_path(alias):
+        return ROOT / ('snapshot-' + alias.replace(':', '-') + '.json')
+
+    def snapshot(alias):
+        path = snapshot_path(alias)
+        return json.loads(path.read_text()) if path.exists() else {}
+
+    def save_snapshot(alias, value):
+        path = snapshot_path(alias)
+        tmp = path.with_suffix('.tmp')
+        tmp.write_text(json.dumps(value, allow_nan=False))
+        tmp.replace(path)
+
+    def bridge_info(alias):
+        pairing = controller.aliases[alias]
+        state = snapshot(alias)
+        return {'id': alias.split(':', 1)[1], 'owned': True, 'paired': True,
+                'managed': True, 'name': state.get('bridge_name'), 'address': pairing.pairing_data.get('AccessoryIP'),
+                'observed_at': state.get('observed_at'), 'error': state.get('error'),
+                'count': len(state.get('accessories', []))}
+
     async def dispatch(req):
         scope = req['scope']
         if not re.fullmatch(r'[0-9]+-[0-9]+', scope):
@@ -37,8 +58,10 @@ async def main():
         action = req['action']
         if action == 'accounts' and scope.endswith('-0'):
             tenant_prefix = scope.split('-')[0] + '-'
-            return [{'account_id': a.split(':', 1)[0].split('-')[1], 'id': a.split(':', 1)[1]}
+            return [{'account_id': a.split(':', 1)[0].split('-')[1], **bridge_info(a)}
                     for a in controller.aliases if a.startswith(tenant_prefix)]
+        if action == 'discover' and not scope.endswith('-0'):
+            return [bridge_info(a) for a in controller.aliases if a.startswith(prefix)]
         if action == 'discover':
             found = {}
             # The pinned controller enumerates its current discovery cache.
@@ -51,7 +74,12 @@ async def main():
                     owned = prefix + device in controller.aliases
                     known = any(a.endswith(':'+device) for a in controller.aliases)
                     address = getattr(d.description, 'address', None)
-                    found[device] = {'id': device, 'name': d.description.name, 'address': str(address) if address else None, 'paired': bool(d.paired or known), 'owned': owned, 'managed': known}
+                    serial = re.search(r'IB[0-9]+', d.description.name, re.I)
+                    key = serial.group(0).upper() if serial else device
+                    candidate = {'id': device, 'name': d.description.name, 'address': str(address) if address else None, 'paired': bool(d.paired or known), 'owned': owned, 'managed': known}
+                    old = found.get(key)
+                    if not old or candidate['managed'] or (not old['managed'] and not candidate['paired']):
+                        found[key] = candidate
                 await asyncio.sleep(1)
             # Include our offline bridges for management, not for new pairing.
             for alias in controller.aliases:
@@ -60,7 +88,7 @@ async def main():
                     found.setdefault(device, {'id':device, 'name':device, 'paired':True, 'owned':True, 'offline':True})
             return list(found.values())
         if action == 'list':
-            return [{'id': alias[len(prefix):]} for alias in controller.aliases if alias.startswith(prefix)]
+            return [bridge_info(a) for a in controller.aliases if a.startswith(prefix)]
         if scope.endswith('-0'):
             raise ValueError('Account required')
         device = req['id'].lower()
@@ -68,6 +96,8 @@ async def main():
             raise ValueError('Invalid bridge ID')
         alias = prefix + device
         if action == 'pair':
+            if any(a.startswith(prefix) for a in controller.aliases):
+                raise ValueError('Provider already has a bridge')
             pin = req['pin']
             if not re.fullmatch(r'\d{3}-\d{2}-\d{3}', pin):
                 raise ValueError('Invalid HomeKit code')
@@ -90,7 +120,13 @@ async def main():
             controller.save_data(str(tmp))
             os.chmod(tmp, 0o600)
             tmp.replace(pairings)
+            if alias not in json.loads(pairings.read_text()):
+                raise ValueError('Pairing persistence failed')
             return {'paired': True}
+        if action == 'snapshot':
+            if alias not in controller.aliases:
+                raise ValueError('Unknown bridge')
+            return snapshot(alias)
         if action == 'read':
             pairing = controller.aliases[alias]
             accessories = await pairing.list_accessories_and_characteristics()
@@ -125,7 +161,19 @@ async def main():
                 for values in services:
                     if any(k in values for k in ('temperature','target_temperature','humidity','heating_state','battery','low_battery')):
                         result.append({**identity, **values})
-            return {'observed_at':int(time.time()),'accessories':result}
+            now = int(time.time())
+            previous = snapshot(alias)
+            def identity(a):
+                return (a.get('serial') or str(a['aid']), a['iid'])
+            merged = {identity(a): {**a, 'missing': True} for a in previous.get('accessories', [])}
+            for a in result:
+                merged[identity(a)] = {**a, 'observed_at': now, 'missing': False}
+            bridge_name = next((c.get('value') for a in accessories if a.get('aid') == 1 for svc in a.get('services', []) if svc['type'].split('-')[0].lstrip('0').upper() == '3E' for c in svc.get('characteristics', []) if field(c) == 'name'), None)
+            value = {'observed_at': now, 'bridge_name': bridge_name, 'accessories': list(merged.values()),
+                     'diagnostics': {'returned_accessories': len(accessories), 'recognized_services': len(result),
+                                     'original_accessories': accessories}}
+            save_snapshot(alias, value)
+            return value
         raise ValueError('Unknown action')
     async def handle(reader, writer):
         try:
@@ -137,6 +185,15 @@ async def main():
         except Exception as e:
             # Do not log pairing codes, keys or raw exception messages.
             print('HAP operation failed: '+type(e).__name__, flush=True)
+            if isinstance(locals().get('req'), dict) and req.get('action') == 'read':
+                alias = str(req.get('scope', '')) + ':' + str(req.get('id', '')).lower()
+                if alias in controller.aliases:
+                    try:
+                        state = snapshot(alias)
+                        state['error'] = type(e).__name__
+                        save_snapshot(alias, state)
+                    except Exception:
+                        pass
             response = {'error':'HAP operation failed ('+type(e).__name__+'). Check bridge availability, pairing status and setup code.'}
         try:
             writer.write(json.dumps(response, allow_nan=False).encode()+b'\n')

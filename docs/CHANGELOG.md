@@ -1,3 +1,9 @@
+# 0.5.17-dev
+
+- One provider per new HAP bridge; scoped management and discovery deduplication.
+- Independent scheduled local HAP reads, private snapshots, missing accessory retention and diagnostics.
+- Match local readings with cached Cloud serials for display; no zone API merge.
+
 # 0.5.16-dev (experimental commissioning)
 
 - Collapsible provider rows with persistent expansion during refresh.

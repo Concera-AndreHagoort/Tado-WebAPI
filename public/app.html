@@ -7,7 +7,7 @@
   <title>
    Climate Gateway
   </title>
-  <link href="/style.css?v=0.5.16-dev" rel="stylesheet"/>
+  <link href="/style.css?v=0.5.17-dev" rel="stylesheet"/>
  </head>
  <body>
   <main>
@@ -101,7 +101,7 @@
      <div id="provider-name-form"><p id="provider-type" class="muted">Tado · Cloud API</p><label>Provider name <input id="provider-name" maxlength="150"/></label><button id="provider-cloud-back" type="button" hidden>Back</button><button id="provider-add" class="page-primary" type="button">Connect provider</button><button id="provider-save" class="page-primary" type="button">Save name</button></div><div id="hap-add-slot"></div><div id="provider-existing"><div id="provider-diagnostics"></div><div class="provider-enabled-row"><div><strong>Provider enabled</strong><p class="muted">Pause monitoring and cloud requests without disconnecting.</p></div><button id="provider-toggle" type="button" class="provider-switch" role="switch" aria-label="Provider enabled" aria-checked="true"><span></span></button></div>
      <div id="hap-manage-slot"><details id="hap-panel"><summary>Local communication (HAP) — experimental</summary>
      <div id="hap-content">
-       <div id="hap-discovery"><div class="hap-heading"><strong>Discovered local devices (HAP)</strong><button id="hap-discover" type="button" aria-label="Refresh local devices">Refresh</button></div>
+       <div id="hap-discovery"><div class="hap-heading"><strong id="hap-heading-title">Discovered local devices (HAP)</strong><button id="hap-discover" type="button" aria-label="Refresh local devices">Refresh</button></div>
        <div id="hap-cards"></div></div>
        <div id="hap-pair-form" hidden><div id="hap-selected" class="hap-card"></div><label id="hap-name-label">Provider name <input id="hap-name" maxlength="150"/></label><label>HomeKit setup code <input id="hap-pin" type="password" autocomplete="off" inputmode="numeric" placeholder="XXX-XX-XXX" maxlength="10"/></label><p class="muted">Enter the HomeKit code printed on your Internet Bridge.</p><div class="actions"><button id="hap-back" type="button">Back</button><button id="hap-pair" class="page-primary" type="button">Connect</button></div></div>
        <p id="hap-message" role="status"></p><div id="hap-measurements"></div><details id="hap-raw" hidden><summary>View raw HAP response</summary><pre id="hap-data"></pre></details>
@@ -248,10 +248,10 @@
     </div>
    </section>
    <footer>
-    Climate Gateway · v0.5.16-dev
+    Climate Gateway · v0.5.17-dev
    </footer>
   </main>
-  <script src="/app.js?v=0.5.16-dev">
+  <script src="/app.js?v=0.5.17-dev">
   </script>
  </body>
 </html>

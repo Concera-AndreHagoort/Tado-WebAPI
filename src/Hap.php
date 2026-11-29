@@ -14,7 +14,7 @@ final class Hap
             $body['scope'] = $tenant . '-' . $account;
             $message = json_encode($body, JSON_THROW_ON_ERROR) . "\n";
             if (fwrite($socket, $message) !== strlen($message)) throw new \DomainException('HAP communication failed');
-            $line = fgets($socket, 1048576);
+            $line = fgets($socket, 8388608);
             if ($line === false) throw new \DomainException('HAP response timed out');
             $result = json_decode($line,true,32,JSON_THROW_ON_ERROR);
             if (isset($result['error'])) throw new \DomainException($result['error']);

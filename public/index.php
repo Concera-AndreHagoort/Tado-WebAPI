@@ -190,14 +190,22 @@ try {
         $account = null;
         foreach (Climate\Accounts::rows($db,(string)$tenant) as $row) if ((string)$row['account_id']===$hm[1]) $account=$row;
         if (!$account) fail(404,'Provider account not found');
-        if (!Climate\Accounts::enabled($account)) fail(403,'Provider disabled');
         $raw=file_get_contents('php://input',false,null,0,4097);
         if (strlen($raw)>4096) fail(413,'Request too large');
         $body=json_decode($raw,true,16,JSON_THROW_ON_ERROR);
-        if (!is_array($body) || !in_array($body['action']??null,['discover','list','pair','read'],true)) fail(422,'Invalid HAP action');
-        if (in_array($body['action'],['pair','read'],true) && (!is_string($body['id']??null) || !preg_match('/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/iD',$body['id']))) fail(422,'Invalid bridge ID');
-        if ($body['action']==='pair' && (!is_string($body['pin']??null) || !preg_match('/^\d{3}-\d{2}-\d{3}$/D',$body['pin']))) fail(422,'Invalid HomeKit code');
-        reply(Climate\Hap::call((string)$tenant,$hm[1],$body));
+        if (!is_array($body) || !in_array($body['action']??null,['discover','list','read','snapshot'],true)) fail(422,'Invalid HAP action');
+        if ($body['action']==='read' && !Climate\Accounts::enabled($account)) fail(403,'Provider disabled');
+        if (in_array($body['action'],['read','snapshot'],true) && (!is_string($body['id']??null) || !preg_match('/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/iD',$body['id']))) fail(422,'Invalid bridge ID');
+        $result=Climate\Hap::call((string)$tenant,$hm[1],$body);
+        if (in_array($body['action'],['read','snapshot'],true)) {
+            $inventory=Climate\Accounts::inventory($db,(string)$tenant);
+            $matches=[];
+            foreach ($inventory['homes'] ?? [] as $home) foreach ($home['devices'] ?? [] as $device) {
+                if (!empty($device['serial'])) $matches[$device['serial']][]=['home'=>$home['name']??'', 'zones'=>$device['zones']??[]];
+            }
+            foreach ($result['accessories'] ?? [] as $i=>$accessory) $result['accessories'][$i]['cloud_matches']=$matches[$accessory['serial']??'']??[];
+        }
+        reply($result);
     }
     if (preg_match('~^/api/v1/providers/([0-9]{1,20})$~D',$path,$pm)) {
         if ($user['role'] !== 'admin') fail(403,'Forbidden');
@@ -330,7 +338,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.16-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.17-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\ProviderDisabled $e) {
