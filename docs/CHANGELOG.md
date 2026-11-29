@@ -1,3 +1,9 @@
+# 0.5.14-dev (experimental commissioning)
+
+- Optional local HAP service and web-based discovery, pairing and accessory reads.
+- Hide disabled provider health warnings outside provider management and audit.
+- Cloud inventory, quota and control remain unchanged; data merging and communication strategies are pending.
+
 # Changelog
 
 ## 0.5.13-dev

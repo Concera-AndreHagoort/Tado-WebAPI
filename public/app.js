@@ -181,18 +181,19 @@ catch (e) {
 } }
 let busy = false, providerMode = 'manage';
 $('provider-account').onchange=()=>{ if (busy || homeSaving) { $('provider-account').value=providerAccount; return; } providerAccount=$('provider-account').value; renderHomeOptions(); $('home-message').textContent=''; $('tado-link').hidden=true; $('tado-message').textContent=''; $('tado-data').textContent=''; tadoStatus(); };
-function closeProvider() { if (!busy) $('provider-dialog').close(); }
+function closeProvider() { if (!busy && !hapBusy) $('provider-dialog').close(); }
 $('provider-close').onclick=closeProvider;
 $('provider-dialog').addEventListener('cancel',e=>{e.preventDefault();closeProvider();});
-$('provider-dialog').addEventListener('close',()=>{providerMode='manage';$('provider-name').value='';$('tado-link').hidden=true;});
+$('provider-dialog').addEventListener('close',()=>{$('hap-pin').value='';$('hap-data').textContent='';providerMode='manage';$('provider-name').value='';$('tado-link').hidden=true;});
 function providerForm(mode, account) {
+    $('hap-pin').value='';$('hap-bridge').replaceChildren();$('hap-data').textContent='';$('hap-message').textContent='';$('hap-panel').open=false;
     providerMode=mode;
     $('provider-dialog-title').textContent=mode==='add'?'Add provider':'Manage provider';
     $('provider-disconnect-confirm').hidden=true;
     $('provider-name').value=account?.name || '';
     $('provider-toggle').setAttribute('aria-checked',String((providerStatuses.get(account?.id)?.enabled ?? account?.enabled)!==false));
     $('provider-toggle').disabled=mode==='add' || !providerStatuses.has(account?.id) || !!providerStatuses.get(account?.id)?.error;
-    $('provider-add').hidden=mode!=='add'; $('provider-save').hidden=mode==='add'; $('provider-existing').hidden=mode==='add';
+    $('provider-add').hidden=mode!=='add'; $('hap-add').hidden=mode!=='add'; $('provider-save').hidden=mode==='add'; $('provider-existing').hidden=mode==='add';
     $('tado-link').hidden=true; $('tado-message').textContent=''; $('tado-data').textContent='';
     if (!$('provider-dialog').open) $('provider-dialog').showModal();
 }
@@ -550,8 +551,8 @@ async function loadInventory(refreshPopup = false, command = null) {
         if (current !== generation || sequence !== inventorySequence) return false;
         const sync = $('inventory-sync');
         if (sync) {
-            const age = data.cache_at ? Math.max(0, Math.floor(Date.now()/1000 - data.cache_at)) : null;
-            sync.textContent = age === null ? 'No provider data received yet' : age > 180 ? 'Data may be out of date · Last provider sync: ' + new Date(data.cache_at*1000).toLocaleString() : ''; 
+            const activeHomes=data.homes.filter(h=>h.provider_enabled!==false && !preferences.hidden_homes.includes(h.id)); const activeAt=activeHomes.length?Math.min(...activeHomes.map(h=>h.cache_at||0)):0; const age=activeAt?Math.max(0,Math.floor(Date.now()/1000-activeAt)):null;
+            sync.textContent = !activeHomes.length ? '' : age === null ? 'No provider data received yet' : age > 180 ? 'Data may be out of date · Last provider sync: ' + new Date(activeAt*1000).toLocaleString() : ''; 
         }
         homePreferences=preferences.hidden_homes;
         homeLabels=new Map(data.homes.map(h=>[h.id,h.name]));
@@ -565,7 +566,7 @@ async function loadInventory(refreshPopup = false, command = null) {
         $('device-list').replaceChildren();
         for (const home of visibleHomes) {
             container.append(pageHomeHeading(home.name,home.zones.length+(home.zones.length===1?' zone':' zones')));
-            const source=homeProviders.find(a=>a.id===home.account_id); if(source?.health && source.health.status!=='operational') container.append(node('p','Provider data may be outdated: '+providerHealthLabel(source.health.status),'provider-health-state'));
+            const source=homeProviders.find(a=>a.id===home.account_id); if(source?.enabled!==false && home.provider_enabled!==false && source?.health && !['operational','disabled'].includes(source.health.status)) container.append(node('p','Provider data may be outdated: '+providerHealthLabel(source.health.status),'provider-health-state'));
             const grid = node('div', '', 'inventory-grid');
             for (const zone of home.zones) {
                 const state = zoneTileState(zone);
@@ -665,7 +666,7 @@ function renderProviderHealth(root,health,connected=true) {
 }
 function renderProviderWarning() {
     const root=$('provider-warning'); if(!root)return;
-    const unhealthy=homeProviders.filter(a=>a.connected && a.health && a.health.status!=='operational');
+    const unhealthy=homeProviders.filter(a=>a.enabled!==false && a.connected && a.health && !['operational','disabled'].includes(a.health.status));
     root.hidden=!unhealthy.length;root.replaceChildren();
     if(unhealthy.length){root.append(node('strong','Provider attention required'));for(const a of unhealthy)root.append(node('p',a.name+': '+providerHealthLabel(a.health.status)+' — '+(a.health.reason||'')));}
 }
@@ -695,7 +696,7 @@ function renderDevices(home) {
     const online = home.devices.filter(device => device.online === true).length;
     const offline = home.devices.filter(device => device.online === false).length;
     container.append(pageHomeHeading(home.name,home.devices.length+(home.devices.length===1?' device · ':' devices · ')+online+' online · '+offline+' offline'));
-    const source=homeProviders.find(a=>a.id===home.account_id); if(source?.health && source.health.status!=='operational') container.append(node('p','Provider data may be outdated: '+providerHealthLabel(source.health.status),'provider-health-state'));
+    const source=homeProviders.find(a=>a.id===home.account_id); if(source?.enabled!==false && home.provider_enabled!==false && source?.health && !['operational','disabled'].includes(source.health.status)) container.append(node('p','Provider data may be outdated: '+providerHealthLabel(source.health.status),'provider-health-state'));
     const grid=node('div','','inventory-grid');
     const names={IB01:'Internet Bridge',BR02:'Extension Kit',SU02:'Smart Thermostat',SU02B:'Smart Thermostat',RU02:'Room Unit',VA02:'Radiator Thermostat'};
     for(const device of home.devices){
@@ -1352,3 +1353,30 @@ for(const [id,glyph,label] of [['dashboard-refresh','refresh','Refresh'],['theme
 $('provider-add-open').onclick=()=>{if(busy||homeSaving)return;providerForm('add');$('provider-name').focus();};
 
 for(const [selector,glyph] of [['#api .api-request h3','terminal'],['#api .response h3','code'],['#api #execute','play'],['#api #copy','copy']]){const element=document.querySelector(selector);element.prepend(icon(glyph,element.textContent.trim()));}
+
+// Optional HAP commissioning; never retain or log the setup code.
+let hapBusy=false;
+async function hapAction(action) {
+    if(hapBusy || !providerAccount || userRole!=='admin')return;
+    hapBusy=true;const account=providerAccount,current=generation;
+    const body={action};if(['pair','read'].includes(action))body.id=$('hap-bridge').value;
+    if(action==='pair'){body.pin=$('hap-pin').value;$('hap-pin').value='';}
+    $('hap-message').textContent='Working…';$('hap-data').textContent='';
+    try {const {data}=await request('/api/v1/providers/'+encodeURIComponent(account)+'/hap','POST',body);
+        if(current!==generation || account!==providerAccount || !$('provider-dialog').open)return;
+        if(['discover','list'].includes(action)){ $('hap-bridge').replaceChildren();for(const b of data)$('hap-bridge').append(new Option((b.name||b.id)+(b.paired?' (paired)':''),b.id));$('hap-message').textContent=data.length+' bridge(s) found';}
+        else if(action==='pair')$('hap-message').textContent='Paired successfully. Select Read accessories.';
+        else {$('hap-data').textContent=JSON.stringify(data,null,2);$('hap-message').textContent='Accessory measurements received';}
+    }catch(e){if(current===generation && account===providerAccount)$('hap-message').textContent=e.message;}finally{hapBusy=false;}
+}
+for(const action of ['discover','list','pair','read'])$('hap-'+action).onclick=()=>hapAction(action);
+
+$('hap-add').onclick=async()=>{
+    if(busy || providerMode!=='add' || userRole!=='admin')return;
+    busy=true;const current=generation;
+    try {const name=$('provider-name').value; const {data}=await request('/api/v1/providers','POST',{name});
+        if(current!==generation)return;providerAccount=data.id;providerForm('manage',{name});await tadoStatus();
+        if(current===generation)$('hap-panel').open=true;
+    }catch(e){if(current===generation)$('tado-message').textContent=e.message;}finally{busy=false;}
+    if(current===generation && $('hap-panel').open)await hapAction('discover');
+};

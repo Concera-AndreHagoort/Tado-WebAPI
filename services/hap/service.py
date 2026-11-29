@@ -1,0 +1,116 @@
+"""Experimental local HAP reader. Unix socket only; no cloud or heating writes."""
+import asyncio
+import json
+import os
+import re
+import time
+from pathlib import Path
+from aiohomekit.controller import Controller
+from aiohomekit.zeroconf import ZeroconfServiceListener
+from zeroconf.asyncio import AsyncZeroconf, AsyncServiceBrowser
+
+ROOT = Path(os.environ.get('STATE_DIRECTORY', '/var/lib/climate-gateway/hap'))
+SOCKET = Path('/run/climate-gateway-hap/control.sock')
+
+async def main():
+    os.umask(0o077)
+    ROOT.mkdir(parents=True, exist_ok=True)
+    zc = AsyncZeroconf()
+    controller = Controller(async_zeroconf_instance=zc)
+    listener = ZeroconfServiceListener()
+    browser = AsyncServiceBrowser(
+        zc.zeroconf,
+        ["_hap._tcp.local.", "_hap._udp.local."],
+        listener=listener
+    )
+    await controller.async_start()
+    pairings = ROOT / 'pairings.json'
+    if pairings.exists():
+        controller.load_data(str(pairings))
+    lock = asyncio.Lock()
+    async def dispatch(req):
+        scope = req['scope']
+        if not re.fullmatch(r'[0-9]+-[0-9]+', scope):
+            raise ValueError('Invalid account')
+        prefix = scope + ':'
+        action = req['action']
+        if action == 'discover':
+            found = {}
+            # The pinned controller enumerates its current discovery cache.
+            # Give mDNS time to populate it, including immediately after startup.
+            for _ in range(5):
+                async for d in controller.async_discover(5):
+                    if 'tado' not in d.description.name.lower():
+                        continue
+                    found[d.description.id.lower()] = {'id': d.description.id.lower(), 'name': d.description.name, 'paired': d.paired}
+                await asyncio.sleep(1)
+            return list(found.values())
+        if action == 'list':
+            return [{'id': alias[len(prefix):]} for alias in controller.aliases if alias.startswith(prefix)]
+        device = req['id'].lower()
+        if not re.fullmatch(r'(?:[0-9a-f]{2}:){5}[0-9a-f]{2}', device):
+            raise ValueError('Invalid bridge ID')
+        alias = prefix + device
+        if action == 'pair':
+            pin = req['pin']
+            if not re.fullmatch(r'\d{3}-\d{2}-\d{3}', pin):
+                raise ValueError('Invalid HomeKit code')
+            if alias in controller.aliases or any(a.endswith(':'+device) for a in controller.aliases):
+                raise ValueError('Already paired')
+            discovery = await controller.async_find(device, timeout=10)
+            if 'tado' not in discovery.description.name.lower():
+                raise ValueError('Not a Tado bridge')
+            finish = await discovery.async_start_pairing(alias)
+            await finish(pin)
+            tmp = ROOT / 'pairings.tmp'
+            controller.save_data(str(tmp))
+            os.chmod(tmp, 0o600)
+            tmp.replace(pairings)
+            return {'paired': True}
+        if action == 'read':
+            pairing = controller.aliases[alias]
+            accessories = await pairing.list_accessories_and_characteristics()
+            # Only normalized, non-secret thermostat values are returned.
+            result = []
+            for a in accessories:
+                for s in a.get('services', []):
+                    values = {}
+                    for c in s.get('characteristics', []):
+                        typ = c['type'].split('-')[0].lstrip('0').upper()
+                        key = {'11':'temperature','35':'target_temperature','10':'humidity','F':'heating_state','33':'target_state','23':'name'}.get(typ)
+                        if key and 'value' in c:
+                            values[key] = c['value']
+                    if 'temperature' in values:
+                        result.append({'aid':a['aid'],'iid':s['iid'], **values})
+            return {'observed_at':int(time.time()),'accessories':result}
+        raise ValueError('Unknown action')
+    async def handle(reader, writer):
+        try:
+            line = await asyncio.wait_for(reader.readline(), 5)
+            req = json.loads(line)
+            async with lock:
+                data = await asyncio.wait_for(dispatch(req), 45)
+            response = {'data':data}
+        except Exception as e:
+            # Do not log pairing codes, keys or raw exception messages.
+            print('HAP operation failed: '+type(e).__name__, flush=True)
+            response = {'error':'HAP operation failed ('+type(e).__name__+'). Check bridge availability, pairing status and setup code.'}
+        try:
+            writer.write(json.dumps(response, allow_nan=False).encode()+b'\n')
+            await writer.drain()
+        finally:
+            writer.close()
+            await writer.wait_closed()
+    SOCKET.unlink(missing_ok=True)
+    server = await asyncio.start_unix_server(handle, str(SOCKET), limit=65536)
+    SOCKET.chmod(0o660)
+    try:
+        async with server:
+            await server.serve_forever()
+    finally:
+        await controller.async_stop()
+        await browser.async_cancel()
+        await zc.async_close()
+
+if __name__ == '__main__':
+    asyncio.run(main())

@@ -29,3 +29,5 @@ The original roadmap remains the source of long-term objectives. The new archite
 | 1.0.0 | First stable open-source production-ready release |
 
 Future patch assignments remain proposals. Original acceptance criteria and postponed feature requirements are retained.
+
+| 0.5.14 | Experimental HAP commissioning; full hybrid monitoring pending |
