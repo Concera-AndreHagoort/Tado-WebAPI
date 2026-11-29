@@ -8,7 +8,7 @@ with sync_playwright() as p:
  browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
  for theme,width,height in [('dark',1280,1450),('light',1280,1450),('dark',390,844)]:
   page=browser.new_page(viewport={'width':width,'height':height});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-  page.set_content((root/'app.html').read_text().replace('<link href="/style.css?v=0.5.15-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.15-dev">','<script>'))
+  page.set_content((root/'app.html').read_text().replace('<link href="/style.css?v=0.5.16-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.16-dev">','<script>'))
   page.add_style_tag(content=(root/'style.css').read_text());page.evaluate("() => {window.fetch=async()=>({ok:false,status:401,json:async()=>({title:'mock'})});}")
   page.add_script_tag(content=(root/'app.js').read_text())
   page.evaluate('''async(theme)=>{
@@ -43,6 +43,7 @@ with sync_playwright() as p:
    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1'),(name,width)
    if width>500:page.screenshot(path=str(output/f'{theme}-{name}.png'),full_page=True)
    if name=='providers':
+    expect(page.locator('[data-account="1"] .provider-card-heading')).to_have_attribute('aria-expanded','false');expect(page.locator('[data-account="1"] .provider-card-details')).not_to_be_visible();page.locator('[data-account="1"] .provider-card-heading').click();page.locator('[data-account="2"] .provider-card-heading').click();expect(page.locator('[data-account="1"] .provider-card-details')).to_be_visible();
     checkbox=page.locator('[data-account="1"] input').nth(1);checkbox.uncheck();expect(page.locator('[data-account="2"] input')).not_to_be_checked();page.locator('[data-account="2"] input').check();expect(page.locator('[data-account="1"] input').nth(1)).to_be_checked();page.locator('[data-account="2"]').get_by_role('button',name='↻ Refresh').click();expect(page.locator('#provider-feedback')).to_have_text('refreshed');assert page.evaluate("fixtureWrites.some(x=>x[0].includes('refresh?account_id=2'))")
    if name=='providers':
     page.locator('[data-account="2"]').get_by_role('button',name='Manage').click();expect(page.locator('#provider-dialog')).to_be_visible();expect(page.locator('#provider-name')).to_have_value('Tado — Secondary');page.locator('#provider-name').fill('Renamed');page.locator('#provider-save').click();expect(page.locator('#tado-message')).to_have_text('Name saved');expect(page.locator('[data-account="2"] h3')).to_have_text('Renamed');

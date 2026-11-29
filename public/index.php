@@ -163,6 +163,11 @@ try {
         } elseif ($method !== 'GET') fail(405,'Method not allowed');
         reply(['hidden_homes'=>Climate\Accounts::hidden($db,(string)$user['user_id']), 'providers'=>Climate\Accounts::summaries(Climate\Accounts::rows($db,(string)$tenant),Climate\ProviderConfig::load(require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php'))]);
     }
+    if ($path === '/api/v1/providers/hap/status') {
+        if ($user['role'] !== 'admin') fail(403,'Forbidden');
+        if ($method !== 'GET') fail(405,'Method not allowed');
+        reply(Climate\Hap::call((string)$tenant,'0',['action'=>'accounts']));
+    }
     // Discovery does not allocate a provider. Commit the new account only after successful pairing.
     if ($path === '/api/v1/providers/hap') {
         if ($user['role'] !== 'admin') fail(403,'Forbidden');
@@ -325,7 +330,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.15-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.16-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\ProviderDisabled $e) {

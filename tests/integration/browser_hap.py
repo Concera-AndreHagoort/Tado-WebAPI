@@ -7,7 +7,7 @@ with sync_playwright() as p:
     browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
     for theme,width in [('dark',1024),('light',1024),('dark',390)]:
         page=browser.new_page(viewport={'width':width,'height':850});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-        page.set_content((root/'app.html').read_text().replace('<link href="/style.css?v=0.5.15-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.15-dev">','<script>'))
+        page.set_content((root/'app.html').read_text().replace('<link href="/style.css?v=0.5.16-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.16-dev">','<script>'))
         page.add_style_tag(content=(root/'style.css').read_text())
         page.evaluate("() => {window.fetch=async()=>({ok:false,status:401,json:async()=>({title:'mock'})});}")
         page.add_script_tag(content=(root/'app.js').read_text())
@@ -24,8 +24,8 @@ with sync_playwright() as p:
         page.locator('#hap-pair').click();expect(page.locator('#hap-message')).to_contain_text('Incorrect setup code');expect(page.locator('#hap-pin')).to_have_value('')
         expect(page.locator('#provider-dialog-title')).to_have_text('Add provider')
         page.evaluate('rejectPair=false');page.locator('#hap-pin').fill('12345678');page.locator('#hap-pair').click()
-        expect(page.locator('#provider-dialog-title')).to_have_text('Manage provider');expect(page.locator('#hap-message')).to_contain_text('Connected successfully')
-        page.get_by_role('button',name='Read accessories').click();expect(page.locator('#hap-data')).to_contain_text('20.2');assert not errors,errors
+        expect(page.locator('#provider-dialog-title')).to_have_text('Manage provider');expect(page.locator('#hap-message')).to_contain_text('Accessory measurements received')
+        expect(page.locator('#hap-measurements')).to_contain_text('20.2');page.get_by_text('View raw HAP response').click();expect(page.locator('#hap-data')).to_contain_text('20.2');assert not errors,errors
         print(f'HAP discovery/pairing/read fixture passed: {theme} {width}')
         page.close()
     browser.close()

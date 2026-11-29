@@ -60,7 +60,7 @@ try {
     $stage='verifying migration 010';
     $enabled=$db->query("SHOW COLUMNS FROM provider_accounts LIKE 'enabled'")->fetch(PDO::FETCH_ASSOC);
     if (!$enabled || $enabled['Null']!=='NO' || (string)$enabled['Default']!=='1' || !preg_match('/^tinyint(?:\(1\))?$/i',$enabled['Type'])) throw new RuntimeException('Invalid provider_accounts.enabled schema');
-    echo "Required schema present for 0.5.15-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
+    echo "Required schema present for 0.5.16-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException

@@ -7,7 +7,7 @@
   <title>
    Climate Gateway
   </title>
-  <link href="/style.css?v=0.5.15-dev" rel="stylesheet"/>
+  <link href="/style.css?v=0.5.16-dev" rel="stylesheet"/>
  </head>
  <body>
   <main>
@@ -104,9 +104,9 @@
        <div id="hap-discovery"><div class="hap-heading"><strong>Discovered local devices (HAP)</strong><button id="hap-discover" type="button" aria-label="Refresh local devices">Refresh</button></div>
        <div id="hap-cards"></div></div>
        <div id="hap-pair-form" hidden><div id="hap-selected" class="hap-card"></div><label id="hap-name-label">Provider name <input id="hap-name" maxlength="150"/></label><label>HomeKit setup code <input id="hap-pin" type="password" autocomplete="off" inputmode="numeric" placeholder="XXX-XX-XXX" maxlength="10"/></label><p class="muted">Enter the HomeKit code printed on your Internet Bridge.</p><div class="actions"><button id="hap-back" type="button">Back</button><button id="hap-pair" class="page-primary" type="button">Connect</button></div></div>
-       <p id="hap-message" role="status"></p><pre id="hap-data" hidden></pre>
+       <p id="hap-message" role="status"></p><div id="hap-measurements"></div><details id="hap-raw" hidden><summary>View raw HAP response</summary><pre id="hap-data"></pre></details>
      </div></details></div>
-     <p id="tado-status" role="status">
+     <div id="provider-cloud-details"><p id="tado-status" role="status">
      </p>
      <div class="metrics">
       <div>
@@ -165,7 +165,7 @@
       </summary>
       <pre id="tado-data"></pre>
      </details>
-     </div><p id="tado-message" role="status"></p></div>
+     </div></div><p id="tado-message" role="status"></p></div>
      </div><section id="home-settings" hidden><h4>Visible homes</h4><p class="muted">Select homes to display. Hidden homes are still monitored.</p><div id="home-options"></div><p id="home-message" role="status"></p></section>
     </section>
    </dialog>
@@ -248,10 +248,10 @@
     </div>
    </section>
    <footer>
-    Climate Gateway · v0.5.15-dev
+    Climate Gateway · v0.5.16-dev
    </footer>
   </main>
-  <script src="/app.js?v=0.5.15-dev">
+  <script src="/app.js?v=0.5.16-dev">
   </script>
  </body>
 </html>

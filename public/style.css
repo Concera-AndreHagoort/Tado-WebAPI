@@ -681,3 +681,15 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 #provider-dialog #hap-add-slot {border-top:1px solid var(--line);margin-top:16px;}
 #provider-dialog #hap-data {max-height:240px;overflow:auto;}
 #provider-dialog #hap-message {overflow-wrap:anywhere;color:var(--muted);font-size:.88rem;}
+
+/* Compact provider cards; expanded state survives refresh. */
+.provider-card {gap:0;}
+.provider-card-heading {width:100%;background:transparent;border:0;padding:0;text-align:left;color:inherit;border-radius:8px;cursor:pointer;}
+.provider-card-heading:hover {background:transparent;}
+.provider-card-heading:focus-visible {outline:2px solid var(--accent);outline-offset:4px;}
+.provider-card-heading .provider-chevron {font-size:1.25rem;color:var(--muted);transition:transform .15s;}
+.provider-card-heading[aria-expanded=true] .provider-chevron {transform:rotate(180deg);}
+.provider-card-details {display:grid;gap:16px;margin-top:16px;border-top:1px solid var(--line);padding-top:16px;}
+.provider-card-details[hidden] {display:none;}
+.hap-reading {background:var(--panel);border-radius:12px;padding:12px;margin:8px 0;display:grid;gap:8px;}
+.hap-reading .provider-stats {grid-template-columns:repeat(auto-fit,minmax(86px,1fr));}

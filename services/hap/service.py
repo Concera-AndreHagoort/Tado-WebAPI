@@ -35,6 +35,10 @@ async def main():
             raise ValueError('Invalid account')
         prefix = scope + ':'
         action = req['action']
+        if action == 'accounts' and scope.endswith('-0'):
+            tenant_prefix = scope.split('-')[0] + '-'
+            return [{'account_id': a.split(':', 1)[0].split('-')[1], 'id': a.split(':', 1)[1]}
+                    for a in controller.aliases if a.startswith(tenant_prefix)]
         if action == 'discover':
             found = {}
             # The pinned controller enumerates its current discovery cache.
@@ -47,7 +51,7 @@ async def main():
                     owned = prefix + device in controller.aliases
                     known = any(a.endswith(':'+device) for a in controller.aliases)
                     address = getattr(d.description, 'address', None)
-                    found[device] = {'id': device, 'name': d.description.name, 'address': str(address) if address else None, 'paired': bool(d.paired or known), 'owned': owned}
+                    found[device] = {'id': device, 'name': d.description.name, 'address': str(address) if address else None, 'paired': bool(d.paired or known), 'owned': owned, 'managed': known}
                 await asyncio.sleep(1)
             # Include our offline bridges for management, not for new pairing.
             for alias in controller.aliases:
@@ -73,7 +77,15 @@ async def main():
             if not is_tado(discovery):
                 raise ValueError('Not a Tado bridge')
             finish = await discovery.async_start_pairing(alias)
-            await finish(pin)
+            pairing = await finish(pin)
+            # aiohomekit 3.2.20 IP discovery registers only the transport pairing.
+            # Register the returned object before saving the top-level aliases.
+            controller.aliases[alias] = pairing
+            controller.pairings[pairing.id.lower()] = pairing
+            pairing.controller.aliases[alias] = pairing
+            pairing.controller.pairings[pairing.id.lower()] = pairing
+            if alias != pairing.id.lower():
+                pairing.controller.pairings.pop(alias, None)
             tmp = ROOT / 'pairings.tmp'
             controller.save_data(str(tmp))
             os.chmod(tmp, 0o600)
@@ -82,18 +94,37 @@ async def main():
         if action == 'read':
             pairing = controller.aliases[alias]
             accessories = await pairing.list_accessories_and_characteristics()
-            # Only normalized, non-secret thermostat values are returned.
+            # Read current values explicitly rather than relying on /accessories values.
+            fields = {'11':'temperature','35':'target_temperature','10':'humidity',
+                      'F':'heating_state','33':'target_state','23':'name','30':'serial',
+                      '21':'model','68':'battery','79':'low_battery'}
+            def field(c):
+                return fields.get(c['type'].split('-')[0].lstrip('0').upper())
+            ids = [(a['aid'], c['iid']) for a in accessories for s in a.get('services', [])
+                   for c in s.get('characteristics', []) if field(c) and 'pr' in c.get('perms', [])]
+            readings = await pairing.get_characteristics(ids) if ids else {}
             result = []
             for a in accessories:
+                identity = {}
+                services = []
                 for s in a.get('services', []):
                     values = {}
                     for c in s.get('characteristics', []):
-                        typ = c['type'].split('-')[0].lstrip('0').upper()
-                        key = {'11':'temperature','35':'target_temperature','10':'humidity','F':'heating_state','33':'target_state','23':'name'}.get(typ)
-                        if key and 'value' in c:
+                        key = field(c)
+                        if not key:
+                            continue
+                        reading = readings.get((a['aid'], c['iid']), {})
+                        if 'value' in reading and reading.get('status', 0) == 0:
+                            values[key] = reading['value']
+                        elif key in ('name','serial','model') and 'value' in c:
                             values[key] = c['value']
-                    if 'temperature' in values:
-                        result.append({'aid':a['aid'],'iid':s['iid'], **values})
+                    if s['type'].split('-')[0].lstrip('0').upper() == '3E':
+                        identity.update(values)
+                    elif values:
+                        services.append({'aid':a['aid'], 'iid':s['iid'], 'service_type':s['type'], **values})
+                for values in services:
+                    if any(k in values for k in ('temperature','target_temperature','humidity','heating_state','battery','low_battery')):
+                        result.append({**identity, **values})
             return {'observed_at':int(time.time()),'accessories':result}
         raise ValueError('Unknown action')
     async def handle(reader, writer):

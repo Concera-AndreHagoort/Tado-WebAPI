@@ -1,3 +1,10 @@
+# 0.5.16-dev (experimental commissioning)
+
+- Collapsible provider rows with persistent expansion during refresh.
+- Register newly paired IP accessories in the top-level controller before saving credentials.
+- Show HAP provider associations and readable live measurements with normalized JSON.
+- Automatically read accessories after pairing.
+
 # 0.5.15-dev (experimental commissioning)
 
 - Discovery-first Add provider popup; shared bridge cards, pairing form and read actions.
