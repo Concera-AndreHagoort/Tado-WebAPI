@@ -75,7 +75,7 @@ try {
     $indexes=$db->query('SHOW INDEX FROM provider_accounts')->fetchAll(PDO::FETCH_ASSOC);
     $unique=array_values(array_filter($indexes,static fn($i)=>$i['Key_name']==='uq_tenant_hap_bridge' && !(int)$i['Non_unique']));
     if (count($unique)!==2) throw new RuntimeException('Missing unique HAP bridge index');
-    echo "Required schema present for 0.5.18-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
+    echo "Required schema present for 0.5.20-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException

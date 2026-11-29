@@ -176,7 +176,7 @@ async function tadoStatus() { const current = generation, sequence = ++providerS
     if(!enabled) $('tado-link').hidden=true;
     $('tado-refresh').disabled = !enabled || !d.connected || d.quota_used >= d.quota_limit;
     $('tado-force').disabled = !enabled || !d.connected || !d.allow_force_discovery || d.quota_used >= d.quota_limit;
-    $('tado-disconnect').hidden = !d.connected;
+    $('tado-disconnect').hidden = !d.connected && !d.authorization_pending;
 }
 catch (e) {
     if (current === generation && sequence === providerSequence)
@@ -706,7 +706,7 @@ function renderProviderCards(){
         if(userRole==='admin'){
             const actionButton=(label,action,cls='')=>{const b=node('button',label,cls);b.type='button';b.onclick=async()=>{if(busy||homeSaving)return;providerAccount=a.id;$('provider-account').value=a.id;$('tado-link').hidden=true;$('tado-message').textContent='';$('tado-data').textContent='';await tadoStatus();if(providerAccount!==a.id||busy||!sessionActive)return;const target=$('tado-'+action);if(!target.disabled&&!target.hidden){const current=generation;await target.onclick();if(current===generation)$('provider-feedback').textContent=$('tado-message').textContent;}};return b;};
             const manage=node('button','Manage','page-secondary');manage.onclick=async()=>{if(busy||homeSaving)return;providerAccount=a.id;$('provider-account').value=a.id;$('tado-link').hidden=true;$('tado-message').textContent='';$('tado-data').textContent='';await tadoStatus();if(!sessionActive||providerAccount!==a.id)return;providerForm('manage',a);};actions.append(manage);const enabled=a.enabled!==false;const toggle=node('button',enabled?'Disable':'Enable','page-secondary');toggle.type='button';toggle.onclick=()=>changeProviderEnabled(a.id,!enabled);actions.append(toggle);
-            if(!a.connected&&!local&&String(a.id)!=='1') {const remove=node('button','Remove','provider-danger');remove.onclick=async()=>{if(busy||hapBusy||!confirm('Remove unused provider '+a.name+'?'))return;busy=true;try{await request('/api/v1/providers/'+encodeURIComponent(a.id),'DELETE');await tadoStatus();$('provider-feedback').textContent='Provider removed';}catch(e){$('provider-feedback').textContent=e.message;}finally{busy=false;}};actions.append(remove);}
+            if(a.can_remove!==false&&!status?.authorization_pending&&!a.connected&&!local&&String(a.id)!=='1') {const remove=node('button','Remove','provider-danger');remove.onclick=async()=>{if(busy||hapBusy||!confirm('Remove unused provider '+a.name+'?'))return;busy=true;try{await request('/api/v1/providers/'+encodeURIComponent(a.id),'DELETE');await tadoStatus();$('provider-feedback').textContent='Provider removed';}catch(e){$('provider-feedback').textContent=e.message;}finally{busy=false;}};actions.append(remove);}
             if(bridges.length>1){const repair=node('button','Separate bridges','page-secondary');repair.onclick=async()=>{if(busy||hapBusy||!confirm('Create separate providers for the associated bridges? Existing pairing credentials will be retained.'))return;busy=true;try{await request('/api/v1/providers/hap/reconcile','POST');await tadoStatus();$('provider-feedback').textContent='Bridge associations updated';}catch(e){$('provider-feedback').textContent=e.message;}finally{busy=false;}};actions.append(repair);}
             if(a.connected){const disconnect=node('button','Disconnect','provider-danger');disconnect.onclick=async()=>{await manage.onclick();if(providerAccount===a.id && $('provider-dialog').open){$('tado-disconnect').onclick();}};const refresh=actionButton('↻ Refresh','refresh','page-primary');disconnect.disabled=!status||!!status.error;refresh.disabled=!enabled||!status||!!status.error||status.quota_used>=status.quota_limit;actions.append(disconnect,refresh);}else if(!localOnly){const connect=actionButton('Connect','start','page-primary');connect.onclick=async()=>{await manage.onclick();if(providerAccount===a.id&&!busy&&!$('tado-start').disabled)await $('tado-start').onclick();};connect.disabled=!enabled;actions.append(connect);}
         }details.append(actions);root.append(card);
@@ -714,6 +714,19 @@ function renderProviderCards(){
     if(!accounts.length)root.append(node('p','No provider accounts connected.','muted'));
 }
 
+/** Distinguish Cloud home registration from local observation; never infer radio pairing. */
+function deviceBridgeInfo(device, detailed=false) {
+    const box=node('div','','device-bridge-info');
+    const registered=device.cloud_home_bridges||[], sources=device.hap_sources||[];
+    if(device.type==='IB01'||(!registered.length&&!sources.length))return box;
+    box.append(node('small','Cloud home bridge: '+(registered.join(', ')||'Unknown')));
+    if(sources.length)for(const source of sources){
+        box.append(node('small','HAP: '+(source.bridge_serial||source.bridge_name||source.bridge_id)+(source.fresh?'':' · Last known')));
+        if(detailed&&source.observed_at)box.append(node('small','Last observed: '+new Date(source.observed_at*1000).toLocaleString()));
+    }else box.append(node('small','HAP: Not observed'));
+    if(device.bridge_association==='mismatch')box.append(node('small','Different Cloud and HAP bridges','provider-health-state'));
+    return box;
+}
 function renderDevices(home) {
     const container = $('device-list');
     const online = home.devices.filter(device => device.online === true).length;
@@ -727,6 +740,7 @@ function renderDevices(home) {
         const heading=node('div','','device-card-heading'),info=node('div'),name=names[device.type]??device.type??'Unknown device';
         info.append(node('h3',name),node('small',device.serial??'—'));if(device.room_name)info.append(node('small',device.room_name));else if(device.zones?.length>1)info.append(node('small',device.zones.map(z=>z.name).join(' · ')));else if(device.type==='IB01')info.append(node('small','Gateway'));
         const glyph=icon(device.type==='IB01'?'router':'thermometer',name);if(state==='Offline')glyph.classList.add('state-alert');heading.append(glyph,info,node('span','›','muted'));card.append(heading);
+        card.append(deviceBridgeInfo(device));
         const bottom=node('div','','device-card-status'),connection=node('span','','state-'+(state==='Offline'?'alert':state==='Online'?'normal':'unknown')),battery=node('span','','state-'+(lowBattery(device)?'warning':'unknown'));
         connection.append(icon(state==='Online'?'wifi':state==='Offline'?'wifi-off':'unknown',state),document.createTextNode(state.toUpperCase()));battery.append(icon(lowBattery(device)?'battery-low':'battery','Battery'),document.createTextNode(device.battery??'—'));bottom.append(connection,battery);card.append(bottom);
         if(device.connection_at){const stamp=new Date(device.connection_at);if(Number.isFinite(stamp.getTime()))card.title='Last connection: '+stamp.toLocaleString();}
@@ -1135,7 +1149,7 @@ function renderEntityControl(kind, entity) {
     panel.dataset.snapshot = JSON.stringify(entity);
     $('entity-dialog').classList.toggle('zone-detail',kind==='zone');
     if (kind === 'zone') renderThermostat(panel, entity);
-    else panel.append(node('p', 'Serial: ' + entity.serial), node('p', 'Connectivity: ' + (entity.online === true ? 'Online' : entity.online === false ? 'Offline' : 'Unknown')), node('p', 'Battery: ' + (entity.battery ?? 'Unknown')));
+    else panel.append(node('p', 'Serial: ' + entity.serial), node('p', 'Connectivity: ' + (entity.online === true ? 'Online' : entity.online === false ? 'Offline' : 'Unknown')), node('p', 'Battery: ' + (entity.battery ?? 'Unknown')), deviceBridgeInfo(entity,true));
 }
 
 function refreshOpenEntity(homes, force, command) {
@@ -1420,7 +1434,7 @@ async function hapRead(b,cached=false){
     if(hapBusy||busy||providerMode==='add')return;
     hapBusy=true;const current=generation,path=hapPath();$('hap-message').textContent='Reading accessories…';$('hap-raw').hidden=true;$('hap-measurements').replaceChildren();
     try{const {data}=await rawRequest(path,'POST',{action:cached?'snapshot':'read',id:b.id});if(current!==generation||path!==hapPath()||!$('provider-dialog').open)return;
-        const root=$('hap-measurements');root.append(node('h3',b.name||b.id));
+        const root=$('hap-measurements');root.append(node('h3',data.bridge_name||b.name||b.id));
         if(data.observed_at)root.append(node('small','Last read: '+new Date(data.observed_at*1000).toLocaleString()));
         for(const a of data.accessories||[]){const card=node('div','','hap-reading');card.append(node('strong',a.cloud_matches?.length===1&&a.cloud_matches[0].zones?.length===1?a.cloud_matches[0].zones[0].name:a.name||a.serial||'Accessory '+a.aid));if(a.serial)card.append(node('small',a.serial+(a.firmware?' · Firmware '+a.firmware:'')));if(a.cloud_matches?.length===1)card.append(node('small',a.cloud_matches[0].zones.map(z=>z.name).join(' · ')));if(a.missing||a.observed_at&&Date.now()/1000-a.observed_at>300)card.append(node('small','Last known data · stale'));if(a.observed_at)card.append(node('small',new Date(a.observed_at*1000).toLocaleString()));const metrics=node('div','','provider-stats');for(const [key,label,unit] of [['temperature','Temperature',' °C'],['target_temperature','Target',' °C'],['humidity','Humidity','%'],['heating_state','Heating state',''],['target_state','Target state',''],['battery','Battery','%']]){if(a[key]===undefined||a[key]===null)continue;const item=node('div');const value=['heating_state','target_state'].includes(key)?({0:'Off',1:'Heating',2:'Cooling'})[a[key]]??'Unknown':String(a[key])+unit;item.append(node('strong',value),node('small',label));metrics.append(item);}card.append(metrics);root.append(card);}
         $('hap-data').textContent=JSON.stringify(data,null,2);$('hap-raw').hidden=false;$('hap-raw').open=false;$('hap-message').textContent=(data.error?'Last read failed; showing last known data. ': '')+(data.accessories?.length?'Accessory measurements received':'No supported accessory measurements returned');

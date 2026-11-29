@@ -11,4 +11,17 @@ check(HapInventory::merge($inv,[$a],1300,true)['homes'][0]['zones'][0]['temperat
 check(HapInventory::merge($inv,[$a,$a],1000,true)['homes'][0]['zones'][0]['temperature']===18,'Duplicate fallback');
 $inv['homes'][0]['zones'][0]['temperature_at']='1970-01-01T00:16:30Z';
 check(HapInventory::merge($inv,[$a],1000,true)['homes'][0]['zones'][0]['temperature']===18,'Newer cloud wins');
-echo "HAP merge tests passed\n";
+$inv['homes'][0]['devices'][]=['serial'=>'IB1','type'=>'IB01'];
+$a['bridge_id']='aa:bb:cc:dd:ee:ff'; $a['bridge_serial']='IB2';
+$d=HapInventory::merge($inv,[$a],1000)['homes'][0]['devices'][0];
+check($d['cloud_home_bridges']===['IB1'] && $d['bridge_association']==='mismatch','Cross-home bridge mismatch');
+check($d['hap_sources'][0]['bridge_serial']==='IB2' && $d['hap_sources'][0]['fresh'],'Reporting bridge retained');
+$b=$a; $b['bridge_serial']='IB1';
+check(HapInventory::merge($inv,[$b],1000)['homes'][0]['devices'][0]['bridge_association']==='match','Matching bridge');
+check(HapInventory::merge($inv,[$a],1300)['homes'][0]['devices'][0]['bridge_association']==='unknown','Stale source not treated as mismatch');
+$b['bridge_id']='11:22:33:44:55:66';
+$d=HapInventory::merge($inv,[$a,$b],1000,true)['homes'][0]['devices'][0];
+check(count($d['hap_sources'])===2 && !isset($d['hap']),'Multiple sources visible without choosing ambiguous measurements');
+check(HapInventory::bridgeSerial(['diagnostics'=>['original_accessories'=>[['aid'=>1,'services'=>[['type'=>'0000003E-0000-1000-8000-0026BB765291','characteristics'=>[['type'=>'00000030-0000-1000-8000-0026BB765291','value'=>'IB2']]]]]]]])==='IB2','Raw bridge identity');
+check(HapInventory::bridgeSerial(['bridge_name'=>'IB2'])===null,'Do not infer serial from name');
+echo "HAP merge and bridge association tests passed\n";

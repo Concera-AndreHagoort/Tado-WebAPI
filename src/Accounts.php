@@ -53,6 +53,16 @@ final class Accounts
         return array_values($homes);
     }
 
+    /** Cached inventory and expired authorization attempts are not active connections. */
+    public static function removalBlocker(array $row, int $now): ?string
+    {
+        if ((string)$row['account_id']==='1') return 'The default provider cannot be removed';
+        if (($row['connection_type']??'cloud')!=='cloud' || ($row['hap_bridge_id']??null)!==null) return 'Provider has a local HAP association';
+        if (($row['token_box']??'')!=='') return 'Disconnect the stored Cloud authorization first';
+        if (($row['pending_box']??'')!=='' && (int)($row['pending_until']??0)>$now) return 'Cancel the pending Cloud authorization first';
+        return null;
+    }
+
     /** Account membership is independent of the account selected for merged inventory. */
     public static function summaries(array $rows, ?array $config = null): array
     {
@@ -67,7 +77,7 @@ final class Accounts
                 }
             }
             $result[] = ['id'=>(string)$row['account_id'], 'name'=>$row['name'], 'connected'=>$connected, 'enabled'=>self::enabled($row),
-                'connection_type'=>$row['connection_type']??'cloud', 'hap_bridge_id'=>$row['hap_bridge_id']??null, 'cache_at'=>(int)$row['cache_at'], 'homes'=>array_values($homes)];
+                'can_remove'=>self::removalBlocker($row,time())===null, 'connection_type'=>$row['connection_type']??'cloud', 'hap_bridge_id'=>$row['hap_bridge_id']??null, 'cache_at'=>(int)$row['cache_at'], 'homes'=>array_values($homes)];
             if ($config !== null) {
                 $health=ProviderHealth::describe($row,$config['daily_request_limit'],time(),ProviderHealth::read((string)$row['tenant_id'],(string)$row['account_id']),$config['minimum_refresh_interval']);
                 if (!$config['enabled'] && $connected) { $health['status']='disabled'; $health['reason']='Provider disabled in configuration.'; $health['next_refresh_at']=null; $health['retry_is_monitoring_only']=false; }

@@ -693,3 +693,7 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .provider-card-details[hidden] {display:none;}
 .hap-reading {background:var(--panel);border-radius:12px;padding:12px;margin:8px 0;display:grid;gap:8px;}
 .hap-reading .provider-stats {grid-template-columns:repeat(auto-fit,minmax(86px,1fr));}
+
+.device-bridge-info { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.device-bridge-info:empty { display: none; }
+.device-bridge-info small { display: block; }

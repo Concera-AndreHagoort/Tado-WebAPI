@@ -1,3 +1,15 @@
+# 0.5.20-dev
+
+- Display Cloud home bridge and local HAP reporting bridges separately in Devices and device details.
+- Report association differences without changing Cloud assignments or pairing. Include last known sources and observation times.
+- Read physical bridge serial from original HAP accessory identity; prefer bridge display name in measurement popup.
+- Preserve existing measurement selection and ambiguous-source fallback. No schema changes.
+
+# 0.5.19-dev
+
+- Permit removal of disconnected Cloud providers with cached inventory or expired authorization attempts. Protect active authorization, pending authorization, local pairings and the reserved default provider. Report specific refusal reasons.
+- No database migration or HAP changes.
+
 # 0.5.18-dev
 
 - Persist Cloud/HAP provider type and bridge identity (migration 011).

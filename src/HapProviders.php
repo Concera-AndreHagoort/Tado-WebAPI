@@ -55,19 +55,23 @@ final class HapProviders
         });
     }
 
-    /** Only remove empty, unpaired records. Never delete a live authorization or pairing. */
+    /** Only remove disconnected, unpaired Cloud records. Never delete a live authorization or pairing. */
     public static function remove(\PDO $db,string $tenant,string $id): void
     {
         self::lock($db,$tenant,static function() use($db,$tenant,$id) {
             $rows=array_column(Accounts::rows($db,$tenant),null,'account_id');
             $row=$rows[$id]??null;
-            if (!$row || !self::emptyCloud($row) || !empty($row['hap_bridge_id'])) throw new \DomainException('Only unused providers can be removed. Disconnect the provider first.');
+            if (!$row) throw new \DomainException('Provider not found');
+            $now=time();
+            $reason=Accounts::removalBlocker($row,$now);
+            if ($reason !== null) throw new \DomainException($reason);
             // Fail closed if local credentials cannot be checked on a HAP installation.
             if (is_dir('/var/lib/climate-gateway/hap') || is_file('/etc/systemd/system/climate-gateway-hap.service') || file_exists('/run/climate-gateway-hap/control.sock')) {
                 foreach (Hap::call($tenant,'0',['action'=>'accounts']) as $b) if ((string)$b['account_id']===$id) throw new \DomainException('Provider has a local pairing');
             }
-            $q=$db->prepare('DELETE FROM provider_accounts WHERE tenant_id=? AND account_id=? AND token_box IS NULL AND pending_box IS NULL AND hap_bridge_id IS NULL');
-            $q->execute([$tenant,$id]);
+            $q=$db->prepare("DELETE FROM provider_accounts WHERE tenant_id=? AND account_id=? AND account_id<>1 AND (token_box IS NULL OR OCTET_LENGTH(token_box)=0) AND (pending_box IS NULL OR OCTET_LENGTH(pending_box)=0 OR pending_until<=?) AND connection_type='cloud' AND hap_bridge_id IS NULL");
+            $q->execute([$tenant,$id,$now]);
+            if ($q->rowCount() !== 1) throw new \DomainException('Provider changed; refresh and try again');
         });
     }
 }
