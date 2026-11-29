@@ -609,7 +609,7 @@ function renderDevices(home) {
     for(const device of home.devices){
         const state=device.online===true?'Online':device.online===false?'Offline':'Unknown',card=node('article','','room device-card');
         const heading=node('div','','device-card-heading'),info=node('div'),name=names[device.type]??device.type??'Unknown device';
-        info.append(node('h3',name),node('small',device.serial??'—'));if(device.room_name)info.append(node('small',device.room_name));else if(device.type==='IB01')info.append(node('small','Gateway'));
+        info.append(node('h3',name),node('small',device.serial??'—'));if(device.room_name)info.append(node('small',device.room_name));else if(device.zones?.length>1)info.append(node('small',device.zones.map(z=>z.name).join(' · ')));else if(device.type==='IB01')info.append(node('small','Gateway'));
         const glyph=icon(device.type==='IB01'?'router':'thermometer',name);if(state==='Offline')glyph.classList.add('state-alert');heading.append(glyph,info,node('span','›','muted'));card.append(heading);
         const bottom=node('div','','device-card-status'),connection=node('span','','state-'+(state==='Offline'?'alert':state==='Online'?'normal':'unknown')),battery=node('span','','state-'+(lowBattery(device)?'warning':'unknown'));
         connection.append(icon(state==='Online'?'wifi':state==='Offline'?'wifi-off':'unknown',state),document.createTextNode(state.toUpperCase()));battery.append(icon(lowBattery(device)?'battery-low':'battery','Battery'),document.createTextNode(device.battery??'—'));bottom.append(connection,battery);card.append(bottom);

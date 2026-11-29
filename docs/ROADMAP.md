@@ -13,7 +13,8 @@ The original roadmap remains the source of long-term objectives. The new archite
 | 0.5.3 | Approved compact thermostat layout and 1-4 hour conditional temperature forecasts |
 | 0.5.4 | Unified Trend, Performance, Configuration and Audit visual design |
 | Future 0.5.x | Tado X / Matter feasibility (deferred) |
-| 0.5.5 | Unified main-page visual design; stabilization and acceptance follow |
+| 0.5.5 | Unified main-page visual design; accepted by user |
+| 0.5.6 | Stabilization and device-room relationships |
 | 0.6.x | Advanced analytics: TIR, PID-like KPIs, availability, relationships, trends, diagnostics, reporting |
 | 0.7.x | Multi-user and multi-tenant administration, granular permissions, named API clients |
 | 0.8.x | Tado X, Matter/Thread, local-first and hybrid provider integration |

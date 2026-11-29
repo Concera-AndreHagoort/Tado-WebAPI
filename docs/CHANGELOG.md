@@ -132,3 +132,10 @@ Added time-weighted regulation and observed connectivity reliability metrics. No
 ## 0.5.5-dev
 - Unified main navigation, dashboard and device cards, overview counts, provider cards, global audit cards and API Explorer.
 - Existing detail popup design and backend behavior retained.
+
+## 0.5.6-dev
+
+- Stabilization following successful user acceptance of 0.5.5-dev.
+- Project provider-reported device-to-zone membership into cached inventory and public device reads; display known room names on device cards, including multiple memberships.
+- Add regression coverage for duplicate, missing, removed and cross-home membership and read-only device policy.
+- Preserve approved main-page and popup designs; no schema migration or new provider requests.

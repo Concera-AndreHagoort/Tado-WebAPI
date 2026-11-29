@@ -8,14 +8,14 @@ with sync_playwright() as p:
  browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
  for theme,width,height in [('dark',1280,1450),('light',1280,1450),('dark',390,844)]:
   page=browser.new_page(viewport={'width':width,'height':height});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-  page.set_content((root/'app.html').read_text().replace('<link href="/style.css?v=0.5.5-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.5-dev">','<script>'))
+  page.set_content((root/'app.html').read_text().replace('<link href="/style.css?v=0.5.6-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.6-dev">','<script>'))
   page.add_style_tag(content=(root/'style.css').read_text());page.evaluate("() => {window.fetch=async()=>({ok:false,status:401,json:async()=>({title:'mock'})});}")
   page.add_script_tag(content=(root/'app.js').read_text())
   page.evaluate('''async(theme)=>{
    document.documentElement.dataset.theme=theme; advanced=true;userRole='admin';sessionActive=true;authUI(true);applyMode();
    const now=Math.floor(Date.now()/1000),stamp=new Date().toISOString();
    const room=(id,name,temp,target,humidity,state)=>({id,name,temperature:temp,target_temperature:target,humidity,temperature_at:stamp,humidity_at:stamp,connectivity:state==='offline'?'OFFLINE':'ONLINE',power:state==='off'?'OFF':'ON',heating_demand:state==='heat'?32:0,control_enabled:true});
-   const a={id:'1',name:'Vossenhol 18 - Etage 0',zones:[room('z1','0 - Woonkamer',19.6,20,43,'heat'),room('z2','0 - Keuken',18.4,19,46,'heat'),room('z3','0 - Bijkeuken',25.4,null,65,'offline'),room('z4','0 - Garage',3.3,null,69,'off'),room('z5','1 - Kamer Lucas',18.9,null,46,'off'),room('z6','1 - Kamer Sterre',19.8,null,45,'off'),room('z7','1 - Kamer M&A',18.5,null,45,'off'),room('z8','1 - Badkamer',22.8,21,39,'idle'),room('z9','1 - Badkamer radiator',22.9,22,38,'idle'),room('z10','2 - Zolder',19.4,null,44,'off')],devices:[{serial:'SU00000001',type:'SU02',online:true,battery:'NORMAL'},{serial:'RU00000002',type:'VA02',online:true,battery:'NORMAL'},{serial:'SU00000003',type:'SU02',online:false,battery:'LOW'},{serial:'IB00000004',type:'IB01',online:true,battery:null}]};
+   const a={id:'1',name:'Vossenhol 18 - Etage 0',zones:[room('z1','0 - Woonkamer',19.6,20,43,'heat'),room('z2','0 - Keuken',18.4,19,46,'heat'),room('z3','0 - Bijkeuken',25.4,null,65,'offline'),room('z4','0 - Garage',3.3,null,69,'off'),room('z5','1 - Kamer Lucas',18.9,null,46,'off'),room('z6','1 - Kamer Sterre',19.8,null,45,'off'),room('z7','1 - Kamer M&A',18.5,null,45,'off'),room('z8','1 - Badkamer',22.8,21,39,'idle'),room('z9','1 - Badkamer radiator',22.9,22,38,'idle'),room('z10','2 - Zolder',19.4,null,44,'off')],devices:[{serial:'SU00000001',type:'SU02',online:true,battery:'NORMAL',room_name:'0 - Woonkamer',zones:[{id:'z1',name:'0 - Woonkamer'}]},{serial:'RU00000002',type:'VA02',online:true,battery:'NORMAL'},{serial:'SU00000003',type:'SU02',online:false,battery:'LOW'},{serial:'IB00000004',type:'IB01',online:true,battery:null}]};
    const b={id:'2',name:'Vossenhol 18 - Etage 1',zones:[room('z11','Kamer 1',21.6,18,null,'idle')],devices:[{serial:'SU00000005',type:'SU02',online:true,battery:'NORMAL'}]};
    const c={id:'3',name:'Vossenhol 18 - Zolder',zones:[room('z12','Kamer 1',21.9,18,39,'idle')],devices:[{serial:'SU00000006',type:'SU02',online:true,battery:'NORMAL'}]};
    const homes=[a,b,c], accounts=[{id:'1',name:'Tado — Primary',connected:true,cache_at:now,homes:[a,b,c].map(({id,name})=>({id,name}))},{id:'2',name:'Tado — Secondary',connected:true,cache_at:now,homes:[{id:'2',name:b.name}]}];
@@ -28,7 +28,9 @@ with sync_playwright() as p:
    if width<500:page.locator('#mobile-menu').click()
    page.locator(f'#navigation [data-page={name}]').click()
    if name=='dashboard':expect(page.locator('#inventory .zone-tile')).to_have_count(12)
-   if name=='devices':expect(page.locator('#device-list .device-card')).to_have_count(6)
+   if name=='devices':
+    expect(page.locator('#device-list .device-card')).to_have_count(6)
+    expect(page.locator('#device-list .device-card').first).to_contain_text('0 - Woonkamer')
    if name=='providers':expect(page.locator('#provider-cards .provider-card')).to_have_count(2)
    if name=='audit':expect(page.locator('#audit-events .audit-card')).to_have_count(3)
    if name=='api':page.locator('#endpoint').select_option('/api/v1/zones');page.locator('#execute').click();expect(page.locator('#response')).to_contain_text('Woonkamer');assert page.evaluate("JSON.parse(document.getElementById('response').textContent).data.length===10")

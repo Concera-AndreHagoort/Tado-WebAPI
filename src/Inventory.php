@@ -19,7 +19,15 @@ final class Inventory
         $homes = [];
         foreach ($discovery['homes'] ?? [] as $home) {
             $zones = [];
+            $deviceZones = [];
             foreach ($home['zones'] ?? [] as $zone) {
+                // Provider-reported membership only; never infer from device type or name.
+                foreach ($zone['devices'] ?? [] as $member) {
+                    $serial = $member['serialNo'] ?? null;
+                    if (!is_string($serial) || $serial === '') continue;
+                    $id = 'tado_gen1:' . $home['id'] . ':' . $zone['id'];
+                    $deviceZones[$serial][$id] = ['id' => $id, 'name' => $zone['name']];
+                }
                 $state = $home['zone_states'][$zone['id']] ?? [];
                 $sensor = $state['sensorDataPoints'] ?? [];
                 $zones[] = [
@@ -43,8 +51,12 @@ final class Inventory
             }
             $devices = [];
             foreach ($home['devices'] ?? [] as $device) {
+                $serial = $device['serialNo'] ?? null;
+                $memberships = is_string($serial) ? array_values($deviceZones[$serial] ?? []) : [];
                 $devices[] = [
-                    'serial' => $device['serialNo'] ?? null,
+                    'serial' => $serial,
+                    'zones' => $memberships,
+                    'room_name' => count($memberships) === 1 ? $memberships[0]['name'] : null,
                     'type' => $device['deviceType'] ?? null,
                     'online' => $device['connectionState']['value'] ?? null,
                     'battery' => $device['batteryState'] ?? null,

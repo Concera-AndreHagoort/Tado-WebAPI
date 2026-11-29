@@ -38,3 +38,23 @@ $projected = Climate\Inventory::project(['homes'=>$merged],123);
 if ($projected['homes'][0]['zones'][0]['temperature'] !== 19.5 || !$projected['homes'][0]['zones'][0]['temperature_retained'] || $projected['homes'][0]['zones'][0]['connectivity'] !== null || $projected['homes'][0]['zones'][1]['temperature'] !== null || $projected['homes'][1]['zones'][0]['temperature'] !== null) throw new RuntimeException('Inventory retention isolation failed');
 if (Climate\Inventory::retainInventory([], $homes) !== []) throw new RuntimeException('Removed homes resurrected');
 echo "Sensor retention tests passed\n";
+
+// Membership is explicit, scoped to the home and deduplicated by zone ID.
+$member = ['serialNo'=>'A'];
+$fixture = ['homes'=>[
+    ['id'=>1,'name'=>'First','zones'=>[
+        ['id'=>2,'name'=>'Living room','devices'=>[$member,$member,['serialNo'=>'B']]],
+        ['id'=>3,'name'=>'Kitchen','devices'=>[$member]],
+    ],'devices'=>[$member,['serialNo'=>'B'],['serialNo'=>'C']]],
+    ['id'=>4,'name'=>'Second','zones'=>[['id'=>2,'name'=>'Other']],'devices'=>[$member]],
+]];
+$result = Climate\Inventory::project($fixture,123);
+$devices = Climate\Inventory::entities($result,'devices');
+if ($devices[0]['zones'] !== [['id'=>'tado_gen1:1:2','name'=>'Living room'],['id'=>'tado_gen1:1:3','name'=>'Kitchen']] || $devices[0]['room_name'] !== null) throw new RuntimeException('Multiple device memberships failed');
+if ($devices[1]['room_name'] !== 'Living room' || count($devices[1]['zones']) !== 1) throw new RuntimeException('Single device membership failed');
+foreach ([$devices[2],$devices[3]] as $device) if ($device['zones'] !== [] || $device['room_name'] !== null) throw new RuntimeException('Unknown or cross-home membership failed');
+foreach ($devices as $device) if ($device['control_enabled'] !== false) throw new RuntimeException('Device read-only policy changed');
+unset($fixture['homes'][0]['zones'][0]['devices']);
+$updated = Climate\Inventory::project($fixture,124)['homes'][0]['devices'];
+if ($updated[0]['room_name'] !== 'Kitchen' || $updated[1]['room_name'] !== null) throw new RuntimeException('Removed device membership retained');
+echo "Device room membership tests passed\n";
