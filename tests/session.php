@@ -8,4 +8,8 @@ foreach (['HTTPS','HTTP_ORIGIN','HTTP_X_CLIMATE_CSRF'] as $k) {
     $bad=$s; unset($bad[$k]);
     if (BrowserSession::sameOrigin($bad)) throw new RuntimeException('Missing '.$k);
 }
+foreach (['null','https://other.test','http://example.test',''] as $origin) {
+    if (BrowserSession::sameOrigin(array_replace($s,['HTTP_ORIGIN'=>$origin]))) throw new RuntimeException('Invalid origin accepted');
+}
+if (BrowserSession::sameOrigin(array_replace($s,['HTTP_X_CLIMATE_CSRF'=>'0']))) throw new RuntimeException('Invalid CSRF accepted');
 echo "Session policy tests passed\n";

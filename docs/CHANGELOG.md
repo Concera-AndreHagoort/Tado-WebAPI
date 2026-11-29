@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.9-dev
+- Use origin-only referrers for modifying browser requests, preserving strict server-side origin and CSRF checks.
+- Restrict API fetches to same-origin and reject redirects. Keep no-referrer for reads and document navigation.
+- No schema or visual changes.
+
 ## 0.5.8-dev
 - Include home_id and home_name in nested zone and device objects as well as flat read endpoints. Preserve all existing fields, IDs, forecasts and hierarchy.
 - No UI, configuration or schema changes.

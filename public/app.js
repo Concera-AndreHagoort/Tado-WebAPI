@@ -31,7 +31,7 @@ async function connect(value) { resetAuth(); key = value.trim(); $('key').value 
     } catch (error) { if (current === generation) { resetAuth(); $('status').textContent = error.message; } }
 }
 /** Execute an authenticated API request and collect response metadata. */
-async function rawRequest(path, method = 'GET', body) { const requestGeneration = generation; const started = performance.now(); const r = await fetch(path, { method, referrerPolicy: 'no-referrer', cache: 'no-store', credentials: 'same-origin', headers: { ...(key ? { Authorization: 'Bearer ' + key } : {}), 'X-Climate-CSRF': '1', 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); const j = await r.json(); if (!r.ok) {
+async function rawRequest(path, method = 'GET', body) { const requestGeneration = generation; const started = performance.now(); const r = await fetch(path, { method, mode: 'same-origin', redirect: 'error', referrerPolicy: method.toUpperCase() === 'GET' || method.toUpperCase() === 'HEAD' ? 'no-referrer' : 'strict-origin', cache: 'no-store', credentials: 'same-origin', headers: { ...(key ? { Authorization: 'Bearer ' + key } : {}), 'X-Climate-CSRF': '1', 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); const j = await r.json(); if (!r.ok) {
     if (r.status === 401 && sessionActive && requestGeneration === generation) { resetAuth(); $('status').textContent = 'Session expired; please connect again'; }
     const e = Error(j.title || 'Request failed');
     e.payload = j;

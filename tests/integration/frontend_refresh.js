@@ -105,3 +105,13 @@ vm.runInContext("let generation=1, providerSequence=0, inventorySequence=0, home
     allowed=false;legend.children=[];vm.runInContext('trendVisible.audit=true;drawTrendAudit(report,ctx,x=>x-100,0,20,legend)',context);assert.equal(legend.children.length,0);assert.equal(list.children.length,0);
     console.log('Trend audit marker, range, visibility and permission tests passed');
 })();
+
+// Verify actual fetch options, not merely the request wrapper.
+(async()=>{
+    const sent=[];
+    const c=vm.createContext({performance:{now:()=>0},fetch:async(path,opts)=>{sent.push([path,opts]);return {ok:true,status:200,json:async()=>({data:{}})};}});
+    vm.runInContext("let generation=1,key='test-only',sessionActive=false;\n"+section('async function rawRequest(', '/** Refresh cached'),c);
+    for(const method of ['GET','POST','PUT','PATCH','DELETE','HEAD']) await vm.runInContext(`rawRequest('/api/v1/session','${method}')`,c);
+    for(const [,o] of sent){assert.equal(o.mode,'same-origin');assert.equal(o.redirect,'error');assert.equal(o.credentials,'same-origin');assert.equal(o.headers['X-Climate-CSRF'],'1');assert.equal(o.referrerPolicy,['GET','HEAD'].includes(o.method)?'no-referrer':'strict-origin');}
+    console.log('Browser request policy tests passed');
+})().catch(e=>{console.error(e);process.exitCode=1;});
