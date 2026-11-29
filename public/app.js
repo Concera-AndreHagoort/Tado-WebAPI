@@ -372,6 +372,7 @@ function icon(name, label) {
         settings: 'M4 6h16 M4 12h16 M4 18h16 M8 4v4 M16 10v4 M10 16v4',
         chart: 'M3 3v18h18 M6 15l5-5 4 3 6-7',
         layers: 'M12 3 2 9l10 6 10-6-10-6 M2 13l10 6 10-6 M2 17l10 6 10-6',
+        warning: 'M12 3 2 21h20Z M12 9v5 M12 17h.01',
         unknown: 'M9 8a3 3 0 1 1 5 2c-2 1-2 2-2 4 M12 19h.01'
     };
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -720,12 +721,22 @@ function deviceBridgeInfo(device, detailed=false) {
     const box=node('div','','device-bridge-info');
     const registered=device.cloud_home_bridges||[], sources=device.hap_sources||[];
     if(device.type==='IB01'||(!registered.length&&!sources.length))return box;
-    box.append(node('small','Cloud home bridge: '+(registered.join(', ')||'Unknown')));
+    const bridgeChip=(glyph,label,value)=>{
+        const chip=node('small','','device-bridge-chip');
+        chip.append(icon(glyph,label),node('span',label+': ','device-bridge-label'),node('strong',value));
+        return chip;
+    };
+    box.append(bridgeChip('cloud','Cloud home bridge',registered.join(', ')||'Unknown'));
     if(sources.length)for(const source of sources){
-        box.append(node('small','HAP: '+(source.bridge_serial||source.bridge_name||source.bridge_id)+(source.fresh?'':' · Last known')));
+        box.append(bridgeChip('layers','HAP',(source.bridge_serial||source.bridge_name||source.bridge_id)+(source.fresh?'':' · Last known')));
         if(detailed&&source.observed_at)box.append(node('small','Last observed: '+new Date(source.observed_at*1000).toLocaleString()));
-    }else box.append(node('small','HAP: Not observed'));
-    if(device.bridge_association==='mismatch')box.append(node('small','Different Cloud and HAP bridges','provider-health-state'));
+    }else box.append(bridgeChip('layers','HAP','Not observed'));
+    if(device.bridge_association==='mismatch'){
+        const notice=node('small','','device-bridge-mismatch state-warning');
+        notice.append(icon('warning','Bridge association'),document.createTextNode(detailed?'Different Cloud and HAP bridges':'Bridge mismatch'));
+        notice.title='Different Cloud and HAP bridges; not necessarily a communication fault.';
+        box.append(notice);
+    }
     return box;
 }
 function renderDevices(home) {
@@ -740,7 +751,7 @@ function renderDevices(home) {
         const state=device.online===true?'Online':device.online===false?'Offline':'Unknown',card=node('article','','room device-card');
         const heading=node('div','','device-card-heading'),info=node('div'),name=names[device.type]??device.type??'Unknown device';
         info.append(node('h3',name),node('small',device.serial??'—'));if(device.room_name)info.append(node('small',device.room_name));else if(device.zones?.length>1)info.append(node('small',device.zones.map(z=>z.name).join(' · ')));else if(device.type==='IB01')info.append(node('small','Gateway'));
-        const glyph=icon(device.type==='IB01'?'router':'thermometer',name);if(state==='Offline')glyph.classList.add('state-alert');heading.append(glyph,info,node('span','›','muted'));card.append(heading);
+        const glyph=icon(device.type==='IB01'?'router':'thermometer',name);if(state==='Offline')glyph.classList.add('state-alert');const emblem=node('span','','device-emblem');emblem.append(glyph);heading.append(emblem,info,node('span','›','device-chevron'));card.append(heading);
         card.append(deviceBridgeInfo(device));
         const bottom=node('div','','device-card-status'),connection=node('span','','state-'+(state==='Offline'?'alert':state==='Online'?'normal':'unknown')),battery=node('span','','state-'+(lowBattery(device)?'warning':'unknown'));
         connection.append(icon(state==='Online'?'wifi':state==='Offline'?'wifi-off':'unknown',state),document.createTextNode(state.toUpperCase()));battery.append(icon(lowBattery(device)?'battery-low':'battery','Battery'),document.createTextNode(device.battery??'—'));bottom.append(connection,battery);card.append(bottom);

@@ -701,3 +701,23 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 #prediction-settings summary { cursor:pointer; font-weight:600; margin-bottom:.7rem; }
 #prediction-settings input[type=checkbox] { width:auto; margin-right:.4rem; }
 #trend-legend .trend-trend_power_demand { color:#319d83; }
+
+/* Compact device cards: consistent spacing, readable bridge metadata and quiet status indicators. */
+#device-list .device-card { display:flex; flex-direction:column; gap:12px; border:1px solid var(--line); border-radius:14px; padding:16px; min-width:0; }
+.device-card-heading { align-items:center; gap:12px; }
+.device-emblem { display:grid; place-items:center; flex:0 0 42px; height:42px; border-radius:10px; background:var(--bg); color:var(--accent); }
+.device-emblem .status-icon { width:25px; height:25px; }
+.device-card-heading > div { gap:3px; }
+.device-card-heading h3 { font-size:.96rem; }
+.device-chevron { color:var(--muted); font-size:1.4rem; line-height:1; align-self:flex-start; }
+.device-bridge-info { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.device-bridge-info:empty { display:none; }
+.device-bridge-info .device-bridge-chip, .device-bridge-info .device-bridge-mismatch { display:flex; flex-wrap:wrap; align-items:center; gap:4px; min-width:0; max-width:100%; padding:5px 8px; border-radius:8px; background:var(--bg); font-size:.72rem; line-height:1.4; }
+.device-bridge-chip .status-icon,.device-bridge-mismatch .status-icon { width:14px; height:14px; }
+.device-bridge-chip { color:var(--muted); }
+.device-bridge-chip strong { color:var(--ink); font-weight:600; overflow-wrap:anywhere; min-width:0; }
+.device-bridge-info .device-bridge-mismatch { background:color-mix(in srgb, currentColor 9%, var(--panel)); }
+.device-card-status { margin-top:auto; padding-top:10px; }
+.device-card-status > span { background:var(--bg); padding:4px 8px; border-radius:8px; }
+.device-card-status .status-icon { width:16px; height:16px; }
+@media(max-width:440px) { #device-list .device-card { padding:12px; gap:10px; } }

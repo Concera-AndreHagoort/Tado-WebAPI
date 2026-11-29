@@ -1,3 +1,8 @@
+# 0.5.22-dev
+
+- Refine device tiles with aligned icons, bridge metadata chips and compact status indicators.
+- No new database migration or control changes.
+
 # 0.5.21-dev
 
 - Configurable per-zone forecast and independent power demand settings.
