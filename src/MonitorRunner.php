@@ -71,6 +71,7 @@ final class MonitorRunner
                 self::transition($stateDir,"$tenant-$id",'',$log);
                 if ($file !== null && is_file($file) && !@unlink($file)) $log("WARNING: Cannot clear retry state for $label");
             } catch (\Throwable $error) {
+                if ($error instanceof ProviderDisabled) continue; // Paused after account selection.
                 $failed++;
                 self::transition($stateDir,"$tenant-$id","ERROR: Monitoring refresh failed for $label: " . self::reason($error),$log);
                 if ($file !== null && @file_put_contents($file, (string)($now + self::RETRY_SECONDS), LOCK_EX) === false) {

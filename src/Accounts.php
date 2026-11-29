@@ -5,6 +5,8 @@ namespace Climate;
 
 require_once __DIR__ . "/ProviderHealth.php";
 
+final class ProviderDisabled extends \DomainException {}
+
 /** Tenant-scoped provider connections and stable home routing. */
 final class Accounts
 {
@@ -13,6 +15,16 @@ final class Accounts
         $q = $db->prepare('SELECT * FROM provider_accounts WHERE tenant_id=? ORDER BY account_id');
         $q->execute([$tenant]);
         return $q->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    public static function enabled(array $row): bool
+    {
+        return (bool)($row['enabled'] ?? true);
+    }
+
+    public static function requireEnabled(array $row): void
+    {
+        if (!self::enabled($row)) throw new ProviderDisabled('Provider account disabled');
     }
 
     /** Choose the freshest connected account for each home, with deterministic ties. */
@@ -26,8 +38,12 @@ final class Accounts
                 $id = (string)$home['id'];
                 if (isset($homes[$id])) {
                     $at=(int)($home['_observed_at'] ?? $row['cache_at']);
-                    if ($homes[$id]['cache_at'] > $at || ($homes[$id]['cache_at']===$at && (int)$homes[$id]['account_id'] <= (int)$row['account_id'])) continue;
+                    $enabled = self::enabled($row);
+                    $existingEnabled = $homes[$id]['provider_enabled'];
+                    if ($existingEnabled && !$enabled) continue;
+                    if ($existingEnabled === $enabled && ($homes[$id]['cache_at'] > $at || ($homes[$id]['cache_at']===$at && (int)$homes[$id]['account_id'] <= (int)$row['account_id']))) continue;
                 }
+                $home['provider_enabled'] = self::enabled($row);
                 $home['account_id'] = (string)$row['account_id'];
                 $home['cache_at'] = (int)($home['_observed_at'] ?? $row['cache_at']);
                 $homes[$id] = $home;
@@ -50,7 +66,7 @@ final class Accounts
                     $homes[$id] = ['id'=>$id, 'name'=>$home['name'] ?? ''];
                 }
             }
-            $result[] = ['id'=>(string)$row['account_id'], 'name'=>$row['name'], 'connected'=>$connected,
+            $result[] = ['id'=>(string)$row['account_id'], 'name'=>$row['name'], 'connected'=>$connected, 'enabled'=>self::enabled($row),
                 'cache_at'=>(int)$row['cache_at'], 'homes'=>array_values($homes)];
             if ($config !== null) {
                 $health=ProviderHealth::describe($row,$config['daily_request_limit'],time(),ProviderHealth::read((string)$row['tenant_id'],(string)$row['account_id']),$config['minimum_refresh_interval']);
@@ -77,7 +93,10 @@ final class Accounts
     {
         if (!preg_match('/^tado_gen1:([0-9]+):([0-9]+)$/D',$zone,$m)) throw new \InvalidArgumentException('Invalid zone');
         foreach (self::homes($db,$tenant) as $home) {
-            if ((string)$home['id'] === $m[1]) return $home['account_id'];
+            if ((string)$home['id'] === $m[1]) {
+                if (!$home['provider_enabled']) throw new ProviderDisabled('Provider account disabled');
+                return $home['account_id'];
+            }
         }
         throw new \InvalidArgumentException('Unknown home');
     }
@@ -103,6 +122,21 @@ final class Accounts
         $q=$db->prepare('SELECT account_id FROM provider_accounts WHERE tenant_id=? AND account_id=?'); $q->execute([$tenant,$id]);
         if (!$q->fetchColumn()) throw new \InvalidArgumentException('Unknown provider account');
         $db->prepare('UPDATE provider_accounts SET name=? WHERE tenant_id=? AND account_id=?')->execute([trim($name),$tenant,$id]);
+    }
+
+    /** Serialize the pause transition with refresh, authorization and control. */
+    public static function setEnabled(\PDO $db, string $tenant, string $id, bool $enabled): void
+    {
+        $lock = 'cg-tado-' . $tenant;
+        $q=$db->prepare('SELECT GET_LOCK(?,5)'); $q->execute([$lock]);
+        if (!$q->fetchColumn()) throw new \DomainException('Tado account busy');
+        try {
+            $q=$db->prepare('SELECT account_id FROM provider_accounts WHERE tenant_id=? AND account_id=?'); $q->execute([$tenant,$id]);
+            if (!$q->fetchColumn()) throw new \InvalidArgumentException('Unknown provider account');
+            $db->prepare('UPDATE provider_accounts SET enabled=? WHERE tenant_id=? AND account_id=?')->execute([(int)$enabled,$tenant,$id]);
+        } finally {
+            $q=$db->prepare('SELECT RELEASE_LOCK(?)'); $q->execute([$lock]);
+        }
     }
 
     public static function hidden(\PDO $db, string $user): array

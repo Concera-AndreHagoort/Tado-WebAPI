@@ -73,7 +73,14 @@ final class Inventory
                     'connection_at' => $device['connectionState']['timestamp'] ?? null,
                 ];
             }
-            $homes[] = ['id' => (string) $home['id'], 'name' => $home['name'], 'zones' => $zones, 'devices' => $devices] + array_intersect_key($home,array_flip(['account_id','cache_at']));
+            if (array_key_exists('provider_enabled',$home)) {
+                foreach ($zones as &$zone) { $zone['provider_enabled']=$home['provider_enabled']; if (!$home['provider_enabled']) { $zone['data_stale']=true; $zone['control_enabled']=false; } }
+                unset($zone);
+                foreach ($devices as &$device) { $device['provider_enabled']=$home['provider_enabled']; if (!$home['provider_enabled']) $device['data_stale']=true; }
+                unset($device);
+            }
+            $homes[] = ['id' => (string) $home['id'], 'name' => $home['name'], 'zones' => $zones, 'devices' => $devices] + array_intersect_key($home,array_flip(['account_id','cache_at','provider_enabled']));
+            if (($home['provider_enabled'] ?? true) === false) $homes[array_key_last($homes)]['data_stale']=true;
         }
         return ['homes' => $homes, 'cache_at' => $cacheAt, 'read_only' => true];
     }

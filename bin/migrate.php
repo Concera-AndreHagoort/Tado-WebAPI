@@ -41,11 +41,26 @@ try {
         foreach (explode(';',file_get_contents(__DIR__.'/../migrations/009.sql')) as $statement) if (trim($statement)!=='') $db->exec($statement);
         $stage='verifying migration 009';
         if ($inspect()) throw new RuntimeException('Migration 009 incomplete');
-        echo "Migration 009 applied; required schema present for 0.5.12-dev.\n";
+        echo "Migration 009 applied.\n";
     } elseif ($missing) {
         echo "Migration 009 required: ".implode(', ',$missing).". Back up and quiesce old release before upgrading.\n";
         exit(in_array($mode,['--dry-run','--status'],true)?0:1);
-    } else echo "Required schema present for 0.5.12-dev. No data modified.\n";
+    }
+    $stage='inspecting migration 010';
+    $columns=$db->query('SHOW COLUMNS FROM provider_accounts')->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('enabled',$columns,true)) {
+        if ($mode!=='--upgrade') {
+            echo "Migration 010 required: provider_accounts.enabled. Back up and quiesce old release before upgrading.\n";
+            exit(in_array($mode,['--dry-run','--status'],true)?0:1);
+        }
+        $stage='applying migration 010';
+        $db->exec(file_get_contents(__DIR__.'/../migrations/010.sql'));
+        echo "Migration 010 applied.\n";
+    }
+    $stage='verifying migration 010';
+    $enabled=$db->query("SHOW COLUMNS FROM provider_accounts LIKE 'enabled'")->fetch(PDO::FETCH_ASSOC);
+    if (!$enabled || $enabled['Null']!=='NO' || (string)$enabled['Default']!=='1' || !preg_match('/^tinyint(?:\(1\))?$/i',$enabled['Type'])) throw new RuntimeException('Invalid provider_accounts.enabled schema');
+    echo "Required schema present for 0.5.13-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException
@@ -53,7 +68,7 @@ try {
         : ($stage === 'database connection' ? 'Unable to load configuration or initialize database connection.' : $e->getMessage());
     fwrite(STDERR, "Schema operation failed ($stage): $detail\n");
     if ($mode === '--upgrade') {
-        fwrite(STDERR, "Do not activate the release. MySQL DDL is not transactional; migration 009 can be retried after resolving the error.\n");
+        fwrite(STDERR, "Do not activate the release. MySQL DDL is not transactional; the migration can be retried after inspecting the schema and resolving the error.\n");
     }
     exit(1);
 }

@@ -253,7 +253,7 @@ final class Tado
     public function status(): array
     {
         $r = $this->row();
-        return ['connected' => !empty($r['token_box']), 'quota_used' => ($r['quota_day'] ?? '') === gmdate('Y-m-d') ? (int) $r['quota_used']: 0, 'quota_limit' => $this->config['daily_request_limit'], 'minimum_refresh_interval' => $this->config['minimum_refresh_interval'], 'allow_force_discovery' => $this->config['allow_force_discovery'], 'authorization_pending' => !empty($r['pending_box']) && time() < (int) $r['pending_until'], 'cache_at' => (int)($r['cache_at'] ?? 0), 'health'=>ProviderHealth::describe($r,$this->config['daily_request_limit'],time(),ProviderHealth::read($this->tenant,$this->account),$this->config['minimum_refresh_interval'])];
+        return ['enabled' => Accounts::enabled($r), 'connected' => !empty($r['token_box']), 'quota_used' => ($r['quota_day'] ?? '') === gmdate('Y-m-d') ? (int) $r['quota_used']: 0, 'quota_limit' => $this->config['daily_request_limit'], 'minimum_refresh_interval' => $this->config['minimum_refresh_interval'], 'allow_force_discovery' => $this->config['allow_force_discovery'], 'authorization_pending' => !empty($r['pending_box']) && time() < (int) $r['pending_until'], 'cache_at' => (int)($r['cache_at'] ?? 0), 'health'=>ProviderHealth::describe($r,$this->config['daily_request_limit'],time(),ProviderHealth::read($this->tenant,$this->account),$this->config['minimum_refresh_interval'])];
     }
 
     /**
@@ -302,7 +302,7 @@ final class Tado
         $previous = json_decode($r['cache_json'] ?? '[]',true,512,JSON_THROW_ON_ERROR);
         $other = [];
         foreach (Accounts::homes($this->db,$this->tenant) as $known) {
-            if ($known['account_id'] !== $this->account) $other[(string)$known['id']]=$known;
+            if ($known['provider_enabled'] && $known['account_id'] !== $this->account) $other[(string)$known['id']]=$known;
         }
         foreach ($me['homes'] ?? [] as $h) {
             if (!isset($h['id']) || !ctype_digit((string)$h['id']) || (int)$h['id'] < 1) {
@@ -371,6 +371,7 @@ final class Tado
         if (!$this->sql('SELECT GET_LOCK(?,5)', [$lock])->fetchColumn()) throw new \DomainException('Tado account busy');
         try {
             $row = $this->row();
+            Accounts::requireEnabled($row);
             $homes = json_decode($row['cache_json'] ?? '[]', true, 512, JSON_THROW_ON_ERROR);
             $found = false;
             foreach ($homes as $home) {
@@ -451,13 +452,14 @@ final class Tado
             throw new \DomainException('Tado account busy');
         }
         try {
+            if (in_array($action,['start','poll','refresh'],true)) Accounts::requireEnabled($this->row());
             $result = match ($action) {
                 'start' => $this->start(), 'poll' => $this->poll(), 'status' => $this->status(), 'disconnect' => $this->disconnect(), 'discover' => $this->discover(false), 'refresh' => $this->discover(true, $force)
             };
             if (($action === 'refresh' && empty($result['cached'])) || $action === 'disconnect') ProviderHealth::record($this->tenant,$this->account,null);
             return $result;
         } catch (\Throwable $error) {
-            if ($action === 'refresh' && $error->getMessage() !== 'Local daily request budget exhausted') ProviderHealth::record($this->tenant,$this->account,MonitorRunner::reason($error));
+            if ($action === 'refresh' && !($error instanceof ProviderDisabled) && $error->getMessage() !== 'Local daily request budget exhausted') ProviderHealth::record($this->tenant,$this->account,MonitorRunner::reason($error));
             throw $error;
         } finally {
             $this->sql('SELECT RELEASE_LOCK(?)', [$lock]);

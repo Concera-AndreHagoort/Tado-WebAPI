@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.13-dev
+- Persistent per-provider pause/resume with stored authorization and history retained (migration 010).
+- Pause blocks cloud refresh, authorization and physical control; cached inventory is explicitly stale and forecasts unavailable.
+- Provider card action and management popup switch; enabled accounts preferred for shared homes.
+- Upgrade revision 17 recognizes migration 010 and guards against unsafe downgrade.
+
 ## 0.5.12-dev
 - Provider health is separate from stored authorization; display sanitized failure reasons, quota exhaustion, stale data and next eligible refresh.
 - Provider management, add, reauthorization and disconnect confirmation move to compact dialogs. Admins can rename accounts.

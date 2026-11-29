@@ -12,6 +12,13 @@ final class Forecast
     /** One bounded history query per home, regardless of the number of zones. */
     public static function forHome(\PDO $db, string $tenant, array $home, int $now): array
     {
+        if (($home['provider_enabled'] ?? true) === false) {
+            $result=[];
+            foreach ($home['zones'] ?? [] as $zone) {
+                $result[$zone['id']]=self::estimate([], $zone, (int)($home['cache_at'] ?? 0), $now);
+            }
+            return $result;
+        }
         $history = [];
         $ids = array_column($home['zones'] ?? [], 'id');
         if (!$ids) return [];
@@ -41,6 +48,7 @@ final class Forecast
             'heating_demand_method'=>'proportional_temperature_deficit', 'heating_demand_band_c'=>2.0,
             'sample_count'=>0, 'history_minutes'=>0, 'rate_c_per_hour'=>null, 'assumption'=>'recent temperature trend and operating conditions continue', 'hours'=>[]];
         for ($h=1;$h<=4;$h++) $result['hours'][]=['hours'=>$h,'at'=>$now+$h*3600,'temperature_c'=>null,'heating_demand'=>null];
+        if (($current['provider_enabled'] ?? true) === false) { $result['reason']='provider_disabled'; return $result; }
         $valid = static function(array $z, int $stamp): bool {
             $measured = strtotime($z['temperature_at'] ?? '');
             return ($z['connectivity'] ?? null)==='ONLINE' && empty($z['temperature_retained'])

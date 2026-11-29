@@ -16,12 +16,12 @@ try {
     if (!$config['enabled']) exit(0);
     $stateDir = getenv('STATE_DIRECTORY');
     $stateDir = $stateDir && is_dir($stateDir) && is_writable($stateDir) ? $stateDir : null;
-    $accounts = $db->query('SELECT tenant_id,account_id,quota_day,quota_used FROM provider_accounts WHERE token_box IS NOT NULL ORDER BY tenant_id,account_id')->fetchAll(PDO::FETCH_ASSOC);
+    $accounts = $db->query('SELECT tenant_id,account_id,quota_day,quota_used FROM provider_accounts WHERE enabled=1 AND token_box IS NOT NULL ORDER BY tenant_id,account_id')->fetchAll(PDO::FETCH_ASSOC);
     $refresh = static function(string $tenant, string $id) use ($db) {
         try { return (new Tado($db,$tenant,$id))->run('refresh'); }
         catch (Throwable $error) {
             // Also report failures before the provider lock or constructor completes.
-            if ($error->getMessage() !== 'Local daily request budget exhausted') Climate\ProviderHealth::record($tenant,$id,MonitorRunner::reason($error));
+            if (!($error instanceof Climate\ProviderDisabled) && $error->getMessage() !== 'Local daily request budget exhausted') Climate\ProviderHealth::record($tenant,$id,MonitorRunner::reason($error));
             throw $error;
         }
     };

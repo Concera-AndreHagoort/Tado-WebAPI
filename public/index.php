@@ -168,7 +168,13 @@ try {
         $raw=file_get_contents('php://input',false,null,0,4097);
         if (strlen($raw)>4096) fail(413,'Request too large');
         $body=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
-        if (!is_string($body['name'] ?? null)) fail(422,'Invalid account name');
+        if (!is_array($body) || (array_keys($body)!==['name'] && array_keys($body)!==['enabled'])) fail(422,'Specify either name or enabled');
+        if (array_key_exists('enabled',$body)) {
+            if (!is_bool($body['enabled'])) fail(422,'Invalid enabled value');
+            Climate\Accounts::setEnabled($db,(string)$tenant,$pm[1],$body['enabled']);
+            reply(['id'=>$pm[1],'enabled'=>$body['enabled']]);
+        }
+        if (!is_string($body['name'])) fail(422,'Invalid account name');
         Climate\Accounts::rename($db,(string)$tenant,$pm[1],$body['name']);
         reply(['id'=>$pm[1],'name'=>trim($body['name'])]);
     }
@@ -265,7 +271,7 @@ try {
                 $forecasts = Climate\Forecast::forHome($db,(string)$tenant,$home,time());
             }
             foreach ($home['zones'] as &$zone) {
-                $zone['control_enabled'] = Climate\Control::allowed($config, $user['role'], $zone['type']);
+                $zone['control_enabled'] = ($home['provider_enabled'] ?? true) && Climate\Control::allowed($config, $user['role'], $zone['type']);
                 if (isset($forecasts[$zone['id']])) $zone['temperature_forecast'] = $forecasts[$zone['id']];
             }
         }
@@ -287,9 +293,11 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.12-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.13-dev']);
     }
     fail(404, 'Not found');
+} catch (Climate\ProviderDisabled $e) {
+    fail(403, 'Provider account disabled');
 } catch (DomainException $e) {
     fail(502, $e->getMessage());
 } catch (JsonException $e) {

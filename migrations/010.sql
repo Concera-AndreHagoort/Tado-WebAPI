@@ -1,0 +1,1 @@
+ALTER TABLE provider_accounts ADD COLUMN enabled TINYINT(1) NOT NULL DEFAULT 1;

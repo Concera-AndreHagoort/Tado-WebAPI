@@ -154,9 +154,11 @@ async function tadoStatus() { const current = generation, sequence = ++providerS
     providerStatuses=new Map(results); renderProviderCards();
     if (!providerAccount) { $('tado-status').textContent='Add a provider account to begin'; for (const action of ['start','poll','refresh','force','disconnect']) $('tado-'+action).disabled=true; return; }
     const selected=providerAccount;
-    const d = providerStatuses.get(selected); if(!d || d.error){for(const action of ['start','poll','refresh','force','disconnect'])$('tado-'+action).disabled=true;renderProviderHealth($('provider-diagnostics'),homeProviders.find(a=>a.id===selected)?.health || fallbackProviderHealth(homeProviders.find(a=>a.id===selected),d));$('quota-text').textContent='—';$('quota').value=0;$('interval').textContent='—';$('last-discovery').textContent='—';throw Error(d?.error || 'Status unavailable');}
+    const d = providerStatuses.get(selected); if(!d || d.error){$('provider-toggle').disabled=true;for(const action of ['start','poll','refresh','force','disconnect'])$('tado-'+action).disabled=true;renderProviderHealth($('provider-diagnostics'),homeProviders.find(a=>a.id===selected)?.health || fallbackProviderHealth(homeProviders.find(a=>a.id===selected),d));$('quota-text').textContent='—';$('quota').value=0;$('interval').textContent='—';$('last-discovery').textContent='—';throw Error(d?.error || 'Status unavailable');}
     if (selected!==providerAccount || sequence!==providerSequence || current!==generation) return;
-    $('tado-start').disabled=false; $('tado-poll').disabled=false; $('tado-disconnect').disabled=false;
+    const enabled=d.enabled!==false;
+    $('provider-toggle').setAttribute('aria-checked',String(enabled)); $('provider-toggle').disabled=false;
+    $('tado-start').disabled=!enabled; $('tado-poll').disabled=!enabled; $('tado-disconnect').disabled=false;
     if (current !== generation)
         return;
     $('tado-status').textContent = d.connected ? 'Authorization: Connected' : 'Authorization: Not connected';
@@ -167,9 +169,10 @@ async function tadoStatus() { const current = generation, sequence = ++providerS
     $('last-discovery').textContent = d.cache_at ? new Date(d.cache_at * 1000).toLocaleString() : 'Never';
     $('tado-start').hidden = false; $('tado-start').textContent=d.connected?'Reauthorize':'Connect Tado';
     renderProviderHealth($('provider-diagnostics'),d.health || fallbackProviderHealth(homeProviders.find(a=>a.id===selected),d));
-    $('tado-poll').hidden = !d.authorization_pending;
-    $('tado-refresh').disabled = !d.connected || d.quota_used >= d.quota_limit;
-    $('tado-force').disabled = !d.connected || !d.allow_force_discovery || d.quota_used >= d.quota_limit;
+    $('tado-poll').hidden = !enabled || !d.authorization_pending;
+    if(!enabled) $('tado-link').hidden=true;
+    $('tado-refresh').disabled = !enabled || !d.connected || d.quota_used >= d.quota_limit;
+    $('tado-force').disabled = !enabled || !d.connected || !d.allow_force_discovery || d.quota_used >= d.quota_limit;
     $('tado-disconnect').hidden = !d.connected;
 }
 catch (e) {
@@ -187,6 +190,8 @@ function providerForm(mode, account) {
     $('provider-dialog-title').textContent=mode==='add'?'Add provider':'Manage provider';
     $('provider-disconnect-confirm').hidden=true;
     $('provider-name').value=account?.name || '';
+    $('provider-toggle').setAttribute('aria-checked',String((providerStatuses.get(account?.id)?.enabled ?? account?.enabled)!==false));
+    $('provider-toggle').disabled=mode==='add' || !providerStatuses.has(account?.id) || !!providerStatuses.get(account?.id)?.error;
     $('provider-add').hidden=mode!=='add'; $('provider-save').hidden=mode==='add'; $('provider-existing').hidden=mode==='add';
     $('tado-link').hidden=true; $('tado-message').textContent=''; $('tado-data').textContent='';
     if (!$('provider-dialog').open) $('provider-dialog').showModal();
@@ -202,6 +207,19 @@ $('provider-save').onclick=async()=>{
     try{await request('/api/v1/providers/'+encodeURIComponent(providerAccount),'PUT',{name:$('provider-name').value});if(current===generation){await tadoStatus();$('tado-message').textContent='Name saved';}}
     catch(e){if(current===generation)$('tado-message').textContent=e.message;}finally{busy=false;}
 };
+async function changeProviderEnabled(id, enabled, popup=false) {
+    if(busy || homeSaving || !sessionActive) return;
+    busy=true; const current=generation;
+    try {
+        await request('/api/v1/providers/'+encodeURIComponent(id),'PUT',{enabled});
+        if(current!==generation)return;
+        await tadoStatus(); if(current!==generation)return;
+        const message=enabled?'Provider enabled; monitoring will resume.':'Provider disabled; authorization retained.';
+        $(popup?'tado-message':'provider-feedback').textContent=message;
+    } catch(e) { if(current===generation) $(popup?'tado-message':'provider-feedback').textContent=e.message; }
+    finally {busy=false;}
+}
+$('provider-toggle').onclick=()=>{if(providerAccount)changeProviderEnabled(providerAccount,$('provider-toggle').getAttribute('aria-checked')!=='true',true);};
 for (const action of ['start', 'poll', 'refresh', 'force', 'disconnect'])
     $('tado-' + action).onclick = async (confirmed=false) => { if (busy) return;
         if (action === 'disconnect' && confirmed!==true) { $('provider-disconnect-confirm').hidden=false; $('provider-disconnect-yes').focus(); return; }
@@ -631,6 +649,7 @@ function updateAuditHomes(){
 }
 function providerHealthLabel(status) { return ({operational:'✓ Operational',disconnected:'Disconnected',budget_exhausted:'Budget exhausted',rate_limited:'Rate limited',authorization_failed:'Authorization failed',refresh_failed:'Refresh failed',disabled:'Provider disabled',stale:'Data outdated',unknown:'Status unavailable'})[status] || 'Status unavailable'; }
 function fallbackProviderHealth(account,status) {
+    if(account?.enabled===false || status?.enabled===false)return {status:'disabled',reason:'Provider paused. Authorization is retained.'};
     if (!account?.connected && !status?.connected) return {status:'disconnected'};
     if(status?.error)return {status:'unknown',reason:'Unable to retrieve provider status.'};
     if(status && status.quota_used>=status.quota_limit)return {status:'budget_exhausted',reason:'Daily request budget exhausted.',next_refresh_at:(Math.floor(Date.now()/86400000)+1)*86400};
@@ -660,12 +679,12 @@ function renderProviderCards(){
         const members=a.homes||[],known=members.map(h=>pageHomes.find(x=>x.id===h.id));
         const stats=node('div','','provider-stats');for(const [label,value] of [['Homes',members.length],['Zones',known.every(Boolean)?known.reduce((n,h)=>n+h.zones.length,0):'—'],['Daily budget used',status?.quota_used??'—']]){const item=node('div');item.append(node('strong',String(value)),node('small',label));stats.append(item);}card.append(stats);
         if(status && Number.isFinite(status.quota_limit) && status.quota_limit>0){const budget=node('div','','provider-budget');const progress=node('progress');progress.max=status.quota_limit;progress.value=status.quota_used || 0;budget.append(progress,node('small','Daily budget: '+status.quota_used+' / '+status.quota_limit));card.append(budget);}
-        if(a.connected){const section=node('section','','provider-homes');const title=node('h4');title.append(icon('house','Home'),document.createTextNode(' Visible homes'));section.append(title);for(const home of members){const label=node('label'),input=document.createElement('input');input.type='checkbox';input.checked=!homePreferences.includes(home.id);input.disabled=homeSaving;input.onchange=async()=>{if(homeSaving||busy){input.checked=!homePreferences.includes(home.id);return;}const current=generation;const visible=input.checked;const result=saveHomeVisibility(home.id,visible);renderProviderCards();await result;if(current!==generation)return;renderProviderCards();$('provider-feedback').textContent=$('home-message').textContent;};label.append(input,document.createTextNode(home.name));section.append(label);}section.append(node('p','Hidden homes continue to be monitored.','muted'));card.append(section);}
+        if(a.connected){const section=node('section','','provider-homes');const title=node('h4');title.append(icon('house','Home'),document.createTextNode(' Visible homes'));section.append(title);for(const home of members){const label=node('label'),input=document.createElement('input');input.type='checkbox';input.checked=!homePreferences.includes(home.id);input.disabled=homeSaving;input.onchange=async()=>{if(homeSaving||busy){input.checked=!homePreferences.includes(home.id);return;}const current=generation;const visible=input.checked;const result=saveHomeVisibility(home.id,visible);renderProviderCards();await result;if(current!==generation)return;renderProviderCards();$('provider-feedback').textContent=$('home-message').textContent;};label.append(input,document.createTextNode(home.name));section.append(label);}section.append(node('p',a.enabled===false?'Provider paused; homes are not monitored.':'Hidden homes continue to be monitored.','muted'));card.append(section);}
         const actions=node('div','','provider-card-actions');actions.append(node('small','Last synchronized: '+(a.cache_at?new Date(a.cache_at*1000).toLocaleString():'Never')));
         if(userRole==='admin'){
             const actionButton=(label,action,cls='')=>{const b=node('button',label,cls);b.type='button';b.onclick=async()=>{if(busy||homeSaving)return;providerAccount=a.id;$('provider-account').value=a.id;$('tado-link').hidden=true;$('tado-message').textContent='';$('tado-data').textContent='';await tadoStatus();if(providerAccount!==a.id||busy||!sessionActive)return;const target=$('tado-'+action);if(!target.disabled&&!target.hidden){const current=generation;await target.onclick();if(current===generation)$('provider-feedback').textContent=$('tado-message').textContent;}};return b;};
-            const manage=node('button','Manage','page-secondary');manage.onclick=async()=>{if(busy||homeSaving)return;providerAccount=a.id;$('provider-account').value=a.id;$('tado-link').hidden=true;$('tado-message').textContent='';$('tado-data').textContent='';await tadoStatus();if(!sessionActive||providerAccount!==a.id)return;providerForm('manage',a);};actions.append(manage);
-            if(a.connected){const disconnect=node('button','Disconnect','provider-danger');disconnect.onclick=async()=>{await manage.onclick();if(providerAccount===a.id && $('provider-dialog').open){$('tado-disconnect').onclick();}};const refresh=actionButton('↻ Refresh','refresh','page-primary');disconnect.disabled=!status||!!status.error;refresh.disabled=!status||!!status.error||status.quota_used>=status.quota_limit;actions.append(disconnect,refresh);}else{const connect=actionButton('Connect','start','page-primary');connect.onclick=async()=>{await manage.onclick();if(providerAccount===a.id&&!busy&&!$('tado-start').disabled)await $('tado-start').onclick();};actions.append(connect);}
+            const manage=node('button','Manage','page-secondary');manage.onclick=async()=>{if(busy||homeSaving)return;providerAccount=a.id;$('provider-account').value=a.id;$('tado-link').hidden=true;$('tado-message').textContent='';$('tado-data').textContent='';await tadoStatus();if(!sessionActive||providerAccount!==a.id)return;providerForm('manage',a);};actions.append(manage);const enabled=a.enabled!==false;const toggle=node('button',enabled?'Disable':'Enable','page-secondary');toggle.type='button';toggle.onclick=()=>changeProviderEnabled(a.id,!enabled);actions.append(toggle);
+            if(a.connected){const disconnect=node('button','Disconnect','provider-danger');disconnect.onclick=async()=>{await manage.onclick();if(providerAccount===a.id && $('provider-dialog').open){$('tado-disconnect').onclick();}};const refresh=actionButton('↻ Refresh','refresh','page-primary');disconnect.disabled=!status||!!status.error;refresh.disabled=!enabled||!status||!!status.error||status.quota_used>=status.quota_limit;actions.append(disconnect,refresh);}else{const connect=actionButton('Connect','start','page-primary');connect.onclick=async()=>{await manage.onclick();if(providerAccount===a.id&&!busy&&!$('tado-start').disabled)await $('tado-start').onclick();};connect.disabled=!enabled;actions.append(connect);}
         }card.append(actions);root.append(card);
     }
     if(!accounts.length)root.append(node('p','No provider accounts connected.','muted'));
@@ -703,7 +722,7 @@ $('dashboard-refresh').onclick = async () => {
         if (userRole !== 'admin') { await loadInventory(true); return; }
         const {data:accounts}=await request('/api/v1/providers');
         const errors=[];
-        for (const account of accounts.filter(a=>a.connected)) {
+        for (const account of accounts.filter(a=>a.connected && a.enabled!==false)) {
             if(current!==generation) return;
             try { const {data:status}=await request(providerPath('status',account.id)); await request(providerPath(status.allow_force_discovery?'force':'refresh',account.id),'POST'); }
             catch(e) { errors.push(account.name+': '+e.message); }

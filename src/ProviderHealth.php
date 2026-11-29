@@ -41,7 +41,8 @@ final class ProviderHealth
         $reason = is_string($failure['reason'] ?? null) ? $failure['reason'] : '';
         $failedAt = (int)($failure['at'] ?? 0);
         $status = 'operational'; $message = null; $retry = null;
-        if (!$connected) { $status='disconnected'; $message='Provider authorization is not stored.'; }
+        if (isset($row['enabled']) && !(bool)$row['enabled']) { $status='disabled'; $message='Provider paused. Monitoring and cloud requests are suspended; stored authorization is retained.'; }
+        elseif (!$connected) { $status='disconnected'; $message='Provider authorization is not stored.'; }
         elseif (($row['quota_day'] ?? '') === gmdate('Y-m-d',$now) && (int)($row['quota_used'] ?? 0) >= $limit) {
             $rate = $reason === 'Tado request limit reached; cloud requests paused until the next UTC day' && gmdate('Y-m-d',$failedAt) === gmdate('Y-m-d',$now);
             $status=$rate?'rate_limited':'budget_exhausted';

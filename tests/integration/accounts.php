@@ -26,11 +26,19 @@ $db->exec("INSERT INTO performance_tolerance_audit(tenant_id,user_id,change_json
 Monitoring::record($db,'1',Inventory::project(['homes'=>[$home]],100));
 migrate($db,9); migrate($db,9);
 $rows=Accounts::rows($db,'1'); check(count($rows)===1 && $rows[0]['token_box']==='encrypted-fixture' && $rows[0]['pending_box']==='pending-fixture' && (int)$rows[0]['quota_used']===17,'Legacy credentials and quota preserved');
+migrate($db,10);
+check(Accounts::enabled(Accounts::rows($db,'1')[0]),'Migration defaults existing providers to enabled');
 check(count(Audit::read($db,'1',null,null,null,null)['events'])===2,'Legacy audit imported once');
 $id=Accounts::create($db,'1','Second');
 $db->prepare('UPDATE provider_accounts SET token_box=?,cache_json=?,cache_at=? WHERE tenant_id=? AND account_id=?')->execute(['fixture',json_encode([$home,$empty]),120,1,$id]);
 check(count(Accounts::homes($db,'1'))===2 && Accounts::route($db,'1','tado_gen1:1:2')===$id,'Deduplication and routing');
 check(!Accounts::homes($db,'2'),'Tenant isolation');
+$before=Accounts::rows($db,'1')[1]; Accounts::setEnabled($db,'1',$id,false);
+$after=Accounts::rows($db,'1')[1]; check(!Accounts::enabled($after) && $after['token_box']===$before['token_box'] && $after['cache_json']===$before['cache_json'] && $after['quota_used']===$before['quota_used'],'Pause preserves authorization, cache and quota');
+check(Accounts::route($db,'1','tado_gen1:1:2')==='1','Enabled shared provider preferred');
+try {Accounts::route($db,'1','tado_gen1:2:2'); throw new RuntimeException('Paused home routed');} catch (Climate\ProviderDisabled $e) {}
+try {Accounts::setEnabled($db,'2',$id,false);throw new RuntimeException('Foreign provider accepted');} catch (InvalidArgumentException $e) {}
+Accounts::setEnabled($db,'1',$id,true);check(Accounts::route($db,'1','tado_gen1:1:2')===$id,'Resume restores routing');
 Accounts::saveHidden($db,'1','1',['2']); check(Accounts::hidden($db,'1')===['2'] && Accounts::hidden($db,'2')===[],'Per-user visibility');
 check(count(Accounts::homes($db,'1'))===2,'Visibility does not alter inventory');
 Accounts::setVisible($db,'1','1','1',false); check(Accounts::hidden($db,'1')===['1','2'],'Single-home save preserves other preferences');

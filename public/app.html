@@ -7,7 +7,7 @@
   <title>
    Climate Gateway
   </title>
-  <link href="/style.css?v=0.5.12-dev" rel="stylesheet"/>
+  <link href="/style.css?v=0.5.13-dev" rel="stylesheet"/>
  </head>
  <body>
   <main>
@@ -97,7 +97,7 @@
    <div class="entity-heading"><h2 id="provider-dialog-title">Manage provider</h2><button id="provider-close" type="button" aria-label="Close popup">×</button></div>
    <section hidden id="tado">
      <div id="provider-details">
-     <select id="provider-account" hidden aria-label="Provider account"></select><div id="provider-admin"><p id="provider-type" class="muted">Tado · Cloud API</p><label>Provider name <input id="provider-name" maxlength="150"/></label><button id="provider-add" class="page-primary" type="button">Connect provider</button><button id="provider-save" class="page-primary" type="button">Save name</button><div id="provider-existing"><div id="provider-diagnostics"></div>
+     <select id="provider-account" hidden aria-label="Provider account"></select><div id="provider-admin"><p id="provider-type" class="muted">Tado · Cloud API</p><label>Provider name <input id="provider-name" maxlength="150"/></label><button id="provider-add" class="page-primary" type="button">Connect provider</button><button id="provider-save" class="page-primary" type="button">Save name</button><div id="provider-existing"><div id="provider-diagnostics"></div><div class="provider-enabled-row"><div><strong>Provider enabled</strong><p class="muted">Pause monitoring and cloud requests without disconnecting.</p></div><button id="provider-toggle" type="button" class="provider-switch" role="switch" aria-label="Provider enabled" aria-checked="true"><span></span></button></div>
      <p id="tado-status" role="status">
      </p>
      <div class="metrics">
@@ -240,10 +240,10 @@
     </div>
    </section>
    <footer>
-    Climate Gateway · v0.5.12-dev
+    Climate Gateway · v0.5.13-dev
    </footer>
   </main>
-  <script src="/app.js?v=0.5.12-dev">
+  <script src="/app.js?v=0.5.13-dev">
   </script>
  </body>
 </html>

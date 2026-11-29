@@ -21,3 +21,7 @@ From 0.4.2, each audit record is a compact line with local date/time, a readable
 ### Provider management and health (0.5.12)
 
 The Providers page displays operational status independently from stored authorization, failure reasons, daily budget and retry information where known. The Dashboard warns about unavailable connected providers; affected home groups show possible stale data. Manage or Add provider opens a compact dialog. Rename, authorize or reauthorize inside it; follow the provider's external authorization link and then Check authorization. Closing the dialog does not disconnect the provider. The Disconnect action requires confirmation in the dialog. Refresh remains a card action and is disabled for exhausted quotas. Hidden homes continue to be monitored. Background provider failures never automatically open a modal.
+
+### Temporarily pause a provider (0.5.13)
+
+Use **Disable** on the provider card or switch off **Provider enabled** in its management popup. The provider stays authorized; its monitoring, manual cloud refresh and physical control are paused. Historical data and cached readings remain available and are marked stale. This does not turn off heating equipment or change existing Tado schedules. Use **Enable** (or switch the toggle on) to resume. Authorization is only needed again if the stored credentials have expired or been revoked. Disconnect remains a separate, explicit action.
