@@ -160,7 +160,17 @@ try {
                 Climate\Accounts::saveHidden($db,(string)$tenant,(string)$user['user_id'],$body['hidden_homes']);
             }
         } elseif ($method !== 'GET') fail(405,'Method not allowed');
-        reply(['hidden_homes'=>Climate\Accounts::hidden($db,(string)$user['user_id']), 'providers'=>Climate\Accounts::summaries(Climate\Accounts::rows($db,(string)$tenant))]);
+        reply(['hidden_homes'=>Climate\Accounts::hidden($db,(string)$user['user_id']), 'providers'=>Climate\Accounts::summaries(Climate\Accounts::rows($db,(string)$tenant),Climate\ProviderConfig::load(require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php'))]);
+    }
+    if (preg_match('~^/api/v1/providers/([0-9]{1,20})$~D',$path,$pm)) {
+        if ($user['role'] !== 'admin') fail(403,'Forbidden');
+        if ($method !== 'PUT') fail(405,'Method not allowed');
+        $raw=file_get_contents('php://input',false,null,0,4097);
+        if (strlen($raw)>4096) fail(413,'Request too large');
+        $body=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
+        if (!is_string($body['name'] ?? null)) fail(422,'Invalid account name');
+        Climate\Accounts::rename($db,(string)$tenant,$pm[1],$body['name']);
+        reply(['id'=>$pm[1],'name'=>trim($body['name'])]);
     }
     if ($path === '/api/v1/providers') {
         if ($user['role'] !== 'admin') fail(403,'Forbidden');
@@ -172,7 +182,7 @@ try {
             reply(['id'=>Climate\Accounts::create($db,(string)$tenant,$body['name'])],201);
         }
         if ($method !== 'GET') fail(405,'Method not allowed');
-        reply(Climate\Accounts::summaries(Climate\Accounts::rows($db,(string)$tenant)));
+        reply(Climate\Accounts::summaries(Climate\Accounts::rows($db,(string)$tenant),Climate\ProviderConfig::load(require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php')));
     }
     if (preg_match('~^/api/v1/tado/(status|start|poll|disconnect|discover|refresh)$~D', $path, $tm)) {
         if ($user['role'] !== 'admin') fail(403,'Forbidden');
@@ -277,7 +287,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.11-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.12-dev']);
     }
     fail(404, 'Not found');
 } catch (DomainException $e) {

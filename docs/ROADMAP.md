@@ -18,6 +18,7 @@ The original roadmap remains the source of long-term objectives. The new archite
 | 0.5.7 | Heating demand waves, derived API levels and historical demand series |
 | 0.5.8 | Consistent home metadata in nested and flat inventory reads |
 | 0.5.9 | Browser session request security compatibility |
+| 0.5.12 | Provider operational health, diagnostics and management dialogs |
 | 0.5.11 | Monitoring failure isolation and diagnostics |
 | 0.5.10 | API-only conditional heating demand forecasts |
 | 0.6.x | Advanced analytics: TIR, PID-like KPIs, availability, relationships, trends, diagnostics, reporting |

@@ -103,3 +103,15 @@ Every zone and device object in inventory, homes and flat entity read responses 
 Each existing `temperature_forecast.hours` entry adds `heating_demand` (integer percent 0-100 or null). The forecast also adds `heating_demand_method: proportional_temperature_deficit` and `heating_demand_band_c: 2.0`. For an ON zone with a valid forecast and target, demand is `round(clamp((target_temperature - temperature_c) * 50, 0, 100))`, using the returned rounded temperature. For a fresh valid OFF observation, demand is zero at every horizon even if temperature history is insufficient. Otherwise unavailable, stale, offline or invalid observations or unavailable predictions yield null. The current power and setpoint are assumed unchanged. Example for target 21 C: predicted 19.9, 20.3, 20.7, 21.1 C gives 55, 35, 15, 0 percent respectively.
 
 The result is an uncalibrated temperature-deficit estimate, not a forecast of provider-reported heating power, delivered heat, or a boiler command. Heat loss may require nonzero actual demand at the target. No schedules, equipment capacities, thermal response to changed output, or WTW/boiler logic are modeled. Existing forecast eligibility, temperature values and actual `heating_demand` are unchanged; no additional provider calls or queries. All endpoints that already include temperature forecasts include the new fields. Do not use this estimate alone to automate heating.
+
+### Provider operational health (0.5.12)
+
+`GET /api/v1/providers`, `GET /api/v1/user/homes` (provider summaries), and admin-only `GET /api/v1/tado/status?account_id=2` include an additive `health` object. Stored `connected` authorization is unchanged and is not proof of successful cloud communication. Example:
+
+```json
+{"status":"budget_exhausted","reason":"Daily request budget exhausted. Local limit or previous upstream rate limit reached.","last_success_at":1795928148,"last_failure_at":null,"next_refresh_at":1795996800,"retry_is_monitoring_only":false}
+```
+
+Statuses: `operational` (recent successful cache, no known current failure), `disconnected`, `disabled` (in summaries), `stale`, `budget_exhausted`, `rate_limited`, `authorization_failed`, `refresh_failed`. Epoch timestamps are UTC seconds, or null. For a known cooldown `retry_is_monitoring_only` is true; manual refresh may still be possible. A quota date rollover allows another attempt but does not guarantee provider acceptance. A legacy full quota cannot distinguish a prior HTTP 429 from local budget use. The budget counter is not an exact cloud request count. A newly observed HTTP 429 is recorded when the shared state directory is accessible.
+
+`PUT /api/v1/providers/{id}` with `{"name":"New name"}` renames the tenant-owned account (admin only). Existing `POST /api/v1/tado/start?account_id={id}` may now start reauthorization of a connected account; the old encrypted credentials remain until successful authorization. Existing `poll` and `disconnect` actions retain their authorization checks. Refreshes do not cancel pending reauthorization when renewing an existing access token.

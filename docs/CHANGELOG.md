@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.12-dev
+- Provider health is separate from stored authorization; display sanitized failure reasons, quota exhaustion, stale data and next eligible refresh.
+- Provider management, add, reauthorization and disconnect confirmation move to compact dialogs. Admins can rename accounts.
+- Persist sanitized diagnostics in the private monitoring state directory; suppress repeated identical monitoring messages.
+- No database migration or heating control changes.
+
 ## 0.5.11-dev
 - Isolate monitoring account failures; report safe failure reasons and partial results.
 - Defer exhausted daily quotas and optionally back off failed accounts for five minutes using systemd StateDirectory.

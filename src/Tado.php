@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Climate;
 
 require_once __DIR__ . "/Accounts.php";
+require_once __DIR__ . "/ProviderHealth.php";
+require_once __DIR__ . "/MonitorRunner.php";
 
 /** Tenant-scoped Tado cloud integration. */
 final class Tado
@@ -129,12 +131,12 @@ final class Tado
      * @return void
      * @throws \DomainException On provider or authorization failure.
      */
-    private function save(array $v): void
+    private function save(array $v, bool $clearPending = true): void
     {
         if (empty($v['access_token']) || empty($v['refresh_token'])) {
             throw new \DomainException('Tado token response incomplete');
         }
-        $this->sql('UPDATE provider_accounts SET token_box=?,expires_at=?,pending_box=NULL,pending_until=0 WHERE tenant_id=? AND account_id=?', [$this->seal($v), time() + (int)($v['expires_in'] ?? 300), $this->tenant, $this->account]);
+        $this->sql('UPDATE provider_accounts SET token_box=?,expires_at=?'.($clearPending?',pending_box=NULL,pending_until=0':'').' WHERE tenant_id=? AND account_id=?', [$this->seal($v), time() + (int)($v['expires_in'] ?? 300), $this->tenant, $this->account]);
     }
 
     /**
@@ -146,7 +148,6 @@ final class Tado
     public function start(): array
     {
         if (!$this->row()) throw new \DomainException('Unknown provider account');
-        if ($this->status()['connected']) throw new \DomainException('Disconnect this account before authorizing again');
         [$s, $v] = $this->http($this->config['auth_url'] . 'device_authorize', ['client_id' => $this->config['client_id'], 'scope' => $this->config['scope']]);
         if ($s !== 200 || empty($v['device_code'])) {
             throw new \DomainException('Tado device authorization failed');
@@ -180,6 +181,7 @@ final class Tado
         [$s, $t] = $this->http($this->config['auth_url'] . 'token', ['client_id' => $this->config['client_id'], 'grant_type' => 'urn:ietf:params:oauth:grant-type:device_code', 'device_code' => $v['device_code']]);
         if ($s === 200) {
             $this->save($t);
+            ProviderHealth::record($this->tenant,$this->account,null);
             return ['status' => 'connected'];
         }
         if (in_array($t['error'] ?? '', ['authorization_pending', 'slow_down'], true)) {
@@ -210,7 +212,7 @@ final class Tado
                 throw new \DomainException('Tado token renewal failed; reconnect if necessary');
             }
             $t['refresh_token'] ??= $v['refresh_token'];
-            $this->save($t);
+            $this->save($t,false); // Token renewal must not cancel a pending reauthorization.
             $v = $t;
         }
         return $v['access_token'];
@@ -234,6 +236,7 @@ final class Tado
         if ($s === 429) {
             // No new schema: conservatively stop cloud API requests until the next UTC budget day.
             $this->sql('UPDATE provider_accounts SET quota_used=GREATEST(quota_used,?),quota_day=UTC_DATE() WHERE tenant_id=? AND account_id=?', [$this->config['daily_request_limit'], $this->tenant, $this->account]);
+            ProviderHealth::record($this->tenant,$this->account,'Tado request limit reached; cloud requests paused until the next UTC day');
             throw new \DomainException('Tado request limit reached; cloud requests paused until the next UTC day');
         }
         if ($s < 200 || $s >= 300) {
@@ -250,7 +253,7 @@ final class Tado
     public function status(): array
     {
         $r = $this->row();
-        return ['connected' => !empty($r['token_box']), 'quota_used' => ($r['quota_day'] ?? '') === gmdate('Y-m-d') ? (int) $r['quota_used']: 0, 'quota_limit' => $this->config['daily_request_limit'], 'minimum_refresh_interval' => $this->config['minimum_refresh_interval'], 'allow_force_discovery' => $this->config['allow_force_discovery'], 'authorization_pending' => !empty($r['pending_box']) && time() < (int) $r['pending_until'], 'cache_at' => (int)($r['cache_at'] ?? 0)];
+        return ['connected' => !empty($r['token_box']), 'quota_used' => ($r['quota_day'] ?? '') === gmdate('Y-m-d') ? (int) $r['quota_used']: 0, 'quota_limit' => $this->config['daily_request_limit'], 'minimum_refresh_interval' => $this->config['minimum_refresh_interval'], 'allow_force_discovery' => $this->config['allow_force_discovery'], 'authorization_pending' => !empty($r['pending_box']) && time() < (int) $r['pending_until'], 'cache_at' => (int)($r['cache_at'] ?? 0), 'health'=>ProviderHealth::describe($r,$this->config['daily_request_limit'],time(),ProviderHealth::read($this->tenant,$this->account),$this->config['minimum_refresh_interval'])];
     }
 
     /**
@@ -448,9 +451,14 @@ final class Tado
             throw new \DomainException('Tado account busy');
         }
         try {
-            return match ($action) {
+            $result = match ($action) {
                 'start' => $this->start(), 'poll' => $this->poll(), 'status' => $this->status(), 'disconnect' => $this->disconnect(), 'discover' => $this->discover(false), 'refresh' => $this->discover(true, $force)
             };
+            if (($action === 'refresh' && empty($result['cached'])) || $action === 'disconnect') ProviderHealth::record($this->tenant,$this->account,null);
+            return $result;
+        } catch (\Throwable $error) {
+            if ($action === 'refresh' && $error->getMessage() !== 'Local daily request budget exhausted') ProviderHealth::record($this->tenant,$this->account,MonitorRunner::reason($error));
+            throw $error;
         } finally {
             $this->sql('SELECT RELEASE_LOCK(?)', [$lock]);
         }

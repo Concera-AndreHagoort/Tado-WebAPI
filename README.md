@@ -1,4 +1,4 @@
-# Climate Gateway 0.5.11-dev
+# Climate Gateway 0.5.12-dev
 PHP/Percona climate monitoring and control gateway, developer preview; not a production release. See docs/INSTALL.md, USER_GUIDE.md and API_GUIDE.md. No personal installation data included. Provider interface is an initial seam, not yet a full contract. Supported: tado Gen1 OAuth, cached inventory, monitoring, trends, performance, session authentication, quota controls, heating-zone physical control and audit. Planned: Matter controller, hybrid routing, full tenant administration, OpenAPI, PWA and automated installer. License pending owner approval (Apache-2.0 proposed). Do not expose this preview publicly.
 
 URL auto-connect is available; see docs/USER_GUIDE.md. No database migration is needed when upgrading from 0.1.0-dev.

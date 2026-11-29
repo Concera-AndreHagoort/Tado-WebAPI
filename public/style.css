@@ -640,3 +640,26 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 :root[data-theme=light] .zone-demand-value.active,:root[data-theme=light] #trend-legend .trend-trend_demand { color:#94521d; }
 #trend-values:has(.trend-trend_demand) { grid-template-columns:repeat(4,minmax(0,1fr)); }
 @media(max-width:440px) { #trend-values:has(.trend-trend_demand) { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+/* Provider management uses the same compact modal shell as room control. */
+#provider-dialog { background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:16px; width:min(540px,calc(100vw - 16px)); max-width:540px; max-height:calc(100dvh - 16px); margin:auto; padding:16px; overflow:auto; }
+#provider-dialog::backdrop { background:#0009; }
+#provider-dialog .entity-heading h2 { font-size:1.08rem; }
+#provider-close { width:32px;height:32px;font-size:1.4rem;color:var(--muted);background:none;border:0;padding:0; }
+#provider-dialog .metrics { margin-block:16px; }
+#provider-dialog #home-settings { display:none!important; }
+#provider-dialog #provider-account { display:none; }
+#provider-dialog #provider-save, #provider-dialog #provider-add { margin:8px 0 16px; }
+#provider-dialog #tado-message { overflow-wrap:anywhere; }
+.provider-health-warning { display:grid;gap:6px;background:var(--bg);border:1px solid var(--line);border-left:3px solid #d89a49;border-radius:10px;padding:12px;margin-block:4px;color:var(--ink); }
+.provider-health-warning[hidden] { display:none; }
+.provider-health-warning p { margin:0;font-size:.85rem; }
+.provider-health-warning strong,.provider-health-state { color:#e4ad65; }
+:root[data-theme=light] .provider-health-warning strong,:root[data-theme=light] .provider-health-state { color:#92570e; }
+.provider-health-warning small { color:var(--muted); }
+
+.provider-health-error { border-left-color:#df8985; }
+.provider-health-error strong { color:#df8985; }
+:root[data-theme=light] .provider-health-error strong { color:#a82432; }
+.provider-budget { display:grid;gap:4px; }
+.provider-budget progress { width:100%;height:6px;accent-color:var(--accent); }

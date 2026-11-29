@@ -17,3 +17,7 @@ information are on Providers, not the normal dashboard. New audit history starts
 at 0.4.1; older historical measurements and legacy audit records are preserved.
 
 From 0.4.2, each audit record is a compact line with local date/time, a readable change description and originator. Click or press Enter on a line to expand technical details. Long lines may be shortened on narrow screens; expanded details show the full text.
+
+### Provider management and health (0.5.12)
+
+The Providers page displays operational status independently from stored authorization, failure reasons, daily budget and retry information where known. The Dashboard warns about unavailable connected providers; affected home groups show possible stale data. Manage or Add provider opens a compact dialog. Rename, authorize or reauthorize inside it; follow the provider's external authorization link and then Check authorization. Closing the dialog does not disconnect the provider. The Disconnect action requires confirmation in the dialog. Refresh remains a card action and is disabled for exhausted quotas. Hidden homes continue to be monitored. Background provider failures never automatically open a modal.

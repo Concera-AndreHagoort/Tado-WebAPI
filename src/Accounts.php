@@ -3,6 +3,8 @@
 declare(strict_types=1);
 namespace Climate;
 
+require_once __DIR__ . "/ProviderHealth.php";
+
 /** Tenant-scoped provider connections and stable home routing. */
 final class Accounts
 {
@@ -36,7 +38,7 @@ final class Accounts
     }
 
     /** Account membership is independent of the account selected for merged inventory. */
-    public static function summaries(array $rows): array
+    public static function summaries(array $rows, ?array $config = null): array
     {
         $result = [];
         foreach ($rows as $row) {
@@ -50,6 +52,11 @@ final class Accounts
             }
             $result[] = ['id'=>(string)$row['account_id'], 'name'=>$row['name'], 'connected'=>$connected,
                 'cache_at'=>(int)$row['cache_at'], 'homes'=>array_values($homes)];
+            if ($config !== null) {
+                $health=ProviderHealth::describe($row,$config['daily_request_limit'],time(),ProviderHealth::read((string)$row['tenant_id'],(string)$row['account_id']),$config['minimum_refresh_interval']);
+                if (!$config['enabled'] && $connected) { $health['status']='disabled'; $health['reason']='Provider disabled in configuration.'; $health['next_refresh_at']=null; $health['retry_is_monitoring_only']=false; }
+                $result[array_key_last($result)]['health']=$health;
+            }
         }
         return $result;
     }
@@ -88,6 +95,14 @@ final class Accounts
             $db->prepare('INSERT INTO provider_accounts (tenant_id,account_id,name) VALUES (?,?,?)')->execute([$tenant,$id,trim($name)]);
             $db->commit(); return $id;
         } catch (\Throwable $e) { $db->rollBack(); throw $e; }
+    }
+
+    public static function rename(\PDO $db, string $tenant, string $id, string $name): void
+    {
+        if (trim($name)==='' || strlen($name)>150) throw new \InvalidArgumentException('Invalid account name');
+        $q=$db->prepare('SELECT account_id FROM provider_accounts WHERE tenant_id=? AND account_id=?'); $q->execute([$tenant,$id]);
+        if (!$q->fetchColumn()) throw new \InvalidArgumentException('Unknown provider account');
+        $db->prepare('UPDATE provider_accounts SET name=? WHERE tenant_id=? AND account_id=?')->execute([trim($name),$tenant,$id]);
     }
 
     public static function hidden(\PDO $db, string $user): array

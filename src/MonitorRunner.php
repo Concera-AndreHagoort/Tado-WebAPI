@@ -31,6 +31,17 @@ final class MonitorRunner
         };
     }
 
+    /** Suppress repeated identical status messages when private state is available. */
+    private static function transition(?string $dir, string $key, string $message, callable $log): void
+    {
+        if ($dir === null) { if ($message !== '') $log($message); return; }
+        $path = "$dir/$key.log-state";
+        $old = is_file($path) ? (string)@file_get_contents($path) : '';
+        if ($old === $message) return;
+        if ($message !== '') $log($message);
+        @file_put_contents($path,$message,LOCK_EX);
+    }
+
     /** A deferred account is unavailable, not a successful observation. */
     public static function run(iterable $accounts, callable $refresh, callable $log, int $limit, int $now, ?string $stateDir = null): int
     {
@@ -46,7 +57,7 @@ final class MonitorRunner
             }
             $file = $stateDir === null ? null : "$stateDir/$tenant-$id.retry";
             if (($account['quota_day'] ?? null) === gmdate('Y-m-d', $now) && (int)($account['quota_used'] ?? 0) >= $limit) {
-                $log("WARNING: Monitoring deferred for $label: daily request budget exhausted");
+                self::transition($stateDir,"$tenant-$id","WARNING: Monitoring deferred for $label: daily request budget exhausted",$log);
                 $deferred++;
                 continue;
             }
@@ -57,10 +68,11 @@ final class MonitorRunner
             try {
                 $refresh($tenant, $id);
                 $ok++;
+                self::transition($stateDir,"$tenant-$id",'',$log);
                 if ($file !== null && is_file($file) && !@unlink($file)) $log("WARNING: Cannot clear retry state for $label");
             } catch (\Throwable $error) {
                 $failed++;
-                $log("ERROR: Monitoring refresh failed for $label: " . self::reason($error));
+                self::transition($stateDir,"$tenant-$id","ERROR: Monitoring refresh failed for $label: " . self::reason($error),$log);
                 if ($file !== null && @file_put_contents($file, (string)($now + self::RETRY_SECONDS), LOCK_EX) === false) {
                     $log("WARNING: Cannot save retry state for $label");
                 }
@@ -68,8 +80,9 @@ final class MonitorRunner
         }
         if ($failed || $deferred) {
             $status = $ok ? 'partial' : 'unavailable';
-            $log("Monitoring $status: successful=$ok failed=$failed deferred=$deferred");
+            self::transition($stateDir,'summary',"Monitoring $status: successful=$ok failed=$failed deferred=$deferred",$log);
         }
+        else self::transition($stateDir,'summary','',$log);
         // Healthy accounts remain usable; all unavailable accounts remain visible as a failure.
         return !$ok && ($failed || $deferred) ? 1 : 0;
     }
