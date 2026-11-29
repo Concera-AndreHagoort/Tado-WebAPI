@@ -36,6 +36,8 @@ final class Inventory
                 $zones[] = [
                     'id' => 'tado_gen1:' . $home['id'] . ':' . $zone['id'],
                     'name' => $zone['name'],
+                    'home_id' => (string) $home['id'],
+                    'home_name' => $home['name'],
                     'type' => $zone['type'] ?? null,
                     'temperature' => self::sensorValue($sensor['insideTemperature']['celsius'] ?? null),
                     'temperature_retained' => !empty($state['_retained_sensors']['insideTemperature']),
@@ -61,6 +63,8 @@ final class Inventory
                 $memberships = is_string($serial) ? array_values($deviceZones[$serial] ?? []) : [];
                 $devices[] = [
                     'serial' => $serial,
+                    'home_id' => (string) $home['id'],
+                    'home_name' => $home['name'],
                     'zones' => $memberships,
                     'room_name' => count($memberships) === 1 ? $memberships[0]['name'] : null,
                     'type' => $device['deviceType'] ?? null,

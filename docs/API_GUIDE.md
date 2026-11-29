@@ -93,3 +93,7 @@ Device records in the inventory, homes and public device read endpoints now incl
 
 ### Heating demand (0.5.7-dev)
 Zone read responses include `heating_demand` (percentage), `heating_demand_level` (0–3), `heating_demand_label` (`NONE`, `LOW`, `MEDIUM`, `HIGH`), and `heating_demand_at` (provider timestamp, when supplied). The Gateway mapping is 0%, >0–33%, >33–66%, >66–100%; these are not verified Tado internal thresholds. Missing or invalid percentages produce null for the percentage, level and label. Values are provider-reported requests, not measured delivered heat. Check connectivity and timestamps before using the demand for control. Historical performance points include `trend_demand` (online observations only, otherwise null). Existing regulation metrics are unchanged.
+
+### Home metadata (0.5.8-dev)
+
+Every zone and device object in inventory, homes and flat entity read responses includes `home_id` (the existing string home ID, e.g. `2348318`) and `home_name`. Existing response hierarchy, identifiers, fields, forecast options and home filters are unchanged. Names need not be unique; use the entity ID for identity. No additional provider calls.

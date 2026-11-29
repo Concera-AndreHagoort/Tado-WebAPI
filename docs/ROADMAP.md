@@ -16,6 +16,7 @@ The original roadmap remains the source of long-term objectives. The new archite
 | 0.5.5 | Unified main-page visual design; accepted by user |
 | 0.5.6 | Stabilization and device-room relationships |
 | 0.5.7 | Heating demand waves, derived API levels and historical demand series |
+| 0.5.8 | Consistent home metadata in nested and flat inventory reads |
 | 0.6.x | Advanced analytics: TIR, PID-like KPIs, availability, relationships, trends, diagnostics, reporting |
 | 0.7.x | Multi-user and multi-tenant administration, granular permissions, named API clients |
 | 0.8.x | Tado X, Matter/Thread, local-first and hybrid provider integration |

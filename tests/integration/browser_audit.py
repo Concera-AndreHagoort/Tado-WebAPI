@@ -8,7 +8,7 @@ if '--control-forecast' in sys.argv:
  with sync_playwright() as s:
   b=s.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
   page=b.new_page(viewport={'width':1280,'height':900},color_scheme='dark')
-  page.set_content((p/'app.html').read_text().replace('<link href="/style.css?v=0.5.7-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.7-dev">','<script>'))
+  page.set_content((p/'app.html').read_text().replace('<link href="/style.css?v=0.5.8-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.8-dev">','<script>'))
   page.add_style_tag(content=(p/'style.css').read_text())
   page.evaluate('''() => {window.fetch=async()=>({ok:false,status:401,json:async()=>({title:'mock'})});}''')
   page.add_script_tag(content=(p/'app.js').read_text())

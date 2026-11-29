@@ -12,5 +12,5 @@ for test in tests/*.php; do php "$test"; done
 case ${1:---check} in
 --check) echo 'Preflight passed; no changes.';;
 --install) echo 'Fresh installation requires administrator database and Apache setup; see docs/INSTALL.md.'; exit 2;;
---upgrade) ./migrate.sh --upgrade; echo 'Schema preflight passed. Follow docs/UPGRADE-0.5.7.md for backup and controlled activation.';;
+--upgrade) ./migrate.sh --upgrade; echo 'Schema preflight passed. Follow docs/UPGRADE-0.5.8.md for backup and controlled activation.';;
 esac

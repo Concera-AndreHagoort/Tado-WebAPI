@@ -66,3 +66,35 @@ foreach ([[null,null,null], [0,0,'NONE'], [.1,1,'LOW'], [33,1,'LOW'], [33.1,2,'M
     if ($zone['heating_demand_level'] !== $level || $zone['heating_demand_label'] !== $label || $zone['heating_demand'] !== ($level === null ? null : $demand + 0) || $zone['heating_demand_at'] !== '2026-11-29T06:21:48Z') throw new RuntimeException('Heating demand projection failed');
 }
 echo "Heating demand level tests passed\n";
+
+// Identical room names in different homes must retain distinct identities and full data.
+$fixture = ['homes'=>[
+    ['id'=>2348314,'name'=>'Etage 1','zones'=>[['id'=>1,'name'=>'Kamer 1','devices'=>[['serialNo'=>'A']]]], 'devices'=>[['serialNo'=>'A']], 'zone_states'=>[1=>['sensorDataPoints'=>['insideTemperature'=>['celsius'=>20.2]],'setting'=>['power'=>'ON']]],'account_id'=>'1','cache_at'=>123],
+    ['id'=>2348318,'name'=>'Zolder','zones'=>[['id'=>1,'name'=>'Kamer 1','devices'=>[['serialNo'=>'B']]]], 'devices'=>[['serialNo'=>'B']], 'account_id'=>'2','cache_at'=>124],
+]];
+$inventory = Climate\Inventory::project($fixture,123);
+foreach ($inventory['homes'] as &$home) {
+    foreach (['zones','devices'] as $kind) {
+        foreach ($home[$kind] as $entity) {
+            if ($entity['home_id'] !== $home['id'] || $entity['home_name'] !== $home['name']) throw new RuntimeException('Nested home metadata mismatch');
+        }
+    }
+    $home['zones'][0]['temperature_forecast'] = ['status'=>'estimated','hours'=>[['hours'=>1,'temperature_c'=>20.3]]];
+    $home['zones'][0]['control_enabled'] = true;
+}
+unset($home);
+foreach (['zones','devices'] as $kind) {
+    $flat = Climate\Inventory::entities($inventory,$kind);
+    if (count($flat)!==2 || $flat[0]['id']===$flat[1]['id']) throw new RuntimeException('Entity identity collision');
+    foreach ($flat as $i=>$entity) {
+        $nested = $inventory['homes'][$i][$kind][0];
+        foreach ($nested as $key=>$value) {
+            if ($key==='capabilities') continue; // Flat projection adds role-based capabilities.
+            if (!array_key_exists($key,$entity) || $entity[$key]!==$value) throw new RuntimeException('Existing entity field lost: '.$key);
+        }
+    }
+    $filtered = $inventory;
+    $filtered['homes'] = [$inventory['homes'][1]];
+    if (Climate\Inventory::entities($filtered,$kind)!==[$flat[1]]) throw new RuntimeException('Home filter projection mismatch');
+}
+echo "Nested and flat home metadata tests passed\n";
