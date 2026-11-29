@@ -1,3 +1,10 @@
+# 0.5.18-dev
+
+- Persist Cloud/HAP provider type and bridge identity (migration 011).
+- Reconcile existing bridge associations without physical re-pairing; reuse matching empty provider records.
+- Remove unused providers; retain live authorization and pairing records.
+- Show matched room names and firmware; expose fresh HAP measurements alongside existing zone data. Optional temperature/humidity preference.
+
 # 0.5.17-dev
 
 - One provider per new HAP bridge; scoped management and discovery deduplication.

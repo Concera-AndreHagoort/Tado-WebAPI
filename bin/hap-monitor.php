@@ -8,7 +8,7 @@ try {
     $db = Climate\Core::db();
     // Local reads are independent of Cloud authorization and quota.
     if (file_exists('/run/climate-gateway-hap/control.sock')) {
-        $localAccounts=$db->query('SELECT tenant_id,account_id FROM provider_accounts WHERE enabled=1 ORDER BY tenant_id,account_id')->fetchAll(PDO::FETCH_ASSOC);
+        $localAccounts=$db->query('SELECT tenant_id,account_id FROM provider_accounts WHERE enabled=1 AND connection_type=\'hap\' ORDER BY tenant_id,account_id')->fetchAll(PDO::FETCH_ASSOC);
         foreach ($localAccounts as $account) {
             try {
                 foreach (Climate\Hap::call((string)$account['tenant_id'],(string)$account['account_id'],['action'=>'list']) as $bridge) {

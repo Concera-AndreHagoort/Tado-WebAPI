@@ -60,7 +60,22 @@ try {
     $stage='verifying migration 010';
     $enabled=$db->query("SHOW COLUMNS FROM provider_accounts LIKE 'enabled'")->fetch(PDO::FETCH_ASSOC);
     if (!$enabled || $enabled['Null']!=='NO' || (string)$enabled['Default']!=='1' || !preg_match('/^tinyint(?:\(1\))?$/i',$enabled['Type'])) throw new RuntimeException('Invalid provider_accounts.enabled schema');
-    echo "Required schema present for 0.5.17-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
+    $stage='inspecting migration 011';
+    $columns=$db->query('SHOW COLUMNS FROM provider_accounts')->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('connection_type',$columns,true) && !in_array('hap_bridge_id',$columns,true)) {
+        if ($mode!=='--upgrade') {
+            echo "Migration 011 required: provider_accounts.connection_type. Back up and quiesce old release before upgrading.\n";
+            exit(in_array($mode,['--dry-run','--status'],true)?0:1);
+        }
+        $db->exec(file_get_contents(__DIR__.'/../migrations/011.sql'));
+        echo "Migration 011 applied.\n";
+    }
+    $columns=$db->query('SHOW COLUMNS FROM provider_accounts')->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('connection_type',$columns,true) || !in_array('hap_bridge_id',$columns,true)) throw new RuntimeException('Incomplete migration 011');
+    $indexes=$db->query('SHOW INDEX FROM provider_accounts')->fetchAll(PDO::FETCH_ASSOC);
+    $unique=array_values(array_filter($indexes,static fn($i)=>$i['Key_name']==='uq_tenant_hap_bridge' && !(int)$i['Non_unique']));
+    if (count($unique)!==2) throw new RuntimeException('Missing unique HAP bridge index');
+    echo "Required schema present for 0.5.18-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException

@@ -123,6 +123,42 @@ async def main():
             if alias not in json.loads(pairings.read_text()):
                 raise ValueError('Pairing persistence failed')
             return {'paired': True}
+        if action == 'move':
+            target = str(req['target'])
+            if not re.fullmatch(r'[1-9][0-9]*', target):
+                raise ValueError('Invalid target account')
+            destination = scope.split('-')[0] + '-' + target + ':' + device
+            if destination in controller.aliases and alias not in controller.aliases:
+                return {'moved': True}
+            if alias not in controller.aliases or destination in controller.aliases:
+                raise ValueError('Invalid bridge association')
+            if any(a.startswith(destination.split(':',1)[0]+':') for a in controller.aliases):
+                raise ValueError('Target already has a bridge')
+            # Copy snapshot first; the original remains available if saving fails.
+            state = snapshot(alias)
+            if state:
+                save_snapshot(destination, state)
+            pairing = controller.aliases[alias]
+            controller.aliases[destination] = pairing
+            del controller.aliases[alias]
+            pairing.controller.aliases[destination] = pairing
+            pairing.controller.aliases.pop(alias, None)
+            tmp = ROOT / 'pairings.tmp'
+            try:
+                controller.save_data(str(tmp))
+                os.chmod(tmp, 0o600)
+                saved = json.loads(tmp.read_text())
+                if destination not in saved or alias in saved:
+                    raise ValueError('Association persistence failed')
+                tmp.replace(pairings)
+            except Exception:
+                controller.aliases[alias] = pairing
+                controller.aliases.pop(destination, None)
+                pairing.controller.aliases[alias] = pairing
+                pairing.controller.aliases.pop(destination, None)
+                raise
+            snapshot_path(alias).unlink(missing_ok=True)
+            return {'moved': True}
         if action == 'snapshot':
             if alias not in controller.aliases:
                 raise ValueError('Unknown bridge')
@@ -133,7 +169,7 @@ async def main():
             # Read current values explicitly rather than relying on /accessories values.
             fields = {'11':'temperature','35':'target_temperature','10':'humidity',
                       'F':'heating_state','33':'target_state','23':'name','30':'serial',
-                      '21':'model','68':'battery','79':'low_battery'}
+                      '21':'model','52':'firmware','68':'battery','79':'low_battery'}
             def field(c):
                 return fields.get(c['type'].split('-')[0].lstrip('0').upper())
             ids = [(a['aid'], c['iid']) for a in accessories for s in a.get('services', [])
@@ -152,7 +188,7 @@ async def main():
                         reading = readings.get((a['aid'], c['iid']), {})
                         if 'value' in reading and reading.get('status', 0) == 0:
                             values[key] = reading['value']
-                        elif key in ('name','serial','model') and 'value' in c:
+                        elif key in ('name','serial','model','firmware') and 'value' in c:
                             values[key] = c['value']
                     if s['type'].split('-')[0].lstrip('0').upper() == '3E':
                         identity.update(values)

@@ -67,7 +67,7 @@ final class Accounts
                 }
             }
             $result[] = ['id'=>(string)$row['account_id'], 'name'=>$row['name'], 'connected'=>$connected, 'enabled'=>self::enabled($row),
-                'cache_at'=>(int)$row['cache_at'], 'homes'=>array_values($homes)];
+                'connection_type'=>$row['connection_type']??'cloud', 'hap_bridge_id'=>$row['hap_bridge_id']??null, 'cache_at'=>(int)$row['cache_at'], 'homes'=>array_values($homes)];
             if ($config !== null) {
                 $health=ProviderHealth::describe($row,$config['daily_request_limit'],time(),ProviderHealth::read((string)$row['tenant_id'],(string)$row['account_id']),$config['minimum_refresh_interval']);
                 if (!$config['enabled'] && $connected) { $health['status']='disabled'; $health['reason']='Provider disabled in configuration.'; $health['next_refresh_at']=null; $health['retry_is_monitoring_only']=false; }

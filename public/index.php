@@ -14,6 +14,8 @@ require __DIR__ . '/../src/Tolerances.php';
 require __DIR__ . '/../src/BrowserSession.php';
 require __DIR__ . '/../src/Audit.php';
 require __DIR__ . '/../src/Hap.php';
+require __DIR__ . '/../src/HapProviders.php';
+require __DIR__ . '/../src/HapInventory.php';
 use Climate\BrowserSession;
 use Climate\Core;
 header('Cache-Control: no-store');
@@ -168,6 +170,11 @@ try {
         if ($method !== 'GET') fail(405,'Method not allowed');
         reply(Climate\Hap::call((string)$tenant,'0',['action'=>'accounts']));
     }
+    if ($path === '/api/v1/providers/hap/reconcile') {
+        if ($user['role'] !== 'admin') fail(403,'Forbidden');
+        if ($method !== 'POST') fail(405,'Method not allowed');
+        reply(Climate\HapProviders::reconcile($db,(string)$tenant));
+    }
     // Discovery does not allocate a provider. Commit the new account only after successful pairing.
     if ($path === '/api/v1/providers/hap') {
         if ($user['role'] !== 'admin') fail(403,'Forbidden');
@@ -179,7 +186,8 @@ try {
         if (!is_string($body['name']??null) || trim($body['name'])==='' || strlen($body['name'])>150) fail(422,'Invalid account name');
         if (!is_string($body['id']??null) || !preg_match('/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/iD',$body['id'])) fail(422,'Invalid bridge ID');
         if (!is_string($body['pin']??null) || !preg_match('/^\d{3}-\d{2}-\d{3}$/D',$body['pin'])) fail(422,'Invalid HomeKit code');
-        $id=Climate\Accounts::create($db,(string)$tenant,$body['name'],static function(string $account) use ($tenant,$body): void {
+        $id=Climate\Accounts::create($db,(string)$tenant,$body['name'],static function(string $account) use ($tenant,$body,$db): void {
+            $db->prepare("UPDATE provider_accounts SET connection_type='hap',hap_bridge_id=? WHERE tenant_id=? AND account_id=?")->execute([strtolower($body['id']),(string)$tenant,$account]);
             Climate\Hap::call((string)$tenant,$account,['action'=>'pair','id'=>$body['id'],'pin'=>$body['pin']]);
         });
         reply(['id'=>$id,'paired'=>true],201);
@@ -209,6 +217,7 @@ try {
     }
     if (preg_match('~^/api/v1/providers/([0-9]{1,20})$~D',$path,$pm)) {
         if ($user['role'] !== 'admin') fail(403,'Forbidden');
+        if ($method === 'DELETE') { Climate\HapProviders::remove($db,(string)$tenant,$pm[1]); reply(['removed'=>true]); }
         if ($method !== 'PUT') fail(405,'Method not allowed');
         $raw=file_get_contents('php://input',false,null,0,4097);
         if (strlen($raw)>4096) fail(413,'Request too large');
@@ -241,7 +250,7 @@ try {
         $account=$_GET['account_id'] ?? '1';
         if (!is_string($account) || !ctype_digit($account) || strlen($account)>20) fail(422,'Invalid account');
         $found=false;
-        foreach (Climate\Accounts::rows($db,(string)$tenant) as $row) if ((string)$row['account_id']===$account) $found=true;
+        foreach (Climate\Accounts::rows($db,(string)$tenant) as $row) if ((string)$row['account_id']===$account) { $found=true; if (($row['connection_type']??'cloud')==='hap' && $tm[1]!=='status') fail(422,'Local HAP provider does not use Cloud authorization'); }
         if (!$found && $account==='1' && $tm[1]==='start' && !Climate\Accounts::rows($db,(string)$tenant)) {
             $account=Climate\Accounts::create($db,(string)$tenant,'Tado'); $found=true;
         }
@@ -307,6 +316,7 @@ try {
     if ($method === 'GET' && ($path === '/api/v1/inventory' || preg_match('~^/api/v1/(homes|zones|devices)(?:/([^/]+))?$~D', $path, $entityMatch))) {
         $inventory = Climate\Accounts::inventory($db,(string)$tenant);
         $config = require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php';
+        $inventory=Climate\HapInventory::merge($inventory,Climate\HapInventory::snapshots(Climate\Accounts::rows($db,(string)$tenant),(string)$tenant),time(),($_GET['hap']??'')==='true' || ($config['hap']['prefer_measurements']??false)===true);
         // Frequent dashboard polling stays cheap; zone endpoints include forecasts by default.
         $includeForecast = ($entityMatch[1] ?? '') === 'zones' || ($_GET['forecast'] ?? '') === 'true';
         foreach ($inventory['homes'] as &$home) {
@@ -338,7 +348,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.17-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.18-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\ProviderDisabled $e) {
