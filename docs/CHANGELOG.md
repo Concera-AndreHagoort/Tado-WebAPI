@@ -1,3 +1,10 @@
+# 0.5.21-dev
+
+- Configurable per-zone forecast and independent power demand settings.
+- Historical calculated demand and immutable timestamped forecasts; trend overlays and horizon selection.
+- Migration 012, upgrade revision 22.
+- Advisory calculations only; no HAP-only forecast history or control changes.
+
 # 0.5.20-dev
 
 - Display Cloud home bridge and local HAP reporting bridges separately in Devices and device details.

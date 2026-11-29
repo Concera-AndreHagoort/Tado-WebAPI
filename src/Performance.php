@@ -23,9 +23,11 @@ final class Performance
         $db->setAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
         $query = $db->prepare('SELECT observed_at, inventory_json FROM monitoring_samples m WHERE tenant_id=? AND observed_at BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM monitoring_home_samples h WHERE h.tenant_id=m.tenant_id AND h.home_id=? AND h.observed_at=m.observed_at) UNION ALL SELECT observed_at,inventory_json FROM monitoring_home_samples WHERE tenant_id=? AND home_id=? AND observed_at BETWEEN ? AND ? ORDER BY observed_at');
         $query->execute([$tenant,max(0,$start-180),$end,$home,$tenant,$home,max(0,$start-180),$end]);
-        while ($row = $query->fetch(\PDO::FETCH_ASSOC)) {
-            yield ['at' => (int) $row['observed_at'], 'inventory' => json_decode($row['inventory_json'], true, 512, JSON_THROW_ON_ERROR)];
-        }
+        try {
+            while ($row = $query->fetch(\PDO::FETCH_ASSOC)) {
+                yield ['at' => (int) $row['observed_at'], 'inventory' => json_decode($row['inventory_json'], true, 512, JSON_THROW_ON_ERROR)];
+            }
+        } finally { $query->closeCursor(); $db->setAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY,true); }
     }
 
     /**

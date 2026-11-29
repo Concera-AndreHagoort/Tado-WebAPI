@@ -353,6 +353,14 @@ final class Tado
             $this->db->rollBack();
             throw $error;
         }
+        // Forecast history is supplementary; never roll back a successful Cloud refresh.
+        try {
+            require_once __DIR__.'/PredictionHistory.php';
+            foreach ($freshHomes as $home) {
+                $projected=Inventory::project(['homes'=>[$home]],$at);
+                PredictionHistory::record($this->db,$this->tenant,$projected['homes'][0]+['cache_at'=>$at],$at);
+            }
+        } catch (\Throwable $error) { error_log('Climate Gateway prediction history write failed'); }
         return ['homes' => $homes, 'cached' => false];
     }
 

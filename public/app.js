@@ -1,3 +1,4 @@
+const predictionFields=['enabled','demand_enabled','use_prediction','minimum_minutes','minimum_samples','window_minutes','gap_minutes','demand_band','prediction_influence','prediction_horizon'];
 'use strict';
 const $ = id => document.getElementById(id);
 let key = '', generation = 0, sessionActive = false;
@@ -822,7 +823,7 @@ function clearPerformanceChart() {
 
 /** Draw real observations on independent temperature and humidity axes. */
 let trendReport = null, trendKind = '', reportSequence = 0, reportPending = false;
-const trendVisible = {trend_temperature:true, trend_target:true, humidity:true, trend_demand:false, band:true, audit:true, forecast:true};
+const trendVisible = {trend_temperature:true, trend_target:true, humidity:true, trend_demand:true, trend_power_demand:true, historical:true, band:true, audit:true, forecast:true};
 function drawTrendAudit(report,ctx,x,top,bottom,legend) {
     const list=$('trend-audit-events'); list.replaceChildren();
     if (!canAudit() || !report.audit) return;
@@ -838,7 +839,8 @@ function drawTrendAudit(report,ctx,x,top,bottom,legend) {
     if(!report.audit.events.length)list.append(node('p','No audit events in this period.'));
     if(report.audit.next_cursor)list.append(node('p','Showing the latest 100 audit events. Select a shorter period for more detail.'));
 }
-const trendSeries = [['trend_temperature','Temperature','#7cb8e8'],['trend_target','Setpoint','#8cc9a6'],['humidity','Humidity','#c3a0e9'],['trend_demand','Heating demand','#d79145'],['band','Tolerance','#65a882']];
+const trendSeries = [['trend_temperature','Temperature','#7cb8e8'],['trend_target','Setpoint','#8cc9a6'],['humidity','Humidity','#c3a0e9'],['trend_demand','Tado demand','#d79145'],['trend_power_demand','Calculated demand','#319d83'],['band','Tolerance','#65a882']];
+let forecastHorizon=4;
 function drawPerformance(report, kind) {
     trendReport = report; trendKind = kind;
     if (detailTab !== 'graphs') return;
@@ -851,6 +853,7 @@ function drawPerformance(report, kind) {
     const forecast = kind==='zone' ? report.temperature_forecast : null;
     const future = forecast?.hours?.filter(p=>Number.isFinite(p.temperature_c)) || [];
     const showForecast = trendVisible.forecast && future.length>0;
+    const historical=(report.forecast_history||[]).filter(p=>p.hours===forecastHorizon).sort((a,b)=>a.at-b.at);
     const chartEnd = showForecast ? report.end+4*3600 : report.end;
     const x = at => left + (at - report.start) / (chartEnd - report.start) * (right-left);
     const points = report.points.filter(p => p.at >= report.start);
@@ -868,23 +871,29 @@ function drawPerformance(report, kind) {
         legend.textContent='Green: online · Red: offline · Grey: unknown'; drawTrendAudit(report,ctx,x,top,bottom,legend); return;
     }
     const temperatures=points.flatMap(p=>[p.trend_temperature,p.trend_target,p.trend_target==null?null:p.trend_target-report.lower,p.trend_target==null?null:p.trend_target+report.upper]).filter(Number.isFinite);
+    if(trendVisible.historical) temperatures.push(...historical.map(p=>p.temperature_c).filter(Number.isFinite));
     if(showForecast) temperatures.push(...future.map(p=>p.temperature_c),forecast.baseline_temperature_c);
     const humidities=points.map(p=>p.humidity).filter(Number.isFinite);
     const min=temperatures.length?Math.floor(temperatures.reduce((a,b)=>Math.min(a,b),Infinity))-0.5:0, max=temperatures.length?Math.ceil(temperatures.reduce((a,b)=>Math.max(a,b),-Infinity))+0.5:30;
-    const hmin=!trendVisible.trend_demand&&humidities.length?Math.max(0,Math.floor(Math.min(...humidities)/5)*5-5):0, hmax=!trendVisible.trend_demand&&humidities.length?Math.min(100,Math.ceil(Math.max(...humidities)/5)*5+5):100;
+    const hmin=!trendVisible.trend_demand&&!trendVisible.trend_power_demand&&!trendVisible.historical&&!showForecast&&humidities.length?Math.max(0,Math.floor(Math.min(...humidities)/5)*5-5):0, hmax=!trendVisible.trend_demand&&!trendVisible.trend_power_demand&&!trendVisible.historical&&!showForecast&&humidities.length?Math.min(100,Math.ceil(Math.max(...humidities)/5)*5+5):100;
     const y=v=>bottom-(v-min)/(max-min)*(bottom-top), yh=v=>bottom-(v-hmin)/(hmax-hmin)*(bottom-top);
-    ctx.fillStyle='#7cb8e8';ctx.fillText('°C',4,12);ctx.fillStyle=trendVisible.trend_demand?getComputedStyle(canvas).color:'#c3a0e9';ctx.fillText(trendVisible.trend_demand?'%':'%RH',right+4,12);
-    for(let i=0;i<=6;i++){const py=top+(bottom-top)*i/6;ctx.strokeStyle='#89949d33';ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(right,py);ctx.stroke();ctx.fillStyle='#7cb8e8';ctx.textAlign='right';ctx.fillText((max-(max-min)*i/6).toFixed(1),left-5,py+4);ctx.fillStyle=trendVisible.trend_demand?getComputedStyle(canvas).color:'#c3a0e9';ctx.textAlign='left';ctx.fillText((hmax-(hmax-hmin)*i/6).toFixed(0),right+5,py+4);}
+    ctx.fillStyle='#7cb8e8';ctx.fillText('°C',4,12);ctx.fillStyle=(trendVisible.trend_demand||trendVisible.trend_power_demand||trendVisible.historical||showForecast)?getComputedStyle(canvas).color:'#c3a0e9';ctx.fillText((trendVisible.trend_demand||trendVisible.trend_power_demand||trendVisible.historical||showForecast)?'%':'%RH',right+4,12);
+    for(let i=0;i<=6;i++){const py=top+(bottom-top)*i/6;ctx.strokeStyle='#89949d33';ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(right,py);ctx.stroke();ctx.fillStyle='#7cb8e8';ctx.textAlign='right';ctx.fillText((max-(max-min)*i/6).toFixed(1),left-5,py+4);ctx.fillStyle=(trendVisible.trend_demand||trendVisible.trend_power_demand||trendVisible.historical||showForecast)?getComputedStyle(canvas).color:'#c3a0e9';ctx.textAlign='left';ctx.fillText((hmax-(hmax-hmin)*i/6).toFixed(0),right+5,py+4);}
     if(trendVisible.band) for(let i=0;i+1<points.length;i++){const a=points[i],b=points[i+1];if(a.trend_target==null||b.trend_target==null||b.at-a.at>180)continue;ctx.fillStyle='#29976433';ctx.fillRect(x(a.at),y(a.trend_target+report.upper),x(b.at)-x(a.at),y(a.trend_target-report.lower)-y(a.trend_target+report.upper));}
     for(const [field,label,color] of trendSeries){
         const button=node('button',label);button.type='button';button.classList.add('trend-'+field);button.setAttribute('aria-pressed',String(trendVisible[field]));button.onclick=()=>{trendVisible[field]=!trendVisible[field];drawPerformance(report,kind);};legend.append(button);
-        if(field==='band'||(field==='trend_demand'&&!trendVisible[field]))continue;
+        if(field==='band'||((field==='trend_demand'||field==='trend_power_demand')&&!trendVisible[field]))continue;
         const last=points.at(-1), v=last&&report.end-last.at<=180?last[field]:null;
-        const item=node('div');item.append(field==='trend_demand'?demandIcon(v):icon(field==='humidity'?'droplet':field==='trend_target'?'target':'thermometer',label),node('strong',v==null?'—':v.toFixed(field==='humidity'||field==='trend_demand'?0:1)+(field==='humidity'||field==='trend_demand'?'%':'°C')),node('small',field==='trend_temperature'?'Room temperature':field==='trend_target'?'Target temperature':label));item.classList.add('trend-'+field);values.append(item);
+        const item=node('div');item.append((field==='trend_demand'||field==='trend_power_demand')?demandIcon(v):icon(field==='humidity'?'droplet':field==='trend_target'?'target':'thermometer',label),node('strong',v==null?'—':v.toFixed(field==='humidity'||(field==='trend_demand'||field==='trend_power_demand')?0:1)+(field==='humidity'||(field==='trend_demand'||field==='trend_power_demand')?'%':'°C')),node('small',field==='trend_temperature'?'Room temperature':field==='trend_target'?'Target temperature':label));item.classList.add('trend-'+field);values.append(item);
         if(!trendVisible[field])continue;
-        const scale=field==='humidity'||field==='trend_demand'?yh:y;ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2;ctx.setLineDash(field==='trend_target'?[5,4]:[]);
-        for(let i=0;i<points.length;i++){const a=points[i],b=points[i+1];if(!Number.isFinite(a[field]))continue;ctx.fillRect(x(a.at)-1,scale(a[field])-1,2,2);if(!b||!Number.isFinite(b[field])||b.at-a.at>180)continue;ctx.beginPath();ctx.moveTo(x(a.at),scale(a[field]));if(field==='trend_target'||field==='trend_demand')ctx.lineTo(x(b.at),scale(a[field]));ctx.lineTo(x(b.at),scale(b[field]));ctx.stroke();}ctx.setLineDash([]);
+        const scale=field==='humidity'||(field==='trend_demand'||field==='trend_power_demand')?yh:y;ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2;ctx.setLineDash(field==='trend_target'?[5,4]:[]);
+        for(let i=0;i<points.length;i++){const a=points[i],b=points[i+1];if(!Number.isFinite(a[field]))continue;ctx.fillRect(x(a.at)-1,scale(a[field])-1,2,2);if(!b||!Number.isFinite(b[field])||b.at-a.at>180)continue;ctx.beginPath();ctx.moveTo(x(a.at),scale(a[field]));if(field==='trend_target'||(field==='trend_demand'||field==='trend_power_demand'))ctx.lineTo(x(b.at),scale(a[field]));ctx.lineTo(x(b.at),scale(b[field]));ctx.stroke();}ctx.setLineDash([]);
     }
+    const historicalToggle=node('button','Historical temperature / demand'); historicalToggle.style.color='#a78bfa'; historicalToggle.type='button'; historicalToggle.setAttribute('aria-pressed',String(trendVisible.historical)); historicalToggle.onclick=()=>{trendVisible.historical=!trendVisible.historical;drawPerformance(report,kind);}; legend.append(historicalToggle);
+    const horizon=node('select'); horizon.setAttribute('aria-label','Historical forecast horizon'); for(let h=1;h<=4;h++){const option=node('option',h+'h ahead');option.value=String(h);horizon.append(option);} horizon.value=String(forecastHorizon);horizon.onchange=()=>{forecastHorizon=Number(horizon.value);drawPerformance(report,kind);};legend.append(horizon);
+    function drawPrediction(series,field,scale,color){ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2;ctx.setLineDash([4,4]);let prev=null;for(const p of series){if(!Number.isFinite(p[field])){prev=null;continue;}ctx.fillRect(x(p.at)-2,scale(p[field])-2,4,4);if(prev&&p.at-prev.at<=1800){ctx.beginPath();ctx.moveTo(x(prev.at),scale(prev[field]));ctx.lineTo(x(p.at),scale(p[field]));ctx.stroke();}prev=p;}ctx.setLineDash([]);}
+    if(trendVisible.historical){drawPrediction(historical,'temperature_c',y,'#a78bfa');drawPrediction(historical,'power_demand',yh,'#e879f9');}
+    if(showForecast){const series=forecast.hours||[];ctx.strokeStyle='#f472b6';ctx.lineWidth=2;ctx.setLineDash([5,4]);let prev=null;for(const p of series){if(!Number.isFinite(p.power_demand)){prev=null;continue;}ctx.fillStyle='#f472b6';ctx.fillRect(x(p.at)-2,yh(p.power_demand)-2,4,4);if(prev){ctx.beginPath();ctx.moveTo(x(prev.at),yh(prev.power_demand));ctx.lineTo(x(p.at),yh(p.power_demand));ctx.stroke();}prev=p;}ctx.setLineDash([]);}
     if (forecast) {
         const button=node('button','Forecast (4h)','trend-forecast'); button.type='button'; button.setAttribute('aria-pressed',String(trendVisible.forecast)); button.onclick=()=>{trendVisible.forecast=!trendVisible.forecast;drawPerformance(report,kind);}; legend.append(button);
         if(trendVisible.forecast){
@@ -893,9 +902,9 @@ function drawPerformance(report, kind) {
             const grid=node('div','','forecast-grid');
             for(let hour=1;hour<=4;hour++){
                 const point=forecast.hours?.find(p=>p.hours===hour), item=node('div','','trend-forecast');
-                item.append(node('small','+'+hour+'h'+(hour===4?' · Expected in 4h':'')),node('strong',formatValue(point?.temperature_c,'°C'))); grid.append(item);
+                item.append(node('small','+'+hour+'h'+(hour===4?' · Expected in 4h':'')),node('strong',formatValue(point?.temperature_c,'°C')),node('small',formatValue(point?.power_demand,'%')+' calculated demand')); grid.append(item);
             }
-            forecastSummary.append(grid);
+            forecastSummary.append(grid,node('p','Dashed purple: historical temperature · magenta: historical calculated demand · pink: future calculated demand.','field-help'));
             if(!future.length)forecastSummary.append(node('p',forecast.reason||'Forecast unavailable','field-help'));
             forecastSummary.title=forecast.assumption||'';
         }
@@ -1203,7 +1212,7 @@ function showDetail(tab) {
     $('report-note').hidden = tab !== 'configuration';
     $('performance-result').hidden = tab !== 'metrics';
     $('trend-view').hidden = tab !== 'graphs';
-    if (tab === 'configuration') loadSavedTolerance();
+    if (tab === 'configuration') {loadSavedTolerance();loadPredictionSettings();}
     if (tab === 'metrics') $('performance-result').replaceChildren(node('p','Loading performance…','muted'));
     if (tab === 'graphs' || tab === 'metrics') loadSavedTolerance(true);
 }
@@ -1442,3 +1451,18 @@ async function hapRead(b,cached=false){
 }
 $('hap-discover').onclick=hapDiscover;
 $('hap-panel').addEventListener('toggle',()=>{if($('hap-panel').open&&providerMode==='manage'&&!hapBusy&&hapLoadedFor!==hapPath())hapDiscover();});
+
+async function loadPredictionSettings(action='GET') {
+    const selected=$('performance-entity').value;if(!selected||!sessionActive)return;
+    const [kind,home,id]=JSON.parse(selected);if(kind!=='zone')return;
+    const rev=detailRevision, gen=generation, status=$('pred-status');
+    const controls=predictionFields.map(k=>$('pred-'+k));controls.forEach(c=>c.disabled=true);$('pred-save').disabled=$('pred-reset').disabled=true;
+    try {
+        let body={};if(action==='save')for(const k of predictionFields){const el=$('pred-'+k);if(el.type!=='checkbox'&&(!el.value||!el.checkValidity()))throw new Error('Invalid '+k);body[k]=el.type==='checkbox'?el.checked:Number(el.value);}
+        const {data}=await request('/api/v1/prediction/settings?'+new URLSearchParams({home,id}),action==='GET'?'GET':'PUT',action==='GET'?undefined:body);
+        if(rev!==detailRevision||gen!==generation||selected!==$('performance-entity').value)return;
+        for(const k of predictionFields){const el=$('pred-'+k);if(el.type==='checkbox')el.checked=data[k];else el.value=data[k];}status.textContent=action==='GET'?'Loaded':'Saved';
+    }catch(e){if(rev===detailRevision&&gen===generation)status.textContent=e.message;}
+    finally{if(rev===detailRevision&&gen===generation){controls.forEach(c=>c.disabled=userRole!=='admin');$('pred-save').disabled=$('pred-reset').disabled=userRole!=='admin';}}
+}
+$('pred-save').onclick=()=>loadPredictionSettings('save');$('pred-reset').onclick=()=>loadPredictionSettings('reset');

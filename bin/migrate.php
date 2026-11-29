@@ -75,7 +75,20 @@ try {
     $indexes=$db->query('SHOW INDEX FROM provider_accounts')->fetchAll(PDO::FETCH_ASSOC);
     $unique=array_values(array_filter($indexes,static fn($i)=>$i['Key_name']==='uq_tenant_hap_bridge' && !(int)$i['Non_unique']));
     if (count($unique)!==2) throw new RuntimeException('Missing unique HAP bridge index');
-    echo "Required schema present for 0.5.20-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
+    $stage='inspecting migration 012';
+    $tables=['zone_prediction_settings'=>'tenant_id,zone_id,settings_json','zone_demand_samples'=>'tenant_id,zone_id,observed_at,power_demand','zone_forecast_history'=>'tenant_id,zone_id,bucket,calculated_at,forecast_json'];
+    $missing=[];
+    foreach ($tables as $table=>$cols) {
+        try { $actual=$db->query('SHOW COLUMNS FROM `'.$table.'`')->fetchAll(PDO::FETCH_COLUMN); }
+        catch (PDOException $e) { if ((int)($e->errorInfo[1]??0)!==1146) throw $e; $missing[]=$table; continue; }
+        if (array_diff(explode(',',$cols),$actual)) throw new RuntimeException('Invalid '.$table.' schema');
+    }
+    if ($missing) {
+        if ($mode!=='--upgrade') { echo "Migration 012 required: zone prediction tables. Back up and quiesce old release before upgrading.\n"; exit(in_array($mode,['--dry-run','--status'],true)?0:1); }
+        foreach (explode(';',file_get_contents(__DIR__.'/../migrations/012.sql')) as $sql) if (trim($sql)!=='') $db->exec($sql);
+        echo "Migration 012 applied.\n";
+    }
+    echo "Required schema present for 0.5.21-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException

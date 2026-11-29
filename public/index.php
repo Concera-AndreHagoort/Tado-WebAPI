@@ -10,7 +10,8 @@ require __DIR__ . '/../src/Inventory.php';
 require __DIR__ . '/../src/Monitoring.php';
 require __DIR__ . '/../src/Performance.php';
 require __DIR__ . '/../src/Forecast.php';
-require __DIR__ . '/../src/Tolerances.php';
+require_once __DIR__ . '/../src/Tolerances.php';
+require_once __DIR__ . '/../src/PredictionHistory.php';
 require __DIR__ . '/../src/BrowserSession.php';
 require __DIR__ . '/../src/Audit.php';
 require __DIR__ . '/../src/Hap.php';
@@ -257,6 +258,21 @@ try {
         if (!$found) fail(404,'Provider account not found');
         reply((new Climate\Tado($db,(string)$tenant,$account))->run($tm[1],$tm[1]==='refresh' && ($_GET['force']??'')==='true'));
     }
+    if ($path === '/api/v1/prediction/settings') {
+        $home=$_GET['home']??''; $id=$_GET['id']??'';
+        if (!is_string($home)||!is_string($id)||strlen($id)>128) fail(422,'Invalid identifiers');
+        Climate\Tolerances::validateScope($db,(string)$tenant,'zone',$home,$id);
+        if ($method==='PUT') {
+            if ($user['role']!=='admin') fail(403,'Forbidden');
+            $raw=file_get_contents('php://input',false,null,0,4097);
+            if (strlen($raw)>4096) fail(413,'Request too large');
+            $body=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
+            if (!is_array($body)) fail(400,'Invalid settings');
+            reply(Climate\PredictionSettings::save($db,(string)$tenant,$id,$body));
+        }
+        if ($method!=='GET') fail(405,'Method not allowed');
+        reply(Climate\PredictionSettings::read($db,(string)$tenant)[$id]??Climate\PredictionSettings::DEFAULTS);
+    }
     if ($path === '/api/v1/performance/settings') {
         $scope = $_GET['scope'] ?? '';
         $home = $_GET['home'] ?? '';
@@ -303,11 +319,19 @@ try {
         $rows = Climate\Performance::read($db, (string) $tenant, $start, $end,$home);
         $report = Climate\Performance::report($rows, $home, $id, $kind, $start, $end, $lower, $upper, $settling, $comfortMinimum);
         if ($kind === 'zone') {
+            [$demandSamples,$forecastHistory]=Climate\PredictionHistory::history($db,(string)$tenant,$id,$start,$end);
+            foreach ($report['points'] as &$point) $point['trend_power_demand']=$demandSamples[$point['at']]??null;
+            unset($point);
+            $report['forecast_history']=$forecastHistory;
             $report['temperature_forecast'] = null;
             foreach (Climate\Accounts::inventory($db,(string)$tenant)['homes'] as $building) {
                 if ($building['id'] !== $home) continue;
                 $building['zones'] = array_values(array_filter($building['zones'],static fn($z)=>$z['id']===$id));
-                if ($building['zones']) $report['temperature_forecast'] = Climate\Forecast::forHome($db,(string)$tenant,$building,$end)[$id] ?? null;
+                if ($building['zones']) {
+                    $f=Climate\Forecast::forHome($db,(string)$tenant,$building,$end)[$id];
+                    $s=Climate\PredictionSettings::read($db,(string)$tenant)[$id]??Climate\PredictionSettings::DEFAULTS;
+                    $report['temperature_forecast']=Climate\PredictionHistory::enrich($building['zones'][0],$f,$s,(float)$settings['lower'],(int)($building['cache_at']??0),$end)['temperature_forecast'];
+                }
                 break;
             }
         }
@@ -319,6 +343,8 @@ try {
         $inventory=Climate\HapInventory::merge($inventory,Climate\HapInventory::snapshots(Climate\Accounts::rows($db,(string)$tenant),(string)$tenant),time(),($_GET['hap']??'')==='true' || ($config['hap']['prefer_measurements']??false)===true);
         // Frequent dashboard polling stays cheap; zone endpoints include forecasts by default.
         $includeForecast = ($entityMatch[1] ?? '') === 'zones' || ($_GET['forecast'] ?? '') === 'true';
+        $predictionSettings=Climate\PredictionSettings::read($db,(string)$tenant);
+        $predictionTolerances=Climate\Tolerances::read($db,(string)$tenant);
         foreach ($inventory['homes'] as &$home) {
             $forecasts = [];
             if ($includeForecast && ($entityMatch[1] ?? '') !== 'devices'
@@ -327,7 +353,14 @@ try {
             }
             foreach ($home['zones'] as &$zone) {
                 $zone['control_enabled'] = ($home['provider_enabled'] ?? true) && Climate\Control::allowed($config, $user['role'], $zone['type']);
-                if (isset($forecasts[$zone['id']])) $zone['temperature_forecast'] = $forecasts[$zone['id']];
+                if (($zone['type']??'')==='HEATING') {
+                    $s=$predictionSettings[$zone['id']]??Climate\PredictionSettings::DEFAULTS;
+                    $t=Climate\Tolerances::resolve($predictionTolerances,'zone',(string)$home['id'],$zone['id'])['lower'];
+                    $now=time(); $at=(int)($home['cache_at']??0);
+                    $f=$forecasts[$zone['id']]??[];
+                    if ($f) $zone+=Climate\PredictionHistory::enrich($zone,$f,$s,$t,$at,$now);
+                    else { $d=Climate\PredictionSettings::demand($zone,[],$s,$t,$at,$now); $zone['power_demand']=$d['power_demand']; $zone['power_demand_details']=$d; }
+                } elseif (isset($forecasts[$zone['id']])) $zone['temperature_forecast']=$forecasts[$zone['id']];
             }
         }
         unset($home,$zone);
@@ -348,7 +381,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.20-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.21-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\ProviderDisabled $e) {

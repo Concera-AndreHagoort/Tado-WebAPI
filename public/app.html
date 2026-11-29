@@ -7,7 +7,7 @@
   <title>
    Climate Gateway
   </title>
-  <link href="/style.css?v=0.5.20-dev" rel="stylesheet"/>
+  <link href="/style.css?v=0.5.21-dev" rel="stylesheet"/>
  </head>
  <body>
   <main>
@@ -80,7 +80,7 @@
      <select id="performance-entity" hidden aria-label="Selected entity"></select>
      <div id="trend-toolbar"><select id="performance-days" aria-label="Time range"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440" selected>24 hours</option><option value="10080">7 days</option><option value="43200">30 days</option></select><div id="trend-periods" aria-label="Time range"></div><button id="trend-full" type="button" aria-label="Fullscreen trend" title="Fullscreen trend">⛶</button></div>
      <div id="entity-config"><h3 class="detail-section-title">Temperature tolerance</h3><p class="muted">Define the acceptable temperature range around the target temperature.</p><div id="tolerance-visual"></div><div class="metrics"><div><label for="performance-lower">Lower tolerance (°C)</label><input id="performance-lower" type="number" min="0" max="5" step="0.1" value="0.2"></div><div><label for="performance-upper">Upper tolerance (°C)</label><input id="performance-upper" type="number" min="0" max="5" step="0.1" value="0.2"></div></div>
-     <h3 class="detail-section-title separated">Performance settings</h3><label for="comfort-minimum">Minimum comfort setpoint (°C)</label><input id="comfort-minimum" type="number" min="0" max="30" step="0.1" value="10"><p class="field-help">Lower targets are excluded from comfort calculations.</p><label for="settling">Settling exclusion (minutes)</label><input id="settling" type="number" min="0" max="1440" value="30" step="1"><p class="field-help">Exclude the settling period following target temperature changes.</p><h3 class="detail-section-title separated">Configuration scope</h3><label for="tolerance-scope" class="visually-hidden">Save settings at level</label><select id="tolerance-scope"><option value="entity">Selected room</option><option value="home">Home</option><option value="tenant">Tenant</option></select><div id="tolerance-scopes" class="detail-segments"></div><p class="field-help">Settings can be inherited from the home or tenant.</p><div class="configuration-actions"><button id="tolerance-reset">Reset to inherited</button><button id="tolerance-load">Load saved</button><button id="tolerance-save">Save settings</button></div><p id="tolerance-status" role="status"></p></div>
+     <h3 class="detail-section-title separated">Performance settings</h3><label for="comfort-minimum">Minimum comfort setpoint (°C)</label><input id="comfort-minimum" type="number" min="0" max="30" step="0.1" value="10"><p class="field-help">Lower targets are excluded from comfort calculations.</p><label for="settling">Settling exclusion (minutes)</label><input id="settling" type="number" min="0" max="1440" value="30" step="1"><p class="field-help">Exclude the settling period following target temperature changes.</p><h3 class="detail-section-title separated">Configuration scope</h3><label for="tolerance-scope" class="visually-hidden">Save settings at level</label><select id="tolerance-scope"><option value="entity">Selected room</option><option value="home">Home</option><option value="tenant">Tenant</option></select><div id="tolerance-scopes" class="detail-segments"></div><p class="field-help">Settings can be inherited from the home or tenant.</p><div class="configuration-actions"><button id="tolerance-reset">Reset to inherited</button><button id="tolerance-load">Load saved</button><button id="tolerance-save">Save settings</button></div><p id="tolerance-status" role="status"></p><details id="prediction-settings"><summary>Heating prediction &amp; power demand</summary><p class="field-help">Uses the configured lower temperature tolerance above. Settings apply to this room only.</p><label><input type="checkbox" id="pred-enabled"> Enable predictions</label><label><input type="checkbox" id="pred-demand_enabled"> Enable calculated power demand</label><label><input type="checkbox" id="pred-use_prediction"> Use predictions for power demand</label><label for="pred-minimum_minutes">Minimum consistent history (minutes)</label><input id="pred-minimum_minutes" type="number" min="5" max="360" step="1"><label for="pred-demand_band">Heating demand band (°C)</label><input id="pred-demand_band" type="number" min="0.1" max="10" step="0.1"><label for="pred-prediction_horizon">Prediction horizon (hours)</label><input id="pred-prediction_horizon" type="number" min="1" max="4" step="1"><label for="pred-prediction_influence">Prediction influence (%)</label><input id="pred-prediction_influence" type="number" min="0" max="100" step="1"><details><summary>Advanced settings</summary><label for="pred-minimum_samples">Minimum measurements</label><input id="pred-minimum_samples" type="number" min="3" max="100" step="1"><label for="pred-window_minutes">Maximum history window (minutes)</label><input id="pred-window_minutes" type="number" min="15" max="360" step="1"><label for="pred-gap_minutes">Maximum measurement gap (minutes)</label><input id="pred-gap_minutes" type="number" min="1" max="120" step="1"></details><div class="configuration-actions"><button type="button" id="pred-reset">Restore defaults</button><button type="button" id="pred-save">Save prediction settings</button></div><p id="pred-status" role="status"></p></details></div>
      <p id="report-note" class="muted">Report overrides are temporary until saved. Device temperature reporting requires individual sensor data. Unknown and inactive periods are excluded from TIR.</p>
     </div>
     <div id="performance-result" class="panel" role="status"></div>
@@ -248,10 +248,10 @@
     </div>
    </section>
    <footer>
-    Climate Gateway · v0.5.20-dev
+    Climate Gateway · v0.5.21-dev
    </footer>
   </main>
-  <script src="/app.js?v=0.5.20-dev">
+  <script src="/app.js?v=0.5.21-dev">
   </script>
  </body>
 </html>

@@ -697,3 +697,7 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .device-bridge-info { display: grid; gap: 4px; overflow-wrap: anywhere; }
 .device-bridge-info:empty { display: none; }
 .device-bridge-info small { display: block; }
+#prediction-settings { margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border); }
+#prediction-settings summary { cursor:pointer; font-weight:600; margin-bottom:.7rem; }
+#prediction-settings input[type=checkbox] { width:auto; margin-right:.4rem; }
+#trend-legend .trend-trend_power_demand { color:#319d83; }
