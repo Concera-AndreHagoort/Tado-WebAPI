@@ -29,7 +29,7 @@ async function connect(value) { resetAuth(); key = value.trim(); $('key').value 
 }
     const current = generation;
     try {
-        await request('/api/v1/session', 'POST');
+        await request('/api/v1/session', 'POST', {remember: $('remember-login').checked});
         if (current !== generation) return;
         key = ''; sessionActive = true;
         await load();
@@ -1505,7 +1505,7 @@ async function browserSignIn(path, body){
 }
 $('password-login').onsubmit=async e=>{
     e.preventDefault();if(accountBusy)return;
-    const credentials={email:$('login-email').value,password:$('login-password').value};
+    const credentials={email:$('login-email').value,password:$('login-password').value,remember:$('remember-login').checked};
     resetAuth();$('login-password').value='';accountBusy=true;$('password-connect').disabled=true;
     try{await browserSignIn('/api/v1/auth/password',credentials);}catch(error){$('status').textContent=error.message;}
     finally{accountBusy=false;$('password-connect').disabled=false;}
@@ -1596,7 +1596,7 @@ $('passkey-connect').onclick=async()=>{
     try{
         const {data}=await rawRequest('/api/v1/auth/passkey/options','POST');
         const credential=await navigator.credentials.get(passkeyOptions(data.publicKey,false));
-        if(gen===generation)await browserSignIn('/api/v1/auth/passkey/finish',passkeyPayload(credential,false));
+        if(gen===generation)await browserSignIn('/api/v1/auth/passkey/finish',{...passkeyPayload(credential,false),remember:$('remember-login').checked});
     }catch(error){if(gen===generation)$('status').textContent=error.name==='NotAllowedError'?'Passkey sign-in cancelled or unavailable':error.message;}
     finally{accountBusy=false;$('passkey-connect').disabled=false;}
 };

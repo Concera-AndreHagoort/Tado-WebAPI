@@ -195,6 +195,7 @@ final class Passkeys
     public static function getFinish(\PDO $db,string $cookie,array $body,array $config,array $server,string $ip): void
     {
         $settings=self::requireSettings($config,$server);UserAccounts::passkeyLimit($db,$ip);
+        $remember=BrowserSession::remember($body);
         $challenge=self::consumeChallenge($db,$settings,'get');
         $client=self::decode($body['clientDataJSON']??null,8192);$authData=self::decode($body['authenticatorData']??null,8192,37);$signature=self::decode($body['signature']??null,2048);$credential=self::decode($body['rawId']??null,1023);$handle=self::decode($body['userHandle']??null,32,32);
         self::clientData($client,$settings['origin'],'webauthn.get',$challenge['challenge']);self::flags($authData,false);
@@ -214,7 +215,7 @@ final class Passkeys
             $db->prepare('UPDATE user_passkeys SET signature_counter=?,last_used_at=? WHERE credential_hash=?')->execute([$counter,time(),$hash]);
             [$token,$expires]=UserAccounts::createSession($db,(string)$id,$cookie,$config);$db->commit();
         }catch(\Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
-        BrowserSession::cookie($token,$expires);
+        BrowserSession::cookie($token,BrowserSession::cookieExpiry($expires,$remember));
     }
 
     public static function remove(\PDO $db,string $id,string $credential,array $body,string $ip): void

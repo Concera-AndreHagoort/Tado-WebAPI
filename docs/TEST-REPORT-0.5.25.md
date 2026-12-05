@@ -1,0 +1,9 @@
+# Climate Gateway 0.5.25-dev test report
+
+Baseline: SHA256-verified 0.5.24-dev archive. Scope: PWA manifest, local icons, install UI, network-only service worker, remembered-login choice for API key/password/passkey sessions. No migration or external dependencies added.
+
+Passed in container: 51 PHP lint checks; 20 top-level PHP suites including strict remembered-login boolean and expiry policy tests; both existing JavaScript regression suites plus PWA policy fixture; app.js, pwa.js and sw.js syntax; Bash syntax for install.sh, migrate.sh and revision 24; account browser fixture (admin and viewer desktop, operator mobile, mock API), measurement browser fixture (desktop dark, mobile light, operator). PWA policy fixture checks manifest, icon dimensions, simulated install event and fallback dialog, network-only navigation and offline response, and exclusion of API/mutation/credential-query requests from worker interception.
+
+Not tested: real Android/iOS installation, real service worker registration and cookie persistence, live MySQL/API login, real passkey authentication, live Apache MIME types and certificate configuration. The included browser_pwa.py loopback integration test could not run because Chromium returned ERR_BLOCKED_BY_ADMINISTRATOR. It uses a simulated API even when run on an unrestricted machine. No attempt was made to bypass the restriction. PHP PDO MySQL is not installed here. No deployment or GitHub publication performed.
+
+The checkbox is checked by default to retain previous persistent-session behaviour; unchecked selects a session-only cookie, which browser session restoration may retain. Server-side lifetime and idle limits remain unchanged. The service worker does not use Cache Storage or intercept authenticated API requests; offline control is unavailable. The new PWA starts at the root of the existing dedicated HTTPS origin. Shelly integration moves to 0.5.26.

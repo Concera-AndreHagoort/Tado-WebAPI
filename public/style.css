@@ -755,3 +755,15 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .measurement-summary { display:grid; grid-template-columns:1fr auto; gap:4px; padding:8px 0; border-bottom:1px solid var(--line); }
 .measurement-summary small { grid-column:1/-1; }
 @media(max-width:550px){#measurement-register,.measurement-fields{grid-template-columns:1fr;} }
+
+/* Install and remembered-login controls. */
+.remember-login {display:flex;align-items:center;gap:8px;font-size:.88rem;color:var(--ink);margin:0 0 4px;}
+.remember-login input {width:auto;accent-color:var(--accent);flex:none;}
+.remember-note {margin:0 0 16px;font-size:.78rem;}
+#install-dialog {background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;width:min(440px,calc(100vw - 24px));padding:20px;}
+#install-dialog::backdrop {background:#0009;}
+#install-dialog h2 {margin-top:0;font-size:1.15rem;}
+#install-dialog p {line-height:1.5;}
+@media (display-mode:standalone) { #install-app {display:none!important;} }
+
+#install-diagnostics {white-space:pre-wrap; overflow-wrap:anywhere; font-size:.8rem;}

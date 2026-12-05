@@ -38,13 +38,15 @@ Future patch assignments remain proposals. Original acceptance criteria and post
 | Release | Scope |
 |---|---|
 | 0.5.24 | Provider-neutral measurement channels and room assignments (implemented; live migration pending) |
-| 0.5.25 | Shelly local communication: RPC, MQTT, BLE gateway, temperature/humidity/power |
-| 0.5.26 | Weather history, forecasts and directional solar radiation |
-| 0.5.27 | ClimateControl: room and floor comfort, per-room settings, current and predicted demand |
-| 0.5.28 | HeatingControl: aggregate current and future demand, advisory water-temperature recommendations |
-| 0.5.29 | Homey Energy Dongle / P1 DSMR energy provider |
-| 0.5.30 | EnergyAnalysis and energy dashboard |
-| 0.5.31 | Heat recovery performance and heating recommendations |
+| 0.5.25 | Installable mobile PWA and remembered browser login |
+| 0.5.26 | Installer, installation manual, password recovery and authentication/PWA acceptance |
+| 0.5.27 | Shelly local communication: RPC, MQTT, BLE gateway, temperature/humidity/power |
+| 0.5.28 | Weather history, forecasts and directional solar radiation |
+| 0.5.29 | ClimateControl: room and floor comfort, per-room settings, current and predicted demand |
+| 0.5.30 | HeatingControl: aggregate current and future demand, advisory water-temperature recommendations |
+| 0.5.31 | Homey Energy Dongle / P1 DSMR energy provider |
+| 0.5.32 | EnergyAnalysis and energy dashboard |
+| 0.5.33 | Heat recovery performance and heating recommendations |
 | 0.6.0 | Integrated multi-provider climate intelligence milestone |
 
 CoCoS remains responsible for heating and ventilation execution. The WTW (parallel heat recovery source with variable fan speed), Intergas Xtreme boiler, P1 meter and Shelly WTW power measurement inform future analysis. OpenTherm hardware and command execution belong to a separate future OpenTherm API project, not Climate Gateway. Existing long-term objectives remain planned.

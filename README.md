@@ -1,12 +1,9 @@
-# Climate Gateway 0.5.24-dev
-PHP/Percona climate monitoring and control gateway, developer preview; not a production release. See docs/INSTALL.md, USER_GUIDE.md and API_GUIDE.md. No personal installation data included. Provider interface is an initial seam, not yet a full contract. Supported: tado Gen1 OAuth, cached inventory, monitoring, trends, performance, session authentication, quota controls, heating-zone physical control and audit. Planned: Matter controller, hybrid routing, full tenant administration, OpenAPI, PWA and automated installer. License pending owner approval (Apache-2.0 proposed). Do not expose this preview publicly.
+# Climate Gateway 0.5.26-dev
 
-URL auto-connect is available; see docs/USER_GUIDE.md. No database migration is needed when upgrading from 0.1.0-dev.
+Development preview; not a production release. PHP climate monitoring and control gateway. See [installation and administration](docs/INSTALL.md), [public installation manual](public/INSTALL.html), [upgrade instructions](docs/UPGRADE-0.5.26.md), [user guide](docs/USER_GUIDE.md) and [API guide](docs/API_GUIDE.md).
 
-Version 0.1.2-dev hides the authentication form after connection and restores it on disconnect or failed connection. The footer and health endpoint report the release version. No migration required.
+This release adds an interactive fresh installer for Debian 12/13, private administrator password recovery, a versioned installation manual, and PWA diagnostics. No new schema migration or changes to the heating algorithms or existing bearer API. Existing installations must use their controlled upgrader, not the fresh installer. Fresh installations disable physical control and passkeys by default. Existing configurations remain unchanged. No hardcoded administrator credentials.
 
-Current release: see docs/CHANGELOG.md, docs/UPGRADE-0.5.24.md and docs/DEVELOPER_GUIDE.md.
+**Acceptance pending:** clean installs on both Debian versions, actual database password recovery and password login, Android/iOS PWA installation and remembered login, real passkeys and CoCoS integration regression tests. Do not expose this preview directly to the internet. See the release test report for scope and limitations.
 
-Current upgrade: docs/UPGRADE-0.5.24.md. Heating zones are controllable by authorized users by default; devices are read-only. Set `physical_control.enabled` to `false` before activation if physical control must remain disabled.
-
-0.5.24 adds a provider-neutral measurement registry, room source selection and sample history. See docs/MEASUREMENTS.md. This release does not add a Shelly network driver or modify heating control.
+The manual, private tools and release acceptance checklist must be maintained for every subsequent release. Shelly integration is scheduled for 0.5.27 after acceptance testing.

@@ -1,8 +1,17 @@
 # User guide
-Open the HTTPS site, enter the API key and select Connect. The demo room displays a simulated reading. Plus/minus changes the target; Off and Schedule change simulated modes. No physical device is controlled. API Explorer executes read-only sample requests. The key stays in page memory and is cleared on reload. Do not share it. There is no live provider, login UI, history or PWA yet.
+
+Open the gateway using a trusted HTTPS connection. Sign in with an API key, email and password, or a passkey when configured. Authorized controls may affect physical heating equipment. Use **Sign out** on a shared device.
+
+## Install on your phone (0.5.25)
+
+In Chrome on Android, open Climate Gateway using the same trusted HTTPS address you intend to use permanently. Open the app menu and select **Install app**, or use the browser menu and select Install app / Add to Home screen. Browser support varies; a browser may offer only a shortcut. On iPhone, use Safari's Share menu and Add to Home Screen. The PWA has a standalone window and an app icon. No app store download is necessary. A trusted HTTPS connection is essential; an untrusted/self-signed certificate or HTTP LAN address can prevent installation and secure login. Use a valid certificate for the exact hostname or IP address and trust its issuing CA on the device. Never bypass certificate warnings.
+
+Keep **Keep me signed in on this device** checked on your personal phone. This uses a server-managed random session credential stored in a Secure, HttpOnly, SameSite=Strict cookie. The original API key is not stored in localStorage or the service worker cache. Default maximum session age is 30 days and inactivity timeout is 7 days; both are configurable server-side. Sign out revokes the browser session. Clearing cookies/site data, switching hostname or using another browser profile requires a new sign-in. Unchecking the option issues a session-only cookie; some browsers restore session cookies when reopening. The OS may also clear site data. A PWA installed from a different browser or profile can have separate storage.
+
+Climate Gateway requires a connection to the gateway. No private API data is cached by the service worker and no commands are queued offline. An offline entry page shows a retry link. A trusted local HTTPS address can be used without exposing the server to the internet.
 
 ## URL auto-connect
-Use `/app.html#api_key=YOUR_API_KEY` (recommended) or `/app.html?api_key=YOUR_API_KEY` (development compatibility only). The key is removed from the address bar and sent in the Authorization header for API requests. Query parameters can already be recorded in access logs; fragments can still be exposed in bookmarks, clipboard or browser history. Treat links as passwords. No persistent browser storage is used. Disconnect clears the in-memory key. Reload using the original credential-bearing link to reconnect.
+Use `/app.html#api_key=YOUR_API_KEY` only when needed. The key is removed from the address bar and exchanged for a browser session; do not share credential-bearing links. Avoid query-string credentials because access logs may retain them. Prefer entering the API key directly in the login form. Never include a key in a home-screen link or manifest.
 
 ## Audit (0.4.1-dev)
 

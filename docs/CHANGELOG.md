@@ -1,3 +1,18 @@
+# 0.5.26-dev
+
+- Add an interactive fresh installer targeting Debian 12/13, with explicit dependency updates and read-only diagnostics.
+- Add private root-only `bin/tools/reset-password.php`, with account selection, hidden confirmation, password validation retries and transactional credential revocation.
+- Add public versioned installation manual and PWA secure-context/service-worker/install-prompt diagnostics.
+- No new migration; existing configurations, provider integrations and API contracts remain unchanged.
+- Live installer, password login, PWA installation and passkeys are NOT yet accepted. Shelly integration moves to 0.5.27.
+
+# 0.5.25-dev
+
+- Add an installable standalone PWA manifest, home-screen icons and browser installation controls.
+- Add a network-only service worker with an offline message; never cache private API data or queue heating commands.
+- Add an explicit remembered-login choice for API key, password and passkey browser login. Reuse server-managed Secure, HttpOnly, SameSite=Strict cookies; no persistent API keys in JavaScript storage.
+- No database migration or heating/control changes from 0.5.24. Shelly integration moves to 0.5.26.
+
 # 0.5.24-dev
 
 - Add a tenant-scoped provider-neutral measurement channel catalog, role assignments and sample history (migration 014).

@@ -3,3 +3,7 @@
 Target PSR-12 and PHPDoc for PHP, JSDoc for JavaScript, four-space indentation, meaningful names, explicit types and parameterized SQL. Document public contracts, exceptions, units, side effects and security boundaries. Keep secrets outside the web root. Avoid comments that merely restate code. Existing migrations are immutable; add new migrations rather than reformatting old ones.
 
 This release improves formatting and method documentation but does not certify PSR-12 compliance. Some long expressions and compact variable names remain. PSR-4 autoloading, PHPStan, PHP_CodeSniffer, PHPUnit, ESLint and ShellCheck are future development tooling; they are not installed by the runtime installer.
+
+## Release acceptance requirements (from 0.5.26)
+
+Every release must ship current `docs/INSTALL.md` and `public/INSTALL.html` for Debian 12/13; update dependencies, configuration, migration requirements, CLI tools, upgrade notes and acceptance report. Keep private tools under `bin/tools/`, never under `public/`; maintain interactive root-only administrator recovery. Never claim real-device authentication, PWA, or fresh-install support based solely on mocked tests. Report outstanding integration and acceptance tests explicitly.

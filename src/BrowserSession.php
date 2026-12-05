@@ -27,6 +27,20 @@ final class BrowserSession
             && ($server['HTTP_X_CLIMATE_CSRF'] ?? '') === '1';
     }
 
+    /** Missing preference preserves compatibility with existing login clients. */
+    public static function remember(array $body): bool
+    {
+        if (!array_key_exists('remember', $body)) return true;
+        if (!is_bool($body['remember'])) throw new \InvalidArgumentException('Invalid remember preference');
+        return $body['remember'];
+    }
+
+    /** A non-persistent cookie still has server-side absolute and idle expiry. */
+    public static function cookieExpiry(int $expires, bool $remember): int
+    {
+        return $remember ? $expires : 0;
+    }
+
     /** Set or clear a host-only, HTTPS-only cookie inaccessible to JavaScript. */
     public static function cookie(string $token, int $expires): void
     {

@@ -12,4 +12,10 @@ foreach (['null','https://other.test','http://example.test',''] as $origin) {
     if (BrowserSession::sameOrigin(array_replace($s,['HTTP_ORIGIN'=>$origin]))) throw new RuntimeException('Invalid origin accepted');
 }
 if (BrowserSession::sameOrigin(array_replace($s,['HTTP_X_CLIMATE_CSRF'=>'0']))) throw new RuntimeException('Invalid CSRF accepted');
+if (!BrowserSession::remember([]) || !BrowserSession::remember(['remember'=>true]) || BrowserSession::remember(['remember'=>false])) throw new RuntimeException('Remember preference');
+foreach ([null,0,1,'false',[]] as $invalid) {
+    try { BrowserSession::remember(['remember'=>$invalid]); throw new RuntimeException('Invalid remember value accepted'); }
+    catch (InvalidArgumentException $expected) {}
+}
+if (BrowserSession::cookieExpiry(12345,true)!==12345 || BrowserSession::cookieExpiry(12345,false)!==0) throw new RuntimeException('Cookie persistence');
 echo "Session policy tests passed\n";

@@ -8,7 +8,7 @@ with sync_playwright() as p:
  browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
  for role,width,theme in [('admin',1280,'dark'),('operator',390,'light'),('viewer',1280,'dark')]:
   page=browser.new_page(viewport={'width':width,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-  html=(root/'app.html').read_text().replace('<link href="/style.css?v=0.5.24-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.24-dev">','<script>')
+  html=(root/'app.html').read_text().replace('<link href="/style.css?v=0.5.26-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.26-dev">','<script>').replace('<script src="/pwa.js?v=0.5.26-dev" defer></script>','')
   page.set_content(html);page.add_style_tag(content=(root/'style.css').read_text())
   page.evaluate('''({role,theme})=>{
    document.documentElement.dataset.theme=theme;window.fixtureRole=role;window.fixtureMode='advanced';window.fixtureSigned=false;window.fixtureRequests=[];window.fixtureHidden=[];
@@ -32,9 +32,11 @@ with sync_playwright() as p:
   }''',{'role':role,'theme':theme})
   page.add_script_tag(content=(root/'app.js').read_text())
   expect(page.locator('#auth-form')).to_be_visible();expect(page.locator('#passkey-connect')).to_be_hidden()
+  if role=='operator':page.locator('#remember-login').uncheck()
   page.locator('#login-email').fill('admin@example.test');page.locator('#login-password').fill('example-password-long');page.locator('#password-connect').click()
   expect(page.locator('#inventory .zone-tile')).to_have_count(1)
   assert page.locator('#login-password').input_value()==''
+  assert page.evaluate("fixtureRequests.find(r=>r.path==='/api/v1/auth/password').body.remember")== (role!='operator')
   if width<500:page.locator('#mobile-menu').click()
   if role=='admin':
    expect(page.locator('#interface-mode')).to_be_visible();expect(page.locator('#interface-mode')).to_have_attribute('aria-label','User mode')

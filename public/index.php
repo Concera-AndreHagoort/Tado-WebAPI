@@ -66,10 +66,11 @@ function fail(int $status, string $title): never
     exit;
 }
 /** Bound credential requests and reject non-object JSON. */
-function accountBody(int $limit=8192): array
+function accountBody(int $limit=8192, bool $allowEmpty=false): array
 {
     $raw=file_get_contents('php://input',false,null,0,$limit+1);
     if (strlen($raw)>$limit) fail(413,'Request too large');
+    if ($allowEmpty && $raw === '') return [];
     $body=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
     if (!is_array($body) || array_is_list($body)) fail(422,'Invalid request body');
     return $body;
@@ -134,13 +135,14 @@ try {
     if ($sessionPath) {
         if ($method === 'POST') {
             if ($bearer === '' || !BrowserSession::sameOrigin($_SERVER)) fail(403, 'Invalid session request');
+            $remember=BrowserSession::remember(accountBody(8192,true));
             [$lifetime, $idle] = BrowserSession::limits(require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php');
             $token = Core::token();
             $expires = time() + $lifetime;
             BrowserSession::revoke($db, $cookie);
             $db->prepare('DELETE FROM browser_sessions WHERE expires_at<=? OR last_seen<=?')->execute([time(), time()-$idle]);
             $db->prepare('INSERT INTO browser_sessions(token_hash,api_key_id,expires_at,last_seen) VALUES (?,?,?,?)')->execute([hash('sha256', $token), $user['key_id'], $expires, time()]);
-            BrowserSession::cookie($token, $expires);
+            BrowserSession::cookie($token, BrowserSession::cookieExpiry($expires, $remember));
         } elseif ($method !== 'GET') fail(405, 'Method not allowed');
         reply(['status' => 'connected']);
     }
@@ -484,7 +486,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.24-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.26-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\AccountException $e) {

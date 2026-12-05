@@ -117,6 +117,7 @@ final class UserAccounts
     /** Authenticate without creating an integration key, and rotate the browser credential. */
     public static function login(\PDO $db, array $body, string $ip, string $cookie, array $config): void
     {
+        $remember=BrowserSession::remember($body);
         $email=self::email($body['email']??null); $password=self::password($body['password']??null);
         self::throttle($db,'login',$email,$ip);
         $q=$db->prepare('SELECT u.id,u.tenant_id,u.email,u.password_hash,u.role,COALESCE(s.enabled,1) AS enabled FROM users u LEFT JOIN user_account_state s ON s.user_id=u.id WHERE u.email=?');
@@ -131,7 +132,7 @@ final class UserAccounts
             [$token,$expires]=self::createSession($db,(string)$latest['id'],$cookie,$config);
             $db->commit();
         } catch (\Throwable $e) { if($db->inTransaction())$db->rollBack(); throw $e; }
-        BrowserSession::cookie($token,$expires);
+        BrowserSession::cookie($token,BrowserSession::cookieExpiry($expires,$remember));
     }
 
     private static function publicAccount(array $row): array
