@@ -329,6 +329,7 @@ final class Tado
             $homes[] = ['id' => $id, 'name' => $h['name'] ?? '', 'zones' => $zones, 'zone_states' => $states['zoneStates'] ?? [], 'devices' => $devices, '_observed_at'=>time()];
         }
         require_once __DIR__ . '/Inventory.php';
+        Inventory::assertNonDestructiveDiscovery($homes,$previous);
         foreach ($homes as &$home) {
             if (isset($observed[(string)$home['id']])) $home=Inventory::retainInventory([$home],$previous)[0];
         }

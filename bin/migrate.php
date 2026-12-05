@@ -124,7 +124,25 @@ try {
         if($inspect014())throw new RuntimeException('Incomplete migration 014');
         echo "Migration 014 applied.\n";
     }
-    echo "Required schema present for 0.5.26-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
+    $stage='inspecting migration 015';
+    $tables015=['climate_topology'=>'tenant_id,revision,topology_json'];
+    $inspect015=static function()use($db,$tables015):array{
+        $missing=[];
+        foreach($tables015 as $table=>$cols){
+            try{$actual=$db->query('SHOW COLUMNS FROM `'.$table.'`')->fetchAll(PDO::FETCH_COLUMN);}
+            catch(PDOException $e){if((int)($e->errorInfo[1]??0)!==1146)throw $e;$missing[]=$table;continue;}
+            if(array_diff(explode(',',$cols),$actual))throw new RuntimeException('Invalid '.$table.' schema');
+        }
+        return $missing;
+    };
+    if($inspect015()){
+        if($mode!=='--upgrade'){echo "Migration 015 required: independent topology table. Back up and quiesce old release before upgrading.\n";exit(in_array($mode,['--dry-run','--status'],true)?0:1);}
+        $stage='applying migration 015';
+        foreach(explode(';',file_get_contents(__DIR__.'/../migrations/015.sql')) as $sql)if(trim($sql)!=='')$db->exec($sql);
+        if($inspect015())throw new RuntimeException('Incomplete migration 015');
+        echo "Migration 015 applied.\n";
+    }
+    echo "Required schema present for 0.5.28-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException

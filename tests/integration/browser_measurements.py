@@ -8,7 +8,7 @@ with sync_playwright() as p:
  browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
  for role,width,theme in [('admin',1280,'dark'),('admin',390,'light'),('operator',1280,'dark')]:
   page=browser.new_page(viewport={'width':width,'height':1000},color_scheme=theme);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-  html=(root/'app.html').read_text().replace('<link href="/style.css?v=0.5.26-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.26-dev">','<script>').replace('<script src="/pwa.js?v=0.5.26-dev" defer></script>','')
+  html=(root/'app.html').read_text().replace('<link href="/style.css?v=0.5.28-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.28-dev">','<script>').replace('<script src="/pwa.js?v=0.5.28-dev" defer></script>','')
   page.set_content(html);page.add_style_tag(content=(root/'style.css').read_text())
   page.evaluate('''({role,theme})=>{
    document.documentElement.dataset.theme=theme;window.fixtureSigned=false;window.fixtureRequests=[];

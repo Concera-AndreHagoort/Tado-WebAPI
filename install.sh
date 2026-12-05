@@ -5,7 +5,7 @@ umask 077
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 cd "$(dirname "$(readlink -f "$0")")"
 SOURCE=$PWD
-VERSION=0.5.26-dev
+VERSION=0.5.28-dev
 BASE=/var/www/climate-gateway
 PRIVATE=/etc/climate-gateway
 STATE=/var/lib/climate-gateway

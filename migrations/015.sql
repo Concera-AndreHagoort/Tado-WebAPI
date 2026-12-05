@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS climate_topology (
+ tenant_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+ revision BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ topology_json LONGTEXT NOT NULL,
+ FOREIGN KEY(tenant_id) REFERENCES tenants(id)
+) ENGINE=InnoDB;

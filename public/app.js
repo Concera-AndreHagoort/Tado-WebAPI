@@ -1,6 +1,7 @@
 const predictionFields=['enabled','demand_enabled','use_prediction','minimum_minutes','minimum_samples','window_minutes','gap_minutes','demand_band','prediction_influence','prediction_horizon'];
 'use strict';
 const $ = id => document.getElementById(id);
+let topologyDoc=null, topologySelected=null, topologyBusy=false, topologySequence=0, topologyEffectiveSequence=0;
 let key = '', generation = 0, sessionActive = false;
 let accountProfile=null, accountBusy=false;
 let measurementRevision=0, measurementBusy=false;
@@ -11,13 +12,13 @@ let providerAccount = '', homePreferences = [], homeProviders = [], homeSaving =
 let writeRefresh = Promise.resolve(), pendingWrites = 0, inventorySequence = 0;
 /** Update authenticated navigation and controls. */
 function authUI(connected) { $('tado').hidden = !connected; $('navigation').hidden = !connected; if (!connected) {
-    for (const p of ['dashboard', 'devices', 'providers', 'api', 'audit'])
+    for (const p of ['dashboard', 'devices', 'providers', 'api', 'audit', 'topology'])
         $(p).hidden = true;
 }
-else if (['dashboard', 'devices', 'providers', 'api', 'audit'].every(p => $(p).hidden))
+else if (['dashboard', 'devices', 'providers', 'api', 'audit', 'topology'].every(p => $(p).hidden))
     showPage('dashboard'); $('auth-form').hidden = connected; $('disconnect').hidden = !connected; $('account-open').hidden = !connected; $('dashboard-refresh').hidden = !connected; $('sync-message').hidden = !connected; }
 /** Clear in-memory credentials and rendered account data. */
-function resetAuth() { closeMeasurements(); clearAccountDialog(); $('login-password').value=''; providerStatuses.clear(); expandedProviders.clear(); hapAccounts.clear(); hapHealth.clear(); pageHomes=[]; for(const id of ['provider-cards','zone-overview','device-overview']) $(id).replaceChildren(); $('provider-cards').dataset.signature=''; $('audit-home').replaceChildren(new Option('All homes','')); delete $('audit-home').dataset.signature; $('provider-feedback').textContent=''; $('provider-warning').replaceChildren(); $('provider-warning').hidden=true; if ($('provider-dialog').open) $('provider-dialog').close(); providerMode='manage'; providerAccount=''; homePreferences=[]; homeProviders=[]; homeSaving=false; providerSequence++; homeLabels.clear(); $('home-options').dataset.signature=''; $('home-options').replaceChildren(); $('provider-account').replaceChildren(); $('provider-name').value=''; $('home-message').textContent=''; $('home-settings').hidden=true; closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('sync-message').textContent = ''; $('inventory-sync').textContent = ''; $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren(); $('inventory').replaceChildren(); $('device-list').replaceChildren(); $('audit-events').replaceChildren(); $('audit-more').hidden = true; $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
+function resetAuth() { clearTopology(); closeMeasurements(); clearAccountDialog(); $('login-password').value=''; providerStatuses.clear(); expandedProviders.clear(); hapAccounts.clear(); hapHealth.clear(); pageHomes=[]; for(const id of ['provider-cards','zone-overview','device-overview']) $(id).replaceChildren(); $('provider-cards').dataset.signature=''; $('audit-home').replaceChildren(new Option('All homes','')); delete $('audit-home').dataset.signature; $('provider-feedback').textContent=''; $('provider-warning').replaceChildren(); $('provider-warning').hidden=true; if ($('provider-dialog').open) $('provider-dialog').close(); providerMode='manage'; providerAccount=''; homePreferences=[]; homeProviders=[]; homeSaving=false; providerSequence++; homeLabels.clear(); $('home-options').dataset.signature=''; $('home-options').replaceChildren(); $('provider-account').replaceChildren(); $('provider-name').value=''; $('home-message').textContent=''; $('home-settings').hidden=true; closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('sync-message').textContent = ''; $('inventory-sync').textContent = ''; $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren(); $('inventory').replaceChildren(); $('device-list').replaceChildren(); $('audit-events').replaceChildren(); $('audit-more').hidden = true; $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
 /** Read and remove API key from the browser URL. */
 function urlKey() { const url = new URL(window.location.href); const fragment = new URLSearchParams(url.hash.slice(1)); const present = fragment.has('api_key') || url.searchParams.has('api_key'); if (!present)
     return null; const value = fragment.get('api_key') ?? url.searchParams.get('api_key'); fragment.delete('api_key'); url.searchParams.delete('api_key'); url.hash = fragment.toString(); history.replaceState(null, '', url.pathname + url.search + url.hash); return value; }
@@ -280,7 +281,7 @@ for (const [method, path] of [['GET', 'status'], ['GET', 'discover'], ['POST', '
     $('endpoint').append(o);
 }
 /** Switch the visible application page. */
-function showPage(page) { if ((!advanced && page !== 'dashboard') || (page === 'audit' && !canAudit())) page = 'dashboard'; for (const p of ['dashboard', 'devices', 'providers', 'api', 'audit'])
+function showPage(page) { if ((!advanced && page !== 'dashboard') || (page === 'audit' && !canAudit())) page = 'dashboard'; for (const p of ['dashboard', 'devices', 'providers', 'api', 'audit', 'topology'])
     $(p).hidden = p !== page; for (const b of document.querySelectorAll('[data-page]')) {
     if (b.dataset.page === page)
         b.setAttribute('aria-current', 'page');
@@ -288,7 +289,7 @@ function showPage(page) { if ((!advanced && page !== 'dashboard') || (page === '
         b.removeAttribute('aria-current');
 } }
 for (const b of document.querySelectorAll('[data-page]'))
-    b.onclick = () => { showPage(b.dataset.page); if (b.dataset.page === 'performance') loadSavedTolerance(true); if (b.dataset.page === 'providers') tadoStatus(); if (['dashboard','devices'].includes(b.dataset.page)) loadInventory(); if (b.dataset.page === 'audit' && canAudit()) loadAudit(false); };
+    b.onclick = () => { showPage(b.dataset.page); if (b.dataset.page === 'performance') loadSavedTolerance(true); if (b.dataset.page === 'providers') tadoStatus(); if (b.dataset.page === 'topology') loadTopology(); if (['dashboard','devices'].includes(b.dataset.page)) loadInventory(); if (b.dataset.page === 'audit' && canAudit()) loadAudit(false); };
 /** Restore a non-sensitive display preference, falling back to the OS theme. */
 function initializeTheme() {
     let preference;
@@ -606,10 +607,12 @@ async function loadInventory(refreshPopup = false, command = null) {
             container.append(grid);
             renderDevices(home);
         }
+        if (!visibleHomes.length) { const msg=data.homes.length?'All available provider homes are hidden. Review Visible homes in account settings.':'No provider homes discovered. Review provider connectivity.'; container.append(node('p',msg,'muted')); $('device-list').append(node('p',msg,'muted')); }
+        else if (!visibleHomes.some(h=>h.zones.length||h.devices.length)) { const msg='Provider inventory contains no zones or devices. Check provider discovery; saved topology remains available in Advanced mode.'; container.append(node('p',msg,'muted')); $('device-list').append(node('p',msg,'muted')); }
         refreshOpenEntity(visibleHomes, refreshPopup, command);
         return true;
     } catch (error) {
-        if (current === generation && sequence === inventorySequence) $('sync-message').textContent = 'Inventory unavailable: ' + error.message;
+        if (current === generation && sequence === inventorySequence) { $('sync-message').textContent = 'Inventory unavailable: ' + error.message; $('inventory-sync').textContent='Inventory request failed; displayed counts may be outdated.'; }
         return false;
     }
 }
@@ -1112,7 +1115,7 @@ function applyMode() {
     setHeaderIcon('interface-mode','layers',advanced ? 'User mode' : 'Advanced mode');
     for (const b of document.querySelectorAll('[data-page]')) b.hidden = (!advanced && b.dataset.page !== 'dashboard') || (b.dataset.page === 'audit' && !canAudit());
     $('measurement-open').hidden = !advanced || !sessionActive;
-    if (!advanced) { closeMeasurements(); showPage('dashboard'); }
+    if (!advanced) { clearTopology(); closeMeasurements(); showPage('dashboard'); }
 }
 async function readMode(current) {
     const {data} = await request('/api/v1/user/preferences');
@@ -1706,3 +1709,34 @@ function renderRoomMeasurements(panel,zone){
     }
     section.append(node('small','Advisory measurements; thermostat control remains unchanged.','muted'));panel.append(section);
 }
+
+// Tenant-owned topology. All writes are explicit, revision-checked, and advisory.
+const topologyParents={home:[],floor:['home'],room:['home','floor'],zone:['home','floor'],installation:['home','floor','room'],device:['home','floor','room','installation']};
+function clearTopology(){topologyDoc=null;topologySelected=null;topologyBusy=false;topologySequence++;topologyEffectiveSequence++;for(const id of ['topology-tree','topology-links','topology-discovery','topology-effective','topology-status','topology-parent','topology-from','topology-to'])$(id)?.replaceChildren();if($('topology-form')){$('topology-form').reset();$('topology-type').disabled=false;$('topology-edit-title').textContent='Add entity';$('topology-delete').hidden=true;$('topology-group').hidden=true;}if($('topology-link-form'))$('topology-link-form').reset();}
+function topologyAllowed(){return sessionActive&&advanced&&userRole==='admin';}
+function topologyName(id){return topologyDoc?.nodes.find(n=>n.id===id)?.name||id;}
+function topologyLabel(n){return n.type+': '+n.name+(n.parent?' · '+topologyName(n.parent):'');}
+function topologyOptions(select,items,first){const old=select.value;select.replaceChildren(new Option(first,''),...items.map(([id,label])=>new Option(label,id)));if(items.some(([id])=>id===old))select.value=old;}
+function topologyParentOptions(){const type=$('topology-type').value;topologyOptions($('topology-parent'),(topologyDoc?.nodes||[]).filter(n=>topologyParents[type]?.includes(n.type)).map(n=>[n.id,topologyLabel(n)]),['home','device'].includes(type)?'None / unassigned':'Select location');$('topology-parent').required=!['home','device'].includes(type);}
+function topologyLinkOptions(){const channel=$('topology-kind').value==='channel';$('topology-channel-fields').hidden=!channel; $('topology-role').required=channel;topologyOptions($('topology-from'),channel?(topologyDoc?.channels||[]).map(c=>[c.id,c.name+' · '+c.quantity]):(topologyDoc?.nodes||[]).filter(n=>['device','installation','zone'].includes(n.type)).map(n=>[n.id,topologyLabel(n)]),'Select source');topologyOptions($('topology-to'),(topologyDoc?.nodes||[]).filter(n=>n.type!=='device').map(n=>[n.id,topologyLabel(n)]),'Select consumer');}
+function topologyEdit(id){topologySelected=id;const n=topologyDoc?.nodes.find(n=>n.id===id);$('topology-edit-title').textContent=n?'Edit '+n.type:'Add entity';$('topology-type').disabled=!!n;$('topology-type').value=n?.type||'home';$('topology-name').value=n?.name||'';topologyParentOptions();$('topology-parent').value=n?.parent||'';$('topology-delete').hidden=!n;$('topology-group').hidden=!(n?.type==='home'&&n.source?.startsWith('tado-home:'));topologyOptions($('topology-group-parent'),(topologyDoc?.nodes||[]).filter(x=>x.type==='home'&&x.id!==n?.id).map(x=>[x.id,x.name]),'Select home');loadTopologySources(id);}
+async function loadTopologySources(id){const seq=++topologyEffectiveSequence, current=generation;const root=$('topology-effective');root.replaceChildren();if(!id||!topologyAllowed())return;
+    try{const {data}=await rawRequest('/api/v1/topology?entity='+encodeURIComponent(id));if(seq!==topologyEffectiveSequence||current!==generation||!topologyAllowed())return;
+        for(const [role,rows] of Object.entries(data.sources)){root.append(node('h4',role.replaceAll('_',' ')));for(const [i,r] of rows.entries())root.append(node('p',r.name+' · '+(r.value===null?'Unavailable':r.value+' '+(r.unit||''))+' · '+(r.fresh?(i===0?'Preferred fresh source':'Fresh fallback'):'Stale / unavailable')+' · '+topologyName(r.scope),'muted'));}if(!Object.keys(data.sources).length)root.append(node('p','No measurement channels assigned.','muted'));for(const o of data.observations){root.append(node('h4',o.name),node('p',o.source+' · '+(o.fresh?'Recent temperature':'Last known / unavailable')+' · '+(o.temperature===null?'—':o.temperature+' °C')+' · '+(o.humidity===null?'—':o.humidity+' %')+(o.target_temperature===null?'':' · target '+o.target_temperature+' °C'),'muted'));}
+    }catch(e){if(seq===topologyEffectiveSequence&&current===generation)root.append(node('p',e.message));}
+}
+function renderTopology(){if(!topologyDoc)return;const tree=$('topology-tree');tree.replaceChildren();const seen=new Set();function add(parent,depth){for(const n of topologyDoc.nodes.filter(n=>n.parent===parent)){if(seen.has(n.id))continue;seen.add(n.id);const b=node('button',n.type+' · '+n.name,'topology-node');b.type='button';b.classList.add('topology-depth-'+Math.min(depth,4));b.onclick=()=>topologyEdit(n.id);if(n.source)b.title=n.source;tree.append(b);add(n.id,depth+1);}}add(null,0);if(!seen.size)tree.append(node('p','No configured entities. Create a home or import discovery.','muted'));
+    topologyParentOptions();topologyLinkOptions();const links=$('topology-links');links.replaceChildren();for(const l of topologyDoc.links){const source=l.kind==='channel'?(topologyDoc.channels.find(c=>c.id===l.from)?.name||'Missing channel '+l.from):topologyName(l.from);const row=node('div','','topology-row');row.append(node('span',source+' → '+topologyName(l.to)+(l.role?' · '+l.role+' · priority '+l.priority:'')));const b=node('button','Remove');b.type='button';b.onclick=()=>topologyWrite({op:'unlink',id:l.id});row.append(b);links.append(row);}const discovery=$('topology-discovery');discovery.replaceChildren();for(const d of topologyDoc.discovery){const row=node('div','','topology-row');const registered=topologyDoc.nodes.some(n=>n.source==='tado-serial:'+d.serial);row.append(node('span',d.serial+' · '+[d.cloud?'Cloud':'',d.hap?'HAP':''].filter(Boolean).join(' + ')+' · '+(registered?'Registered':'Unassigned')));if(d.hap)row.append(node('small',(d.temperature===null?'—':d.temperature+' °C')+' · '+(d.humidity===null?'—':d.humidity+' %')+' · '+(d.fresh?'Recent':'Last known / unavailable')));discovery.append(row);}if(!topologyDoc.discovery.length)discovery.append(node('p','No current provider devices discovered.','muted'));if(topologySelected)topologyEdit(topologySelected);}
+async function loadTopology(){if(!topologyAllowed())return;const seq=++topologySequence,current=generation;try{const {data}=await rawRequest('/api/v1/topology');if(seq!==topologySequence||current!==generation||!topologyAllowed())return;topologyDoc=data;renderTopology();$('topology-status').textContent='Configuration revision '+data.revision;return true;}catch(e){if(seq===topologySequence&&current===generation)$('topology-status').textContent=e.message;}}
+async function topologyWrite(body){if(topologyBusy||!topologyAllowed()||!topologyDoc)return;topologyBusy=true;const current=generation;try{await rawRequest('/api/v1/topology','POST',{...body,revision:topologyDoc.revision});if(current!==generation)return;if(body.op==='delete'||body.op==='add')topologyEdit(null);const loaded=await loadTopology();if(loaded&&current===generation)$('topology-status').textContent='Saved · configuration revision '+topologyDoc.revision;}catch(e){if(current===generation)$('topology-status').textContent=e.message;}finally{if(current===generation)topologyBusy=false;}}
+$('topology-refresh').onclick=loadTopology;
+$('topology-import').onclick=()=>topologyWrite({op:'import'});
+$('topology-history').onclick=()=>{if(confirm('Import current and historical names and identities (up to seven days). Historical devices may no longer be present. Continue?'))topologyWrite({op:'import',history:true});};
+$('topology-type').onchange=topologyParentOptions;
+$('topology-new').onclick=()=>topologyEdit(null);
+$('topology-delete').onclick=()=>{if(topologySelected&&confirm('Remove this topology entry? Provider data and measurement history will remain unchanged.'))topologyWrite({op:'delete',id:topologySelected});};
+$('topology-form').onsubmit=e=>{e.preventDefault();topologyWrite({op:topologySelected?'edit':'add',id:topologySelected,type:$('topology-type').value,name:$('topology-name').value,parent:$('topology-parent').value||null});};
+$('topology-kind').onchange=topologyLinkOptions;
+$('topology-link-form').onsubmit=e=>{e.preventDefault();const kind=$('topology-kind').value;topologyWrite({op:'link',kind,from:$('topology-from').value,to:$('topology-to').value,...(kind==='channel'?{role:$('topology-role').value,priority:Number($('topology-priority').value),max_age_seconds:$('topology-age').value?Number($('topology-age').value):null}:{})});};
+
+$('topology-group-save').onclick=()=>{if(topologySelected&&$('topology-group-parent').value&&confirm('Group this imported home under the selected physical home as a floor?'))topologyWrite({op:'group_home',id:topologySelected,parent:$('topology-group-parent').value,name:$('topology-name').value});};

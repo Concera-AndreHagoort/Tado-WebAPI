@@ -131,3 +131,8 @@ The read-only inventory, zone and device endpoints expose a nested `hap` object 
 ## 0.5.24 measurement channels
 
 See [MEASUREMENTS.md](MEASUREMENTS.md) for registration, room assignment, sample ingestion, history and additive zone measurement results. Legacy control and forecast fields are unchanged. Admin-only writes; existing tenant-scoped reads.
+
+
+## Independent topology (0.5.28-dev)
+
+See [TOPOLOGY.md](TOPOLOGY.md) for administrator-only `/api/v1/topology` routes and operations. Existing bearer-authenticated inventory and control APIs remain unchanged.

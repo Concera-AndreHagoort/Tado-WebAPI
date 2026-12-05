@@ -20,6 +20,7 @@ require __DIR__ . '/../src/Hap.php';
 require __DIR__ . '/../src/HapProviders.php';
 require __DIR__ . '/../src/HapInventory.php';
 require __DIR__ . '/../src/Measurements.php';
+require __DIR__ . '/../src/Topology.php';
 use Climate\BrowserSession;
 use Climate\Core;
 use Climate\UserAccounts;
@@ -147,6 +148,26 @@ try {
         reply(['status' => 'connected']);
     }
     $tenant = $user['tenant_id'];
+    if ($path==='/api/v1/topology') {
+        if ($user['role']!=='admin' || $bearer!=='') fail(403,'Administrator browser session required');
+        $tenant=(string)$tenant;
+        $channels=Climate\Measurements::channels($db,$tenant);
+        if ($method==='GET') {
+            $inventory=Climate\Accounts::inventory($db,$tenant);
+            $hap=Climate\HapInventory::snapshots(Climate\Accounts::rows($db,$tenant),$tenant);
+            $doc=Climate\Topology::read($db,$tenant);
+            if(isset($_GET['entity'])) { if(!is_string($_GET['entity'])) fail(422,'Invalid entity'); reply(['sources'=>Climate\Topology::sources($doc,$_GET['entity'],$channels,time()),'observations'=>Climate\Topology::observations($doc,$_GET['entity'],$inventory['homes'],$hap,time())]); }
+            reply($doc+['channels'=>$channels,'discovery'=>Climate\Topology::discovery($inventory['homes'],$hap)]);
+        }
+        if ($method!=='POST') fail(405,'Method not allowed');
+        $body=accountBody();$homes=[];$hap=[];
+        if (($body['op']??null)==='import') {
+            $homes=Climate\Accounts::inventory($db,$tenant)['homes'];
+            $hap=Climate\HapInventory::snapshots(Climate\Accounts::rows($db,$tenant),$tenant);
+            if (($body['history']??false)===true) $homes=array_merge($homes,Climate\Topology::historicalHomes($db,$tenant));
+        }
+        reply(Climate\Topology::mutate($db,$tenant,$body,array_column($channels,'quantity','id'),$homes,$hap));
+    }
     if ($path==='/api/v1/user/profile') {
         if ($method!=='GET') fail(405,'Method not allowed');
         reply(UserAccounts::profile($db,(string)$user['user_id'])+['passkeys_available'=>Passkeys::available(require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php',$_SERVER)]);
@@ -486,7 +507,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.26-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.28-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\AccountException $e) {

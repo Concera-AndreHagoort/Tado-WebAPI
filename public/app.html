@@ -9,11 +9,11 @@
   <link rel="manifest" href="/manifest.webmanifest"/>
   <link rel="icon" type="image/png" href="/icons/climate-192.png"/>
   <link rel="apple-touch-icon" href="/icons/climate-180.png"/>
-  <script src="/pwa.js?v=0.5.26-dev" defer></script>
+  <script src="/pwa.js?v=0.5.28-dev" defer></script>
   <title>
    Climate Gateway
   </title>
-  <link href="/style.css?v=0.5.26-dev" rel="stylesheet"/>
+  <link href="/style.css?v=0.5.28-dev" rel="stylesheet"/>
  </head>
  <body>
   <main>
@@ -111,6 +111,7 @@
      Dashboard
     </button>
     <button data-page="devices">Devices</button>
+    <button data-page="topology" hidden>Topology</button>
     
     <button data-page="providers">
      Providers
@@ -130,6 +131,29 @@
     <div id="zone-overview" class="page-overview"></div><section id="inventory"></section>
     <section id="rooms" hidden>
     </section>
+   </section>
+   <section hidden id="topology">
+    <div class="page-heading"><h2>Independent topology</h2><button id="topology-refresh" type="button">Refresh</button></div>
+    <p class="muted">Persistent configuration, independent of provider availability. No topology assignment enables physical control.</p>
+    <p id="topology-status" role="status" aria-live="polite"></p>
+    <div class="configuration-actions"><button id="topology-import" type="button">Import current Tado / HAP inventory</button><button id="topology-history" type="button">Import including recent history</button></div>
+    <p class="muted">Historical import recovers identities and names only, not current measurements or control permissions. Review all imported assignments.</p>
+    <div class="topology-layout">
+      <section class="topology-panel"><h3>Locations and equipment</h3><div id="topology-tree"></div></section>
+      <section class="topology-panel"><h3 id="topology-edit-title">Add entity</h3>
+        <form id="topology-form"><label>Type <select id="topology-type"><option value="home">Home</option><option value="floor">Floor</option><option value="room">Room</option><option value="zone">Zone</option><option value="installation">Installation</option><option value="device">Device</option></select></label>
+        <label>Name <input id="topology-name" required maxlength="150"></label><label>Location <select id="topology-parent"></select></label>
+        <div class="configuration-actions"><button type="submit" class="page-primary">Save</button><button type="button" id="topology-new">New</button><button type="button" id="topology-delete" hidden>Remove</button></div></form>
+        <div id="topology-group" hidden><label>Group imported home as floor of <select id="topology-group-parent"></select></label><button id="topology-group-save" type="button">Group as floor</button></div><h3>Effective measurement sources</h3><div id="topology-effective"></div>
+      </section>
+      <section class="topology-panel"><h3>Assignments</h3><form id="topology-link-form">
+        <label>Relationship <select id="topology-kind"><option value="serves">Device / installation / zone serves</option><option value="channel">Measurement channel</option></select></label>
+        <label>Source <select id="topology-from" required></select></label><label>Consumer <select id="topology-to" required></select></label>
+        <div id="topology-channel-fields" hidden><label>Measurement role <input id="topology-role" placeholder="outside_temperature" maxlength="40"></label><label>Priority (lower is preferred) <input id="topology-priority" type="number" min="1" max="1000" value="200"></label><label>Maximum age in seconds (optional) <input id="topology-age" type="number" min="1" max="86400"></label></div>
+        <button type="submit" class="page-primary">Add assignment</button></form><div id="topology-links"></div>
+      </section>
+      <section class="topology-panel"><h3>Provider discovery</h3><p class="muted">HAP accessories can be discovered without Cloud membership. Import to register them; location is not inferred.</p><div id="topology-discovery"></div></section>
+    </div>
    </section>
    <section hidden id="devices"><h2>Devices</h2><div class="configuration-actions"><button id="measurement-open" type="button" hidden>Measurement channels</button></div><div id="device-overview" class="page-overview"></div><section id="device-list"></section></section>
    <dialog id="measurement-dialog" aria-labelledby="measurement-title">
@@ -322,10 +346,10 @@
     </div>
    </section>
    <footer>
-    Climate Gateway · v0.5.26-dev · <a href="/INSTALL.html" target="_blank" rel="noopener noreferrer">Installation manual</a>
+    Climate Gateway · v0.5.28-dev · <a href="/INSTALL.html" target="_blank" rel="noopener noreferrer">Installation manual</a>
    </footer>
   </main>
-  <script src="/app.js?v=0.5.26-dev">
+  <script src="/app.js?v=0.5.28-dev">
   </script>
  </body>
 </html>

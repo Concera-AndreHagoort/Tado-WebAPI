@@ -85,6 +85,15 @@ final class Inventory
         }
         return ['homes' => $homes, 'cache_at' => $cacheAt, 'read_only' => true];
     }
+    /** Reject suspicious empty snapshots; retain prior timestamps and control state unchanged. */
+    public static function assertNonDestructiveDiscovery(array $homes,array $previous): void
+    {
+        if (!$homes && $previous) throw new \DomainException('Tado returned no homes; previous inventory retained');
+        $old=[];foreach($previous as $h)$old[(string)$h['id']]=$h;
+        foreach($homes as $h){$p=$old[(string)$h['id']]??[];
+            foreach(['zones','devices'] as $kind)if(!empty($p[$kind])&&empty($h[$kind]))throw new \DomainException('Tado returned empty '.$kind.' for a previously populated home; previous inventory retained');
+        }
+    }
     /** Known mains devices never show a battery, even if a provider supplies a placeholder. */
     public static function batteryPowered(mixed $type, mixed $state): bool
     {

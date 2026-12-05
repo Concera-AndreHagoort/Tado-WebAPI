@@ -1,3 +1,11 @@
+# v0.5.28-dev
+
+- Independent tenant topology, additive migration 015, stable IDs and revision-checked administrator mutations.
+- Homes, floors, rooms, zones, installations, devices; multi-consumer service and measurement assignments with scope inheritance and freshness fallback.
+- Explicit current/historical Tado import and HAP-only discovery. Group imported homes as floors without losing provider identity. Advisory native readings, no control routing changes.
+- Reject suspicious empty Cloud discovery replacing populated inventory; explain empty dashboard/visibility failures.
+- Preserve v0.5.26 installer, private recovery tool, PWA diagnostics, versioned Debian 12/13 installation manual. Live acceptance outstanding.
+
 # 0.5.26-dev
 
 - Add an interactive fresh installer targeting Debian 12/13, with explicit dependency updates and read-only diagnostics.

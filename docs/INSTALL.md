@@ -1,4 +1,4 @@
-# Climate Gateway 0.5.26-dev — installation and administration
+# Climate Gateway 0.5.28-dev — installation and administration
 
 Development preview. Use an isolated local test network; do not expose this release directly to the internet. This release adds a fresh installer, not an unattended production deployment system. Debian 12 and 13 are installer targets; clean VM installation and real provider tests are still required.
 
@@ -21,9 +21,9 @@ Optional HAP: `python3-venv avahi-utils`, pinned `aiohomekit==3.2.20` in a priva
 Download the versioned release archive and SHA256 file to a trusted directory. Verify the checksum against a trusted copy; a checksum alone does not authenticate a publisher. Extract only a verified release; the archive should contain one release directory, regular files and directories only. Do not execute untrusted packages as root.
 
 ```bash
-sha256sum -c climate-gateway-v0.5.26-dev.sha256
-tar --no-same-owner -xzf climate-gateway-v0.5.26-dev.tar.gz
-cd climate-gateway_v0.5.26-dev
+sha256sum -c climate-gateway-v0.5.28-dev.sha256
+tar --no-same-owner -xzf climate-gateway-v0.5.28-dev.tar.gz
+cd climate-gateway_v0.5.28-dev
 sudo ./install.sh --install
 # Or explicitly include optional integrations:
 # sudo ./install.sh --install --with-hap --with-passkeys
@@ -31,16 +31,16 @@ sudo ./install.sh --install
 
 Run from an interactive root terminal (`sudo -i` or `su -`). Prompts: permanent DNS hostname, new database and database user names, optional local MariaDB installation if no DB exists, existing certificate/fullchain and private key paths (or a self-signed development certificate), installation confirmation, initial admin email and password twice. Minimum password length 14 bytes, maximum 1024. Store the generated integration API key securely when displayed once; never paste it into URLs, logs or tickets. No default administrator password. The installer refuses an existing installation, database, DB user, config, application state or conflicting named Apache/systemd files. If a partial install fails, stop and inspect before continuing; it never destroys data automatically.
 
-The installer checks dependencies, creates a dedicated database/user (schema-only privileges SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES), generates a random DB password and Tado encryption key, initializes migrations 001–014 in order, validates schema and creates one tenant and administrator. It installs versioned sources and stable symlinks, sets up a named Apache HTTPS vhost and monitor timer, and validates the named HTTPS API endpoint against the chosen certificate. Optional HAP and passkey components are explicitly selected. Physical heating control and passkeys are OFF on fresh installs; enable intentionally after validation. The installer does not change existing deployments or certificate renewal configuration. A fresh schema initialization is nontransactional DDL: if it fails midway, do not rerun it on a nonempty database.
+The installer checks dependencies, creates a dedicated database/user (schema-only privileges SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES), generates a random DB password and Tado encryption key, initializes migrations 001–015 in order, validates schema and creates one tenant and administrator. It installs versioned sources and stable symlinks, sets up a named Apache HTTPS vhost and monitor timer, and validates the named HTTPS API endpoint against the chosen certificate. Optional HAP and passkey components are explicitly selected. Physical heating control and passkeys are OFF on fresh installs; enable intentionally after validation. The installer does not change existing deployments or certificate renewal configuration. A fresh schema initialization is nontransactional DDL: if it fails midway, do not rerun it on a nonempty database.
 
 ## 3. Files, permissions and Apache
 
 Fresh default layout:
 
 ```text
-/var/www/climate-gateway/climate-gateway_v0.5.26-dev/
-/var/www/climate-gateway/climate-gateway -> climate-gateway_v0.5.26-dev
-/var/www/climate-gateway/public -> climate-gateway_v0.5.26-dev/public
+/var/www/climate-gateway/climate-gateway_v0.5.28-dev/
+/var/www/climate-gateway/climate-gateway -> climate-gateway_v0.5.28-dev
+/var/www/climate-gateway/public -> climate-gateway_v0.5.28-dev/public
 /etc/climate-gateway/config.php                 root:www-data 0640
 /etc/climate-gateway/tado.key                   root:www-data 0640
 /etc/climate-gateway/tls/fullchain.pem           private TLS directory
@@ -66,7 +66,7 @@ Expect HTTP 200 and `Verify return code: 0 (ok)` with a trusted certificate. Mon
 
 ## 5. Existing installations and upgrades
 
-Do NOT run `--install` on an existing instance. Back up the DB, `/etc/climate-gateway`, HAP pairings and certificate/private key files securely. Keep configuration and data outside version directories. For v0.5.25 -> v0.5.26 no new migration, no package changes and no provider/API changes are required. Use the existing controlled deployment script (revision 27 recommended; see UPGRADE-0.5.26.md). Earlier schema versions require backup, traffic isolation, stopping timers, ensuring oneshot services inactive and sequential migrations. Never rerun bin/setup.php against an existing DB. Do not restart shared Apache/PHP/MySQL unnecessarily.
+Do NOT run `--install` on an existing instance. Back up the DB, `/etc/climate-gateway`, HAP pairings and certificate/private key files securely. Keep configuration and data outside version directories. For v0.5.26 -> v0.5.28 migration 015 is required. No package changes are required. Use the existing controlled deployment script (revision 28 required; see UPGRADE-0.5.28.md). Earlier schema versions require backup, traffic isolation, stopping timers, ensuring oneshot services inactive and sequential migrations. Never rerun bin/setup.php against an existing DB. Do not restart shared Apache/PHP/MySQL unnecessarily.
 
 `./install.sh --check` runs dependency/source tests without APT or DB changes. `--update-dependencies` shows the exact package list and requires confirmation; use only during a maintenance window. `--repair` is intentionally diagnostic-only: verifies dependencies, schema, readable private files, Apache config and monitor status; it does not recreate or overwrite anything. `--upgrade` is a legacy explicit schema-only operation requiring confirmation; use the controlled release upgrader instead. Optional packages are selected via `--with-hap`/`--with-passkeys`; adding optional services to an existing deployment requires following the optional component instructions (not running the fresh installer).
 
@@ -105,3 +105,8 @@ Use `mysqldump --single-transaction` with appropriate database credentials in a 
 ## 10. Release acceptance
 
 Verify a fresh VM installation on both Debian releases, SQL schema and admin creation, trusted TLS, browser login, API health, monitor timer, password recovery (including session/passkey revocation and unchanged API keys), optional HAP commissioning, real passkeys and PWA installation on Android/iOS. Check that private files return no content over HTTP and verify existing integrations after upgrade. Password login, PWA installation and passkeys are outstanding acceptance items, not verified functionality on the target server. The release includes the versioned public installation manual `/INSTALL.html`; future releases must update it, the private Markdown source and this checklist whenever dependencies, schema or installation settings change. See the release test report for what was actually tested. This is not a production security certification.
+
+
+## Independent topology
+
+After migration 015, open Advanced mode → Topology. See [TOPOLOGY.md](TOPOLOGY.md) for shared installations and measurement assignments, local HAP discovery, and explicit import from recent history. No physical control is enabled by topology assignments. The existing dashboard and devices view still use legacy provider inventory; validate those separately.
