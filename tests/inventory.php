@@ -98,3 +98,15 @@ foreach (['zones','devices'] as $kind) {
     if (Climate\Inventory::entities($filtered,$kind)!==[$flat[1]]) throw new RuntimeException('Home filter projection mismatch');
 }
 echo "Nested and flat home metadata tests passed\n";
+
+foreach (['IB01','BR02','BR01','WR01'] as $type) {
+    if (Climate\Inventory::batteryPowered($type,'NORMAL')) throw new RuntimeException('Mains battery placeholder leaked: '.$type);
+}
+foreach (['SU02','SU02B','RU02','VA02'] as $type) {
+    if (!Climate\Inventory::batteryPowered($type,null)) throw new RuntimeException('Known battery device missing: '.$type);
+}
+if (Climate\Inventory::batteryPowered('unknown',null)||!Climate\Inventory::batteryPowered('unknown','LOW')) throw new RuntimeException('Unknown battery capability');
+$fixture=['homes'=>[['id'=>1,'name'=>'Home','devices'=>[['serialNo'=>'IB1','deviceType'=>'IB01','batteryState'=>'NORMAL'],['serialNo'=>'BR1','deviceType'=>'BR02','batteryState'=>'NORMAL'],['serialNo'=>'SU1','deviceType'=>'SU02','batteryState'=>null]]]]];
+$ds=Climate\Inventory::project($fixture,123)['homes'][0]['devices'];
+if($ds[0]['battery_powered']||$ds[1]['battery_powered']||$ds[0]['battery']!==null||$ds[1]['battery']!==null||!$ds[2]['battery_powered'])throw new RuntimeException('Battery projection failed');
+echo "Battery capability tests passed\n";

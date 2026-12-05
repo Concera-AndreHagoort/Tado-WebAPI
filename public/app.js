@@ -2,6 +2,8 @@ const predictionFields=['enabled','demand_enabled','use_prediction','minimum_min
 'use strict';
 const $ = id => document.getElementById(id);
 let key = '', generation = 0, sessionActive = false;
+let accountProfile=null, accountBusy=false;
+let measurementRevision=0, measurementBusy=false;
 let providerStatuses = new Map(), pageHomes = [];
 const expandedProviders = new Set();
 let hapAccounts = new Map(), hapHealth = new Map();
@@ -13,9 +15,9 @@ function authUI(connected) { $('tado').hidden = !connected; $('navigation').hidd
         $(p).hidden = true;
 }
 else if (['dashboard', 'devices', 'providers', 'api', 'audit'].every(p => $(p).hidden))
-    showPage('dashboard'); $('auth-form').hidden = connected; $('disconnect').hidden = !connected; $('dashboard-refresh').hidden = !connected; $('sync-message').hidden = !connected; }
+    showPage('dashboard'); $('auth-form').hidden = connected; $('disconnect').hidden = !connected; $('account-open').hidden = !connected; $('dashboard-refresh').hidden = !connected; $('sync-message').hidden = !connected; }
 /** Clear in-memory credentials and rendered account data. */
-function resetAuth() { providerStatuses.clear(); expandedProviders.clear(); hapAccounts.clear(); hapHealth.clear(); pageHomes=[]; for(const id of ['provider-cards','zone-overview','device-overview']) $(id).replaceChildren(); $('provider-cards').dataset.signature=''; $('audit-home').replaceChildren(new Option('All homes','')); delete $('audit-home').dataset.signature; $('provider-feedback').textContent=''; $('provider-warning').replaceChildren(); $('provider-warning').hidden=true; if ($('provider-dialog').open) $('provider-dialog').close(); providerMode='manage'; providerAccount=''; homePreferences=[]; homeProviders=[]; homeSaving=false; providerSequence++; homeLabels.clear(); $('home-options').dataset.signature=''; $('home-options').replaceChildren(); $('provider-account').replaceChildren(); $('provider-name').value=''; $('home-message').textContent=''; $('home-settings').hidden=true; closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('sync-message').textContent = ''; $('inventory-sync').textContent = ''; $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren(); $('inventory').replaceChildren(); $('device-list').replaceChildren(); $('audit-events').replaceChildren(); $('audit-more').hidden = true; $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
+function resetAuth() { closeMeasurements(); clearAccountDialog(); $('login-password').value=''; providerStatuses.clear(); expandedProviders.clear(); hapAccounts.clear(); hapHealth.clear(); pageHomes=[]; for(const id of ['provider-cards','zone-overview','device-overview']) $(id).replaceChildren(); $('provider-cards').dataset.signature=''; $('audit-home').replaceChildren(new Option('All homes','')); delete $('audit-home').dataset.signature; $('provider-feedback').textContent=''; $('provider-warning').replaceChildren(); $('provider-warning').hidden=true; if ($('provider-dialog').open) $('provider-dialog').close(); providerMode='manage'; providerAccount=''; homePreferences=[]; homeProviders=[]; homeSaving=false; providerSequence++; homeLabels.clear(); $('home-options').dataset.signature=''; $('home-options').replaceChildren(); $('provider-account').replaceChildren(); $('provider-name').value=''; $('home-message').textContent=''; $('home-settings').hidden=true; closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('sync-message').textContent = ''; $('inventory-sync').textContent = ''; $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren(); $('inventory').replaceChildren(); $('device-list').replaceChildren(); $('audit-events').replaceChildren(); $('audit-more').hidden = true; $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
 /** Read and remove API key from the browser URL. */
 function urlKey() { const url = new URL(window.location.href); const fragment = new URLSearchParams(url.hash.slice(1)); const present = fragment.has('api_key') || url.searchParams.has('api_key'); if (!present)
     return null; const value = fragment.get('api_key') ?? url.searchParams.get('api_key'); fragment.delete('api_key'); url.searchParams.delete('api_key'); url.hash = fragment.toString(); history.replaceState(null, '', url.pathname + url.search + url.hash); return value; }
@@ -655,7 +657,8 @@ function renderPageOverviews(homes) {
     $('zone-overview').replaceChildren(overviewItem('Homes',homes.length,'house'),overviewItem('Heating',zones.filter(z=>zoneTileState(z)==='heating').length,'flame','warning'),overviewItem('Online zones',zones.filter(z=>z.connectivity==='ONLINE').length+'/'+zones.length,'wifi'),overviewItem('Offline',zones.filter(z=>z.connectivity==='OFFLINE').length,'wifi-off','alert'));
     $('device-overview').replaceChildren(overviewItem('Connected',devices.filter(d=>d.online===true).length,'wifi'),overviewItem('Offline',devices.filter(d=>d.online===false).length,'wifi-off','alert'),overviewItem('Low battery',devices.filter(lowBattery).length,'battery-low','warning'));
 }
-function lowBattery(d) {return typeof d.battery==='string' && ['LOW','CRITICAL','VERY_LOW'].includes(d.battery.toUpperCase());}
+function batteryPowered(d) {if(typeof d.battery_powered==='boolean')return d.battery_powered;if(/^(IB|BR|WR)/.test(d.type||''))return false;return ['SU02','SU02B','RU02','VA02','ST01','SRT01'].includes(d.type)||['NORMAL','LOW','CRITICAL','VERY_LOW','OK','FULL'].includes(String(d.battery||'').toUpperCase());}
+function lowBattery(d) {return batteryPowered(d) && typeof d.battery==='string' && ['LOW','CRITICAL','VERY_LOW'].includes(d.battery.toUpperCase());}
 function updateAuditHomes(){
     const select=$('audit-home'),old=select.value,homes=pageHomes.filter(h=>!homePreferences.includes(h.id));
     const signature=JSON.stringify(homes.map(h=>[h.id,h.name]));if(select.dataset.signature===signature)return;select.dataset.signature=signature;
@@ -726,16 +729,21 @@ function deviceBridgeInfo(device, detailed=false) {
         chip.append(icon(glyph,label),node('span',label+': ','device-bridge-label'),node('strong',value));
         return chip;
     };
-    box.append(bridgeChip('cloud','Cloud home bridge',registered.join(', ')||'Unknown'));
-    if(sources.length)for(const source of sources){
-        box.append(bridgeChip('layers','HAP',(source.bridge_serial||source.bridge_name||source.bridge_id)+(source.fresh?'':' · Last known')));
-        if(detailed&&source.observed_at)box.append(node('small','Last observed: '+new Date(source.observed_at*1000).toLocaleString()));
-    }else box.append(bridgeChip('layers','HAP','Not observed'));
-    if(device.bridge_association==='mismatch'){
-        const notice=node('small','','device-bridge-mismatch state-warning');
-        notice.append(icon('warning','Bridge association'),document.createTextNode(detailed?'Different Cloud and HAP bridges':'Bridge mismatch'));
-        notice.title='Different Cloud and HAP bridges; not necessarily a communication fault.';
-        box.append(notice);
+    box.append(bridgeChip('cloud','Cloud',registered.join(', ')||'Unknown'));
+    const current=sources.filter(source=>source.fresh===true), historical=sources.filter(source=>source.fresh!==true);
+    const label=source=>source.bridge_serial||source.bridge_name||source.bridge_id||'Unknown';
+    if (!detailed) {
+        const summary=current.length ? current.length+' '+(current.length===1?'bridge':'bridges') : historical.length ? 'Last known only' : 'Not observed';
+        const chip=bridgeChip('layers','HAP',summary);
+        chip.title=[...current.map(source=>label(source)+' (recent observation)'),...historical.map(source=>label(source)+' (last known)')].join('\n')||'No local HAP observation';
+        box.append(chip);
+    } else {
+        for (const [group,items] of [['Recently observed',current],['Last known',historical]]) for (const source of items) {
+            box.append(bridgeChip('layers',group,label(source)));
+            if(source.observed_at)box.append(node('small','Observed: '+new Date(source.observed_at*1000).toLocaleString()));
+        }
+        if(!sources.length)box.append(bridgeChip('layers','HAP','Not observed'));
+        if(device.bridge_association==='mismatch')box.append(node('small','Cloud home bridge differs from one or more recently observed HAP sources. This does not establish a radio pairing or a fault.'));
     }
     return box;
 }
@@ -754,7 +762,7 @@ function renderDevices(home) {
         const glyph=icon(device.type==='IB01'?'router':'thermometer',name);if(state==='Offline')glyph.classList.add('state-alert');const emblem=node('span','','device-emblem');emblem.append(glyph);heading.append(emblem,info,node('span','›','device-chevron'));card.append(heading);
         card.append(deviceBridgeInfo(device));
         const bottom=node('div','','device-card-status'),connection=node('span','','state-'+(state==='Offline'?'alert':state==='Online'?'normal':'unknown')),battery=node('span','','state-'+(lowBattery(device)?'warning':'unknown'));
-        connection.append(icon(state==='Online'?'wifi':state==='Offline'?'wifi-off':'unknown',state),document.createTextNode(state.toUpperCase()));battery.append(icon(lowBattery(device)?'battery-low':'battery','Battery'),document.createTextNode(device.battery??'—'));bottom.append(connection,battery);card.append(bottom);
+        connection.append(icon(state==='Online'?'wifi':state==='Offline'?'wifi-off':'unknown',state),document.createTextNode(state.toUpperCase()));bottom.append(connection);if(batteryPowered(device)){battery.append(icon(lowBattery(device)?'battery-low':'battery','Battery'),document.createTextNode(device.battery??'UNKNOWN'));bottom.append(battery);}card.append(bottom);
         if(device.connection_at){const stamp=new Date(device.connection_at);if(Number.isFinite(stamp.getTime()))card.title='Last connection: '+stamp.toLocaleString();}
         card.setAttribute('aria-label',name+', '+state);attachEntity(card,'device',home,device);grid.append(card);
     }
@@ -1099,25 +1107,28 @@ $('performance-entity').onchange = () => {
 /** User interface preference is independent of the server-side role. */
 let advanced = false, userRole = '', detailTab = 'control', detailRevision = 0;
 function applyMode() {
-    $('interface-mode').hidden = !sessionActive || $('navigation').hidden;
-    setHeaderIcon('interface-mode','user',advanced ? 'User mode' : 'Advanced mode');
+    if(userRole!=='admin')advanced=false;
+    $('interface-mode').hidden = !sessionActive || $('navigation').hidden || userRole!=='admin';
+    setHeaderIcon('interface-mode','layers',advanced ? 'User mode' : 'Advanced mode');
     for (const b of document.querySelectorAll('[data-page]')) b.hidden = (!advanced && b.dataset.page !== 'dashboard') || (b.dataset.page === 'audit' && !canAudit());
-    if (!advanced) showPage('dashboard');
+    $('measurement-open').hidden = !advanced || !sessionActive;
+    if (!advanced) { closeMeasurements(); showPage('dashboard'); }
 }
 async function readMode(current) {
     const {data} = await request('/api/v1/user/preferences');
     if (current !== generation) return;
-    advanced = data.interface_mode === 'advanced';
     userRole = data.role;
+    advanced = userRole==='admin' && data.interface_mode === 'advanced';
 }
 $('interface-mode').onclick = async () => {
+    if(userRole!=='admin')return;
     const current = generation;
     const button = $('interface-mode');
     button.disabled = true;
     try {
         const {data} = await request('/api/v1/user/preferences', 'PUT', {interface_mode: advanced ? 'user' : 'advanced'});
         if (current !== generation) return;
-        advanced = data.interface_mode === 'advanced';
+        advanced = userRole==='admin' && data.interface_mode === 'advanced';
         closeEntity();
         applyMode();
     } catch (error) { if (current === generation) $('status').textContent = error.message; }
@@ -1168,8 +1179,8 @@ function renderEntityControl(kind, entity) {
     delete panel.dataset.controlLocked;
     panel.dataset.snapshot = JSON.stringify(entity);
     $('entity-dialog').classList.toggle('zone-detail',kind==='zone');
-    if (kind === 'zone') renderThermostat(panel, entity);
-    else panel.append(node('p', 'Serial: ' + entity.serial), node('p', 'Connectivity: ' + (entity.online === true ? 'Online' : entity.online === false ? 'Offline' : 'Unknown')), node('p', 'Battery: ' + (entity.battery ?? 'Unknown')), deviceBridgeInfo(entity,true));
+    if (kind === 'zone') { renderThermostat(panel, entity); renderRoomMeasurements(panel,entity); }
+    else {panel.append(node('p', 'Serial: ' + entity.serial), node('p', 'Connectivity: ' + (entity.online === true ? 'Online' : entity.online === false ? 'Offline' : 'Unknown')));if(batteryPowered(entity))panel.append(node('p','Battery: '+(entity.battery??'Unknown')));panel.append(deviceBridgeInfo(entity,true));}
 }
 
 function refreshOpenEntity(homes, force, command) {
@@ -1405,7 +1416,7 @@ $('audit-refresh').onclick = () => loadAudit(false);
 for (const field of ['home','period','origin','action','outcome']) $('audit-' + field).onchange = () => loadAudit(false);
 
 function setHeaderIcon(id,glyph,label){const b=$(id);b.replaceChildren(icon(glyph,label));b.title=label;b.setAttribute('aria-label',label);}
-for(const [id,glyph,label] of [['dashboard-refresh','refresh','Refresh'],['theme','sun','Switch theme'],['disconnect','logout','Sign out'],['interface-mode','user','Advanced mode']])setHeaderIcon(id,glyph,label);
+for(const [id,glyph,label] of [['dashboard-refresh','refresh','Refresh'],['theme','sun','Switch theme'],['disconnect','logout','Sign out'],['interface-mode','layers','Advanced mode'],['account-open','user','Account settings']])setHeaderIcon(id,glyph,label);
 
 $('provider-add-open').onclick=()=>{if(busy||homeSaving)return;providerForm('add');};
 
@@ -1477,3 +1488,221 @@ async function loadPredictionSettings(action='GET') {
     finally{if(rev===detailRevision&&gen===generation){controls.forEach(c=>c.disabled=userRole!=='admin');$('pred-save').disabled=$('pred-reset').disabled=userRole!=='admin';}}
 }
 $('pred-save').onclick=()=>loadPredictionSettings('save');$('pred-reset').onclick=()=>loadPredictionSettings('reset');
+
+/** Browser-account credentials are never stored in localStorage or API Explorer output. */
+function clearAccountDialog(){
+    const dialog=$('account-dialog');
+    if(dialog?.open)dialog.close();
+    for(const id of ['account-current','account-new','account-confirm','admin-current','new-user-password','passkey-password'])if($(id))$(id).value='';
+    $('account-users')?.replaceChildren();$('passkey-list')?.replaceChildren();$('account-home-options')?.replaceChildren();$('account-identity').textContent='';$('account-message').textContent='';accountProfile=null;
+}
+function credentialMessage(message){$('account-message').textContent=message;}
+async function browserSignIn(path, body){
+    const current=generation;
+    await rawRequest(path,'POST',body);
+    if(current!==generation)return;
+    sessionActive=true;key='';await load();
+}
+$('password-login').onsubmit=async e=>{
+    e.preventDefault();if(accountBusy)return;
+    const credentials={email:$('login-email').value,password:$('login-password').value};
+    resetAuth();$('login-password').value='';accountBusy=true;$('password-connect').disabled=true;
+    try{await browserSignIn('/api/v1/auth/password',credentials);}catch(error){$('status').textContent=error.message;}
+    finally{accountBusy=false;$('password-connect').disabled=false;}
+};
+async function showAccount(){
+    if(!sessionActive||accountBusy)return;
+    clearAccountDialog();const current=generation;accountBusy=true;
+    try{
+        const {data}=await rawRequest('/api/v1/user/profile');if(current!==generation||!sessionActive)return;
+        accountProfile=data;$('account-identity').textContent=data.email+' · '+data.role;
+        $('account-admin').hidden=data.role!=='admin'||!advanced;
+        $('account-passkeys').hidden=false;
+        const canPasskey=!!data.passkeys_available&&!!window.PublicKeyCredential&&!!navigator.credentials;
+        $('passkey-register').hidden=!canPasskey;
+        $('passkey-note').textContent=canPasskey?'Use your device’s fingerprint, face recognition, PIN or security key to sign in.':'Passkey enrollment is unavailable for this HTTPS hostname or browser.';
+        $('account-dialog').showModal();
+        renderAccountHomes();
+        if(!$('account-admin').hidden)await loadAccountUsers();
+        await loadPasskeys();
+    }catch(error){if(current===generation){if($('account-dialog').open)credentialMessage(error.message);else $('status').textContent=error.message;}}
+    finally{accountBusy=false;}
+}
+$('account-open').onclick=showAccount;
+$('account-close').onclick=()=>{if(!accountBusy)clearAccountDialog();};
+$('account-dialog').addEventListener('cancel',e=>{e.preventDefault();if(!accountBusy)clearAccountDialog();});
+$('account-password').onsubmit=async e=>{
+    e.preventDefault();if(accountBusy||!accountProfile)return;
+    const current=generation, password=$('account-new').value;
+    if(password!==$('account-confirm').value){credentialMessage('New passwords do not match');return;}
+    const body={current_password:$('account-current').value,password};
+    for(const id of ['account-current','account-new','account-confirm'])$(id).value='';accountBusy=true;
+    try{await rawRequest('/api/v1/user/password','PUT',body);if(current===generation){resetAuth();$('status').textContent='Password changed. Sign in with your new password.';}}
+    catch(error){if(current===generation)credentialMessage(error.message);}finally{accountBusy=false;}
+};
+function adminConfirmation(){const password=$('admin-current').value;if(!password)throw Error('Enter your administrator password');$('admin-current').value='';return password;}
+async function loadAccountUsers(){
+    const current=generation;const {data}=await rawRequest('/api/v1/admin/users');if(current!==generation||!accountProfile||!$('account-dialog').open)return;
+    const root=$('account-users');root.replaceChildren();
+    for(const user of data){
+        const card=node('div','','account-user');card.append(node('strong',user.email),node('small',user.role+(user.enabled?' · Enabled':' · Disabled')));
+        if(user.id!==accountProfile.id){
+            const role=node('select');role.setAttribute('aria-label','Role for '+user.email);
+            for(const [value,title] of [['viewer','Viewer'],['operator','Operator'],['admin','Administrator']])role.add(new Option(title,value));role.value=user.role;
+            const label=node('label','','account-check'),enabled=node('input');enabled.type='checkbox';enabled.checked=user.enabled;label.append(enabled,document.createTextNode('Enabled'));
+            const password=node('input');password.type='password';password.autocomplete='new-password';password.placeholder='New password (optional)';password.setAttribute('aria-label','Reset password for '+user.email);password.minLength=14;password.maxLength=1024;
+            const save=node('button','Save changes');save.type='button';save.onclick=async()=>{
+                if(accountBusy)return;const gen=generation;let body;
+                try{body={current_password:adminConfirmation(),role:role.value,enabled:enabled.checked,...(password.value?{password:password.value}:{})};password.value='';}catch(error){credentialMessage(error.message);return;}
+                accountBusy=true;save.disabled=true;
+                try{await rawRequest('/api/v1/admin/users/'+encodeURIComponent(user.id),'PUT',body);if(gen===generation){await loadAccountUsers();credentialMessage('User updated');}}
+                catch(error){if(gen===generation)credentialMessage(error.message);}finally{accountBusy=false;save.disabled=false;}
+            };
+            card.append(role,label,password,save);
+        }else card.append(node('small','Your account · role and status cannot be changed here'));
+        root.append(card);
+    }
+}
+$('account-create').onsubmit=async e=>{
+    e.preventDefault();if(accountBusy||accountProfile?.role!=='admin'||!advanced)return;const gen=generation;let body;
+    try{body={current_password:adminConfirmation(),email:$('new-user-email').value,password:$('new-user-password').value,role:$('new-user-role').value};$('new-user-password').value='';}catch(error){credentialMessage(error.message);return;}
+    accountBusy=true;
+    try{await rawRequest('/api/v1/admin/users','POST',body);if(gen===generation){$('new-user-email').value='';$('new-user-role').value='viewer';await loadAccountUsers();credentialMessage('User added');}}
+    catch(error){if(gen===generation)credentialMessage(error.message);}finally{accountBusy=false;}
+};
+
+/** WebAuthn uses binary browser inputs; the API transports canonical base64url strings. */
+function passkeyBinary(value){const s=value.replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(s.padEnd(Math.ceil(s.length/4)*4,'=')),c=>c.charCodeAt(0));}
+function passkeyEncode(value){const bytes=new Uint8Array(value);let s='';for(const byte of bytes)s+=String.fromCharCode(byte);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+function passkeyOptions(options,create){
+    const o={...options,challenge:passkeyBinary(options.challenge)};
+    if(create){o.user={...o.user,id:passkeyBinary(o.user.id)};if(o.excludeCredentials)o.excludeCredentials=o.excludeCredentials.map(c=>({...c,id:passkeyBinary(c.id)}));}
+    else if(o.allowCredentials)o.allowCredentials=o.allowCredentials.map(c=>({...c,id:passkeyBinary(c.id)}));
+    return {publicKey:o};
+}
+function passkeyPayload(credential,create){
+    if(!credential||credential.type!=='public-key')throw Error('No passkey returned');
+    const response=credential.response,body={rawId:passkeyEncode(credential.rawId),clientDataJSON:passkeyEncode(response.clientDataJSON)};
+    if(create)body.attestationObject=passkeyEncode(response.attestationObject);
+    else {body.authenticatorData=passkeyEncode(response.authenticatorData);body.signature=passkeyEncode(response.signature);body.userHandle=response.userHandle?passkeyEncode(response.userHandle):null;}
+    return body;
+}
+async function loadAuthOptions(){
+    try{const {data}=await rawRequest('/api/v1/auth/options');$('passkey-connect').hidden=!(data.passkeys_available&&window.PublicKeyCredential&&navigator.credentials);}catch(error){$('passkey-connect').hidden=true;}
+}
+$('passkey-connect').onclick=async()=>{
+    if(accountBusy)return;resetAuth();accountBusy=true;$('passkey-connect').disabled=true;
+    const gen=generation;
+    try{
+        const {data}=await rawRequest('/api/v1/auth/passkey/options','POST');
+        const credential=await navigator.credentials.get(passkeyOptions(data.publicKey,false));
+        if(gen===generation)await browserSignIn('/api/v1/auth/passkey/finish',passkeyPayload(credential,false));
+    }catch(error){if(gen===generation)$('status').textContent=error.name==='NotAllowedError'?'Passkey sign-in cancelled or unavailable':error.message;}
+    finally{accountBusy=false;$('passkey-connect').disabled=false;}
+};
+async function loadPasskeys(){
+    const current=generation;const {data}=await rawRequest('/api/v1/user/passkeys');if(current!==generation||!accountProfile||!$('account-dialog').open)return;
+    const root=$('passkey-list');root.replaceChildren();if(!Array.isArray(data)||!data.length){root.append(node('p','No registered passkeys','muted'));return;}
+    for(const passkey of data){
+        const item=node('div','','account-user');item.append(node('strong',passkey.name),node('small','Hostname: '+passkey.rp_id),node('small','Added: '+new Date(Number(passkey.created_at)*1000).toLocaleString()),node('small',passkey.last_used_at?'Last used: '+new Date(Number(passkey.last_used_at)*1000).toLocaleString():'Not used yet'));
+        const remove=node('button','Remove passkey');remove.type='button';remove.onclick=async()=>{
+            if(accountBusy)return;const password=$('passkey-password').value;if(!password){credentialMessage('Enter your current password');return;}if(!window.confirm('Remove this passkey and sign out all browser sessions?'))return;
+            $('passkey-password').value='';accountBusy=true;const gen=generation;
+            try{await rawRequest('/api/v1/user/passkeys/'+encodeURIComponent(passkey.id),'DELETE',{current_password:password});if(gen===generation){resetAuth();$('status').textContent='Passkey removed. Sign in again.';}}
+            catch(error){if(gen===generation)credentialMessage(error.message);}finally{accountBusy=false;}
+        };item.append(remove);root.append(item);
+    }
+}
+$('passkey-register').onsubmit=async e=>{
+    e.preventDefault();if(accountBusy||!accountProfile?.passkeys_available)return;
+    const password=$('passkey-password').value;if(!password){credentialMessage('Enter your current password');return;}
+    const gen=generation,name=$('passkey-name').value;$('passkey-password').value='';accountBusy=true;
+    try{
+        const {data}=await rawRequest('/api/v1/user/passkeys/options','POST',{current_password:password,name});
+        const credential=await navigator.credentials.create(passkeyOptions(data.publicKey,true));
+        if(gen!==generation)return;
+        await rawRequest('/api/v1/user/passkeys/finish','POST',passkeyPayload(credential,true));
+        if(gen===generation){await loadPasskeys();credentialMessage('Passkey registered');}
+    }catch(error){if(gen===generation)credentialMessage(error.name==='NotAllowedError'?'Passkey registration cancelled or unavailable':error.message);}
+    finally{accountBusy=false;}
+};
+loadAuthOptions();
+
+function renderAccountHomes(){
+    const root=$('account-home-options');root.replaceChildren();
+    const homes=new Map();for(const home of pageHomes)homes.set(home.id,home.name);for(const provider of homeProviders)for(const home of provider.homes||[])if(!homes.has(home.id))homes.set(home.id,home.name);
+    if(!homes.size){root.append(node('p','No homes discovered yet.','muted'));return;}
+    for(const [id,name] of homes){const label=node('label','','account-check'),input=node('input');input.type='checkbox';input.checked=!homePreferences.includes(id);input.onchange=async()=>{
+        if(accountBusy){input.checked=!homePreferences.includes(id);return;}const gen=generation;accountBusy=true;input.disabled=true;
+        try{const {data}=await request('/api/v1/user/homes','PUT',{home_id:id,visible:input.checked});if(gen===generation){homePreferences=data.hidden_homes;credentialMessage('Home visibility saved');}}
+        catch(error){if(gen===generation)credentialMessage(error.message);}finally{accountBusy=false;if(gen===generation&&$('account-dialog').open)renderAccountHomes();}
+    };label.append(input,document.createTextNode(name));root.append(label);}
+}
+
+/** Provider-neutral sensor configuration, kept separate from existing controls. */
+const measurementLabel=key=>key.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
+function closeMeasurements(){
+    measurementRevision++;measurementBusy=false;
+    if($('measurement-dialog').open)$('measurement-dialog').close();
+    $('measurement-list').replaceChildren();$('measurement-message').textContent='';$('measurement-register').reset();
+}
+$('measurement-close').onclick=closeMeasurements;
+$('measurement-dialog').addEventListener('cancel',e=>{e.preventDefault();closeMeasurements();});
+$('measurement-open').onclick=()=>{
+    if(!sessionActive||!advanced||userRole!=='admin')return;
+    closeMeasurements();$('measurement-dialog').showModal();loadMeasurements();
+};
+async function loadMeasurements(){
+    const revision=++measurementRevision;
+    try{
+        const {data}=await request('/api/v1/measurement-channels');
+        if(revision!==measurementRevision||!$('measurement-dialog').open)return;
+        const options=$('measurement-quantity');options.replaceChildren(...Object.entries(data.quantities).map(([k,v])=>new Option(measurementLabel(k)+' ('+v.unit+')',k)));
+        const list=$('measurement-list');list.replaceChildren();
+        const rooms=pageHomes.flatMap(h=>h.zones.map(z=>({id:z.id,name:h.name+' / '+z.name})));
+        if(!data.channels.length)list.append(node('p','No external channels registered. Shelly discovery will be available in a later release.','muted'));
+        for(const c of data.channels){
+            const card=node('section','','measurement-card');card.append(node('h3',c.name),node('small',c.provider+' / '+c.device_key+' / '+c.component_key,'muted'));
+            const value=c.latest_value===null?'No measurement received':String(c.latest_value)+' '+c.unit;
+            const fresh=c.observed_at!==null&&Date.now()/1000-c.observed_at<=c.max_age_seconds;
+            card.append(node('p',value+(c.observed_at?' · '+(fresh?'Recent':'Last known')+' · '+new Date(c.observed_at*1000).toLocaleString():'')));
+            const form=node('form','','measurement-fields');
+            const field=(title,input)=>{const id='measurement-'+c.id+'-'+form.children.length;input.id=id;const label=node('label',title);label.htmlFor=id;const wrapper=node('div','','measurement-field');wrapper.append(label,input);form.append(wrapper);};
+            const room=node('select');room.append(new Option('Unassigned',''),...rooms.map(z=>new Option(z.name,z.id)));
+            if(c.zone_id&&!rooms.some(z=>z.id===c.zone_id))room.append(new Option('Previously assigned (not discovered)',c.zone_id));room.value=c.zone_id??'';
+            const role=node('select');role.append(...Object.entries(data.roles).filter(([,q])=>q===c.quantity).map(([k])=>new Option(measurementLabel(k),k)));if(c.measurement_role)role.value=c.measurement_role;
+            role.disabled=!room.value;room.onchange=()=>{role.disabled=!room.value;};
+            const priority=node('input');priority.type='number';priority.min='1';priority.max='1000';priority.value=c.priority;priority.required=true;
+            const age=node('input');age.type='number';age.min='30';age.max='86400';age.value=c.max_age_seconds;age.required=true;
+            field('Room',room);field('Measurement function',role);field('Priority (lower first)',priority);field('Maximum age (seconds)',age);
+            const save=node('button','Save assignment');save.type='submit';form.append(save);card.append(form);list.append(card);
+            form.onsubmit=async e=>{e.preventDefault();await measurementWrite('/api/v1/measurement-channels/'+encodeURIComponent(c.id)+'/assignment','PUT',{zone_id:room.value||null,measurement_role:room.value?role.value:null,priority:Number(priority.value),max_age_seconds:Number(age.value)},'Assignment saved');};
+        }
+    }catch(e){if(revision===measurementRevision)$('measurement-message').textContent=e.message;}
+}
+async function measurementWrite(path,method,body,message){
+    if(measurementBusy||!sessionActive||!advanced||userRole!=='admin')return;
+    const revision=measurementRevision;measurementBusy=true;
+    $('measurement-message').textContent='Saving…';
+    try{
+        await request(path,method,body);
+        if(revision!==measurementRevision||!$('measurement-dialog').open)return;
+        $('measurement-message').textContent=message;
+        if(method==='POST')$('measurement-register').reset();
+        await loadMeasurements();
+    }catch(e){if(revision===measurementRevision)$('measurement-message').textContent=e.message;}
+    finally{measurementBusy=false;}
+}
+$('measurement-register').onsubmit=async e=>{
+    e.preventDefault();await measurementWrite('/api/v1/measurement-channels','POST',{provider:$('measurement-provider').value,device_key:$('measurement-device').value,component_key:$('measurement-component').value,name:$('measurement-name').value,quantity:$('measurement-quantity').value},'Channel registered');
+};
+function renderRoomMeasurements(panel,zone){
+    const entries=Object.entries(zone.measurements||{}).filter(([,r])=>r.sources?.some(s=>s.source_id.startsWith('channel:')));
+    if(!entries.length)return;
+    const section=node('section','','room-measurements');section.append(node('h3','Additional measurements'));
+    for(const [role,r] of entries){
+        const row=node('div','','measurement-summary');row.append(node('span',measurementLabel(role)),node('strong',r.value===null?'Unavailable':String(r.value)+' '+r.unit));
+        const selected=r.sources.find(s=>s.source_id===r.selected_source);row.append(node('small',selected?selected.name:'No fresh source','muted'));section.append(row);
+    }
+    section.append(node('small','Advisory measurements; thermostat control remains unchanged.','muted'));panel.append(section);
+}

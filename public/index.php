@@ -13,12 +13,17 @@ require __DIR__ . '/../src/Forecast.php';
 require_once __DIR__ . '/../src/Tolerances.php';
 require_once __DIR__ . '/../src/PredictionHistory.php';
 require __DIR__ . '/../src/BrowserSession.php';
+require __DIR__ . '/../src/UserAccounts.php';
+require __DIR__ . '/../src/Passkeys.php';
 require __DIR__ . '/../src/Audit.php';
 require __DIR__ . '/../src/Hap.php';
 require __DIR__ . '/../src/HapProviders.php';
 require __DIR__ . '/../src/HapInventory.php';
+require __DIR__ . '/../src/Measurements.php';
 use Climate\BrowserSession;
 use Climate\Core;
+use Climate\UserAccounts;
+use Climate\Passkeys;
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
@@ -60,32 +65,71 @@ function fail(int $status, string $title): never
     echo json_encode(['type' => 'about:blank', 'title' => $title, 'status' => $status]);
     exit;
 }
+/** Bound credential requests and reject non-object JSON. */
+function accountBody(int $limit=8192): array
+{
+    $raw=file_get_contents('php://input',false,null,0,$limit+1);
+    if (strlen($raw)>$limit) fail(413,'Request too large');
+    $body=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
+    if (!is_array($body) || array_is_list($body)) fail(422,'Invalid request body');
+    return $body;
+}
 try {
     $db = Core::db();
     $cookie = $_COOKIE[BrowserSession::COOKIE] ?? '';
+    if (!is_string($cookie)) $cookie='';
     $bearer = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
     $sessionPath = $path === '/api/v1/session';
+    $ip = filter_var($_SERVER['REMOTE_ADDR']??'',FILTER_VALIDATE_IP) ?: 'unknown';
+    if ($path==='/api/v1/auth/options') {
+        if($method!=='GET')fail(405,'Method not allowed');
+        reply(['passkeys_available'=>Passkeys::available(require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php',$_SERVER)]);
+    }
+    if ($path==='/api/v1/auth/passkey/options' || $path==='/api/v1/auth/passkey/finish') {
+        if($method!=='POST')fail(405,'Method not allowed');
+        if($bearer!==''||!BrowserSession::sameOrigin($_SERVER))fail(403,'Invalid login origin');
+        $config=require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php';
+        if($path==='/api/v1/auth/passkey/options')reply(Passkeys::getOptions($db,$config,$_SERVER,$ip));
+        Passkeys::getFinish($db,$cookie,accountBody(131072),$config,$_SERVER,$ip);
+        reply(['status'=>'connected']);
+    }
+    if ($path==='/api/v1/auth/password') {
+        if ($method!=='POST') fail(405,'Method not allowed');
+        if ($bearer!=='' || !BrowserSession::sameOrigin($_SERVER)) fail(403,'Invalid login origin');
+        UserAccounts::login($db,accountBody(),$ip,$cookie,require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php');
+        reply(['status'=>'connected']);
+    }
     if ($sessionPath && $method === 'DELETE') {
         if (!BrowserSession::sameOrigin($_SERVER)) fail(403, 'Invalid request origin');
         BrowserSession::revoke($db, $cookie);
         BrowserSession::cookie('', time() - 3600);
         reply(['status' => 'signed_out']);
     }
+    $accountSession=false;
     if ($bearer !== '') {
         if (!preg_match('/^Bearer ([a-f0-9]{64})$/D', $bearer, $m)) fail(401, 'Invalid credentials');
-        $q = $db->prepare('SELECT k.id AS key_id,u.id AS user_id,u.tenant_id,u.role FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.token_hash=?');
+        $q = $db->prepare('SELECT k.id AS key_id,u.id AS user_id,u.tenant_id,u.role FROM api_keys k JOIN users u ON u.id=k.user_id LEFT JOIN user_account_state a ON a.user_id=u.id WHERE k.token_hash=? AND COALESCE(a.enabled,1)=1');
         $q->execute([hash('sha256', $m[1])]);
+        $user=$q->fetch(PDO::FETCH_ASSOC);
     } else {
         if (!preg_match('/^[a-f0-9]{64}$/D', $cookie)) fail(401, 'Authentication required');
         if ($method !== 'GET' && !BrowserSession::sameOrigin($_SERVER)) fail(403, 'Invalid request origin');
         [, $idle] = BrowserSession::limits(require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php');
-        $q = $db->prepare('SELECT k.id AS key_id,u.id AS user_id,u.tenant_id,u.role FROM browser_sessions s JOIN api_keys k ON k.id=s.api_key_id JOIN users u ON u.id=k.user_id WHERE s.token_hash=? AND s.expires_at>? AND s.last_seen>?');
-        $q->execute([hash('sha256', $cookie), time(), time() - $idle]);
+        $parameters=[hash('sha256', $cookie),time(),time()-$idle];
+        $q = $db->prepare('SELECT k.id AS key_id,u.id AS user_id,u.tenant_id,u.role FROM browser_sessions s JOIN api_keys k ON k.id=s.api_key_id JOIN users u ON u.id=k.user_id LEFT JOIN user_account_state a ON a.user_id=u.id WHERE s.token_hash=? AND s.expires_at>? AND s.last_seen>? AND COALESCE(a.enabled,1)=1');
+        $q->execute($parameters);
+        $user=$q->fetch(PDO::FETCH_ASSOC);
+        if (!$user) {
+            $q=$db->prepare('SELECT NULL AS key_id,u.id AS user_id,u.tenant_id,u.role FROM account_sessions s JOIN users u ON u.id=s.user_id LEFT JOIN user_account_state a ON a.user_id=u.id WHERE s.token_hash=? AND s.expires_at>? AND s.last_seen>? AND COALESCE(a.enabled,1)=1');
+            $q->execute($parameters);
+            $user=$q->fetch(PDO::FETCH_ASSOC);
+            $accountSession=(bool)$user;
+        }
     }
-    $user = $q->fetch(PDO::FETCH_ASSOC);
     if (!$user) fail(401, 'Invalid or expired credentials');
     if ($bearer === '') {
-        $db->prepare('UPDATE browser_sessions SET last_seen=? WHERE token_hash=? AND last_seen<?')->execute([time(), hash('sha256', $cookie), time()-60]);
+        $sessionTable=$accountSession?'account_sessions':'browser_sessions';
+        $db->prepare('UPDATE '.$sessionTable.' SET last_seen=? WHERE token_hash=? AND last_seen<?')->execute([time(), hash('sha256', $cookie), time()-60]);
     }
     if ($sessionPath) {
         if ($method === 'POST') {
@@ -101,6 +145,44 @@ try {
         reply(['status' => 'connected']);
     }
     $tenant = $user['tenant_id'];
+    if ($path==='/api/v1/user/profile') {
+        if ($method!=='GET') fail(405,'Method not allowed');
+        reply(UserAccounts::profile($db,(string)$user['user_id'])+['passkeys_available'=>Passkeys::available(require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php',$_SERVER)]);
+    }
+    if ($path==='/api/v1/user/password') {
+        if ($method!=='PUT') fail(405,'Method not allowed');
+        // Account credentials are managed only in authenticated same-origin browser sessions.
+        if ($bearer!=='' || !BrowserSession::sameOrigin($_SERVER)) fail(403,'Browser session required');
+        UserAccounts::changePassword($db,(string)$user['user_id'],accountBody(),$ip);
+        BrowserSession::cookie('',time()-3600);
+        reply(['status'=>'password_changed']);
+    }
+    if ($path==='/api/v1/user/passkeys' || $path==='/api/v1/user/passkeys/options' || $path==='/api/v1/user/passkeys/finish' || preg_match('~^/api/v1/user/passkeys/([a-f0-9]{64})$~D',$path,$passkeyMatch)) {
+        if($bearer!=='')fail(403,'Browser session required');
+        $id=(string)$user['user_id'];
+        if($path==='/api/v1/user/passkeys'&&$method==='GET')reply(Passkeys::list($db,$id));
+        if(!BrowserSession::sameOrigin($_SERVER))fail(403,'Invalid request origin');
+        $config=require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php';
+        if($path==='/api/v1/user/passkeys/options'&&$method==='POST')reply(Passkeys::createOptions($db,$id,$cookie,accountBody(),$config,$_SERVER,$ip));
+        if($path==='/api/v1/user/passkeys/finish'&&$method==='POST'){
+            Passkeys::createFinish($db,$id,$cookie,accountBody(131072),$config,$_SERVER);
+            reply(['status'=>'registered'],201);
+        }
+        if(isset($passkeyMatch[1])&&$method==='DELETE'){
+            Passkeys::remove($db,$id,$passkeyMatch[1],accountBody(),$ip);
+            BrowserSession::cookie('',time()-3600);
+            reply(['status'=>'removed']);
+        }
+        fail(405,'Method not allowed');
+    }
+    if ($path==='/api/v1/admin/users' || preg_match('~^/api/v1/admin/users/([1-9][0-9]{0,19})$~D',$path,$userMatch)) {
+        if ($user['role']!=='admin' || $bearer!=='') fail(403,'Administrator browser session required');
+        if ($path==='/api/v1/admin/users' && $method==='GET') reply(UserAccounts::list($db,(string)$tenant));
+        if (!BrowserSession::sameOrigin($_SERVER)) fail(403,'Invalid request origin');
+        if ($path==='/api/v1/admin/users' && $method==='POST') reply(UserAccounts::manage($db,(string)$tenant,(string)$user['user_id'],null,accountBody(),$ip),201);
+        if (isset($userMatch[1]) && $method==='PUT') reply(UserAccounts::manage($db,(string)$tenant,(string)$user['user_id'],$userMatch[1],accountBody(),$ip));
+        fail(405,'Method not allowed');
+    }
     $auditContext = Climate\Audit::context($user, $bearer === '', $_SERVER);
     if ($path === '/api/v1/audit') {
         if (!Climate\Audit::canRead($user['role'])) fail(403, 'Forbidden');
@@ -142,6 +224,7 @@ try {
             $body = json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
             $mode = $body['interface_mode'] ?? null;
             if (!in_array($mode, ['user', 'advanced'], true)) fail(422, 'Invalid interface mode');
+            if ($mode==='advanced' && $user['role']!=='admin') fail(403, 'Administrator credentials required');
             $q = $db->prepare('INSERT INTO user_preferences (user_id, interface_mode) VALUES (?, ?) ON DUPLICATE KEY UPDATE interface_mode=VALUES(interface_mode)');
             $q->execute([$user['user_id'], $mode]);
         } elseif ($method !== 'GET') {
@@ -149,7 +232,7 @@ try {
         }
         $q = $db->prepare('SELECT interface_mode FROM user_preferences WHERE user_id=?');
         $q->execute([$user['user_id']]);
-        reply(['interface_mode' => $q->fetchColumn() ?: 'user', 'role' => $user['role']]);
+        reply(['interface_mode' => UserAccounts::interfaceMode($user['role'],$q->fetchColumn()), 'role' => $user['role']]);
     }
 
     if ($path === '/api/v1/user/homes') {
@@ -337,12 +420,31 @@ try {
         }
         reply($report);
     }
+    if ($path==='/api/v1/measurement-channels') {
+        if ($method==='GET') reply(['channels'=>Climate\Measurements::channels($db,(string)$tenant),'quantities'=>Climate\Measurements::QUANTITIES,'roles'=>Climate\Measurements::ROLES]);
+        if ($method!=='POST') fail(405,'Method not allowed');
+        if ($user['role']!=='admin') fail(403,'Administrator credentials required');
+        reply(Climate\Measurements::create($db,(string)$tenant,accountBody()),201);
+    }
+    if (preg_match('~^/api/v1/measurement-channels/([1-9][0-9]{0,19})/(assignment|samples)$~D',$path,$measurementMatch)) {
+        $id=$measurementMatch[1];
+        if ($measurementMatch[2]==='samples' && $method==='GET') reply(Climate\Measurements::history($db,(string)$tenant,$id,time()-86400));
+        if ($user['role']!=='admin') fail(403,'Administrator credentials required');
+        if ($measurementMatch[2]==='assignment' && $method==='PUT') {
+            $known=Climate\Inventory::entities(Climate\Accounts::inventory($db,(string)$tenant),'zones');
+            reply(Climate\Measurements::assign($db,(string)$tenant,$id,accountBody(),array_column($known,'id')));
+        }
+        if ($measurementMatch[2]==='samples' && $method==='POST') reply(Climate\Measurements::ingest($db,(string)$tenant,$id,accountBody(),time()));
+        fail(405,'Method not allowed');
+    }
     if ($method === 'GET' && ($path === '/api/v1/inventory' || preg_match('~^/api/v1/(homes|zones|devices)(?:/([^/]+))?$~D', $path, $entityMatch))) {
         $inventory = Climate\Accounts::inventory($db,(string)$tenant);
         $config = require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php';
         $inventory=Climate\HapInventory::merge($inventory,Climate\HapInventory::snapshots(Climate\Accounts::rows($db,(string)$tenant),(string)$tenant),time(),($_GET['hap']??'')==='true' || ($config['hap']['prefer_measurements']??false)===true);
         // Frequent dashboard polling stays cheap; zone endpoints include forecasts by default.
         $includeForecast = ($entityMatch[1] ?? '') === 'zones' || ($_GET['forecast'] ?? '') === 'true';
+        $measurementChannels=[];
+        foreach(Climate\Measurements::channels($db,(string)$tenant) as $channel) if($channel['zone_id']!==null) $measurementChannels[$channel['zone_id']][]=$channel;
         $predictionSettings=Climate\PredictionSettings::read($db,(string)$tenant);
         $predictionTolerances=Climate\Tolerances::read($db,(string)$tenant);
         foreach ($inventory['homes'] as &$home) {
@@ -352,6 +454,7 @@ try {
                 $forecasts = Climate\Forecast::forHome($db,(string)$tenant,$home,time());
             }
             foreach ($home['zones'] as &$zone) {
+                $zone['measurements']=Climate\Measurements::zone($zone,$measurementChannels[$zone['id']]??[],time());
                 $zone['control_enabled'] = ($home['provider_enabled'] ?? true) && Climate\Control::allowed($config, $user['role'], $zone['type']);
                 if (($zone['type']??'')==='HEATING') {
                     $s=$predictionSettings[$zone['id']]??Climate\PredictionSettings::DEFAULTS;
@@ -381,9 +484,11 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.22-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.24-dev']);
     }
     fail(404, 'Not found');
+} catch (Climate\AccountException $e) {
+    fail($e->status,$e->getMessage());
 } catch (Climate\ProviderDisabled $e) {
     fail(403, 'Provider account disabled');
 } catch (DomainException $e) {

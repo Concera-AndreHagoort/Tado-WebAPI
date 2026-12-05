@@ -8,7 +8,7 @@ if '--control-forecast' in sys.argv:
  with sync_playwright() as s:
   b=s.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
   page=b.new_page(viewport={'width':1280,'height':900},color_scheme='dark')
-  page.set_content((p/'app.html').read_text().replace('<link href="/style.css?v=0.5.13-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.13-dev">','<script>'))
+  page.set_content((p/'app.html').read_text().replace('<link href="/style.css?v=0.5.24-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.24-dev">','<script>'))
   page.add_style_tag(content=(p/'style.css').read_text())
   page.evaluate('''() => {window.fetch=async()=>({ok:false,status:401,json:async()=>({title:'mock'})});}''')
   page.add_script_tag(content=(p/'app.js').read_text())
@@ -57,6 +57,9 @@ with sync_playwright() as p:
    if path.endswith('/session'):
     if r.request.method=='DELETE': signed[0]=False
     data={'status':'connected'}
+   elif path.endswith('/user/profile'): data={'id':'1','email':'fixture@example.test','role':role,'enabled':True,'passkeys_available':False}
+   elif path.endswith('/user/passkeys'): data=[]
+   elif path.endswith('/admin/users'): data=[{'id':'1','email':'fixture@example.test','role':role,'enabled':True}]
    elif path.endswith('/zones'): data=[]
    elif path.endswith('/preferences'):
     if r.request.method=='PUT': mode[0]=r.request.post_data_json['interface_mode']
@@ -84,6 +87,17 @@ with sync_playwright() as p:
   page.goto(url); expect(page.get_by_text('Fixture room',exact=True)).to_be_visible()
   expect(page.get_by_text('Empty fixture home',exact=True).last).to_be_visible()
   mobile=size['width']<500
+  if role!='admin':
+   mode[0]='advanced';page.reload();expect(page.get_by_text('Fixture room',exact=True)).to_be_visible()
+   if mobile:page.locator('#mobile-menu').click()
+   expect(page.locator('#interface-mode')).to_be_hidden();expect(page.locator('[data-page=providers]')).to_be_hidden();expect(page.locator('[data-page=audit]')).to_be_hidden()
+   page.locator('#account-open').click();expect(page.locator('#account-dialog')).to_be_visible();expect(page.locator('#account-admin')).to_be_hidden();expect(page.locator('#account-password')).to_be_visible();expect(page.locator('#account-home-options').get_by_label('Fixture home',exact=True)).to_be_checked()
+   page.locator('#account-home-options').get_by_label('Fixture home',exact=True).uncheck();expect(page.locator('#account-message')).to_have_text('Home visibility saved');assert hidden==['1']
+   page.locator('#account-home-options').get_by_label('Fixture home',exact=True).check();expect(page.locator('#account-message')).to_have_text('Home visibility saved');assert hidden==[]
+   page.locator('#account-close').click();page.get_by_text('Fixture room',exact=True).click();expect(page.locator('[data-detail=configuration]')).to_be_hidden();expect(page.locator('[data-detail=graphs]')).to_be_visible();page.locator('#entity-close').click()
+   if mobile:page.locator('#mobile-menu').click()
+   page.locator('#disconnect').click();expect(page.locator('#auth-form')).to_be_visible();assert not errors,errors
+   print(f'Browser fixture: {role} protected user mode {size["width"]}x{size["height"]} passed');page.close();continue
   if mobile: page.locator('#mobile-menu').click()
   page.locator('#interface-mode').click()
   if mobile: page.locator('#mobile-menu').click()

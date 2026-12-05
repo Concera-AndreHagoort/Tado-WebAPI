@@ -25,3 +25,6 @@ The Providers page displays operational status independently from stored authori
 ### Temporarily pause a provider (0.5.13)
 
 Use **Disable** on the provider card or switch off **Provider enabled** in its management popup. The provider stays authorized; its monitoring, manual cloud refresh and physical control are paused. Historical data and cached readings remain available and are marked stale. This does not turn off heating equipment or change existing Tado schedules. Use **Enable** (or switch the toggle on) to resume. Authorization is only needed again if the stored credentials have expired or been revoked. Disconnect remains a separate, explicit action.
+
+### External measurement channels (0.5.24)
+Administrators can use Advanced mode > Devices > Measurement channels to register external sensor channels and assign their measurement functions to existing rooms. See [MEASUREMENTS.md](MEASUREMENTS.md). Registered channels do not automatically receive values until a trusted integration posts samples. Additional room measurements are shown in room detail. Existing thermostat control remains unchanged.

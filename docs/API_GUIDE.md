@@ -127,3 +127,7 @@ Cached homes, zones and devices remain readable. `provider_enabled=false` and `d
 ## Experimental HAP readings (0.5.18-dev)
 
 The read-only inventory, zone and device endpoints expose a nested `hap` object for unambiguous fresh serial matches. `GET /api/v1/zones/{id}?hap=true` optionally uses HAP temperature/humidity when newer than Cloud and observed within 300 seconds. The `*_source` and `*_timestamp_kind` fields distinguish HAP observations from Cloud sensor timestamps. No HAP heating-demand percentage is synthesized. Existing Cloud control and default top-level zone readings are unchanged. Admins can reconcile legacy local provider associations via `POST /api/v1/providers/hap/reconcile` and remove an unused provider via `DELETE /api/v1/providers/{id}`. Removal refuses live credentials, paired bridges and legacy primary account 1.
+
+## 0.5.24 measurement channels
+
+See [MEASUREMENTS.md](MEASUREMENTS.md) for registration, room assignment, sample ingestion, history and additive zone measurement results. Legacy control and forecast fields are unchanged. Admin-only writes; existing tenant-scoped reads.

@@ -8,7 +8,7 @@ with sync_playwright() as p:
  browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
  for theme,width,height in [('dark',1280,1450),('light',1280,1450),('dark',390,844)]:
   page=browser.new_page(viewport={'width':width,'height':height});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-  page.set_content((root/'app.html').read_text().replace('<link href="/style.css?v=0.5.22-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.22-dev">','<script>'))
+  page.set_content((root/'app.html').read_text().replace('<link href="/style.css?v=0.5.24-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.24-dev">','<script>'))
   page.add_style_tag(content=(root/'style.css').read_text());page.evaluate("() => {window.fetch=async()=>({ok:false,status:401,json:async()=>({title:'mock'})});}")
   page.add_script_tag(content=(root/'app.js').read_text())
   page.evaluate('''async(theme)=>{
@@ -37,7 +37,7 @@ with sync_playwright() as p:
    if name=='devices':
     expect(page.locator('#device-list .device-card')).to_have_count(6)
     expect(page.locator('#device-list .device-card').first).to_contain_text('0 - Woonkamer')
-    expect(page.locator('#device-list .device-card').first).to_contain_text('Cloud home bridge: IB00000004');expect(page.locator('#device-list .device-card').first).to_contain_text('HAP: IB00000009');expect(page.locator('#device-list .device-card').first).to_contain_text('Bridge mismatch')
+    expect(page.locator('#device-list .device-card').first).to_contain_text('Cloud: IB00000004');expect(page.locator('#device-list .device-card').first).to_contain_text('HAP: 1 bridge');expect(page.locator('#device-list .device-card').first).not_to_contain_text('Bridge mismatch');expect(page.locator('#device-list .device-card').filter(has_text='IB00000004').last.locator('.device-card-status > span')).to_have_count(1)
    if name=='providers':expect(page.locator('#provider-cards .provider-card')).to_have_count(2)
    if name=='audit':expect(page.locator('#audit-events .audit-card')).to_have_count(3)
    if name=='api':page.locator('#endpoint').select_option('/api/v1/zones');page.locator('#execute').click();expect(page.locator('#response')).to_contain_text('Woonkamer');assert page.evaluate("JSON.parse(document.getElementById('response').textContent).data.length===10")

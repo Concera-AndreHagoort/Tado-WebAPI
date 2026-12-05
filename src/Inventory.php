@@ -69,7 +69,8 @@ final class Inventory
                     'room_name' => count($memberships) === 1 ? $memberships[0]['name'] : null,
                     'type' => $device['deviceType'] ?? null,
                     'online' => $device['connectionState']['value'] ?? null,
-                    'battery' => $device['batteryState'] ?? null,
+                    'battery_powered' => self::batteryPowered($device['deviceType'] ?? null, $device['batteryState'] ?? null),
+                    'battery' => self::batteryPowered($device['deviceType'] ?? null, $device['batteryState'] ?? null) ? ($device['batteryState'] ?? null) : null,
                     'connection_at' => $device['connectionState']['timestamp'] ?? null,
                 ];
             }
@@ -84,6 +85,14 @@ final class Inventory
         }
         return ['homes' => $homes, 'cache_at' => $cacheAt, 'read_only' => true];
     }
+    /** Known mains devices never show a battery, even if a provider supplies a placeholder. */
+    public static function batteryPowered(mixed $type, mixed $state): bool
+    {
+        if (is_string($type) && preg_match('/^(IB|BR|WR)/D', $type)) return false;
+        if (in_array($type, ['SU02','SU02B','RU02','VA02','ST01','SRT01'], true)) return true;
+        return is_string($state) && in_array(strtoupper($state), ['NORMAL','LOW','CRITICAL','VERY_LOW','OK','FULL'], true);
+    }
+
     /** Carry forward only omitted sensor readings from the same home and zone. */
     public static function retainSensors(array $state, array $previous): array
     {

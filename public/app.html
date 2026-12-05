@@ -7,7 +7,7 @@
   <title>
    Climate Gateway
   </title>
-  <link href="/style.css?v=0.5.22-dev" rel="stylesheet"/>
+  <link href="/style.css?v=0.5.24-dev" rel="stylesheet"/>
  </head>
  <body>
   <main>
@@ -24,6 +24,7 @@
     <div class="actions">
      <button id="dashboard-refresh" class="primary" hidden>↻ Refresh</button>
      <button id="interface-mode" hidden>Advanced mode</button>
+     <button id="account-open" hidden>Account settings</button>
      <button id="theme">
       Switch theme
      </button>
@@ -34,14 +35,59 @@
     <p id="sync-message" role="status" hidden></p>
    </header>
    <section class="panel" id="auth-form">
-    <label for="key">
-     API key
-    </label>
-    <input autocomplete="off" id="key" type="password"/>
-    <button id="connect">
-     Connect
-    </button>
+    <h2>Sign in</h2>
+    <form id="password-login" class="account-form">
+     <label for="login-email">Email</label>
+     <input id="login-email" type="email" autocomplete="username" required maxlength="254"/>
+     <label for="login-password">Password</label>
+     <input id="login-password" type="password" autocomplete="current-password" required maxlength="1024"/>
+     <button id="password-connect" class="primary" type="submit">Sign in</button>
+    </form>
+    <button id="passkey-connect" type="button" hidden>Sign in with a passkey</button>
+    <details id="api-key-login">
+     <summary>Sign in with an API key</summary>
+     <label for="key">API key</label>
+     <input autocomplete="off" id="key" type="password"/>
+     <button id="connect" type="button">Connect</button>
+    </details>
    </section>
+   <dialog id="account-dialog" aria-labelledby="account-title">
+    <div class="account-heading"><h2 id="account-title">Account settings</h2><button id="account-close" type="button" aria-label="Close account settings">×</button></div>
+    <p id="account-identity" class="muted"></p>
+    <section id="account-homes"><h3>Visible homes</h3><div id="account-home-options"></div></section>
+    <form id="account-password" class="account-form">
+     <h3>Change password</h3>
+     <label for="account-current">Current password</label><input id="account-current" type="password" autocomplete="current-password" required maxlength="1024"/>
+     <label for="account-new">New password</label><input id="account-new" type="password" autocomplete="new-password" required minlength="14" maxlength="1024"/>
+     <label for="account-confirm">Confirm new password</label><input id="account-confirm" type="password" autocomplete="new-password" required minlength="14" maxlength="1024"/>
+     <small>Changing your password signs out all browser sessions. Existing integration API keys remain separate.</small>
+     <button class="primary" type="submit">Change password</button>
+    </form>
+    <section id="account-passkeys" hidden>
+     <h3>Passkeys</h3>
+     <p id="passkey-note" class="muted">Use your device's fingerprint, face recognition, PIN or security key to sign in.</p>
+     <div id="passkey-list"></div>
+     <label for="passkey-password">Current password (to add or remove a passkey)</label><input id="passkey-password" type="password" autocomplete="current-password" maxlength="1024"/>
+     <form id="passkey-register" class="account-form">
+      <label for="passkey-name">Passkey name</label><input id="passkey-name" maxlength="80" value="My passkey" required/>
+      <button type="submit" class="primary">Add passkey</button>
+     </form>
+    </section>
+    <section id="account-admin" hidden>
+     <h3>User administration</h3>
+     <p class="muted">Manage accounts in this installation. Changes require your administrator password.</p>
+     <label for="admin-current">Your administrator password</label><input id="admin-current" type="password" autocomplete="current-password" maxlength="1024"/>
+     <div id="account-users"></div>
+     <form id="account-create" class="account-form">
+      <h3>Add user</h3>
+      <label for="new-user-email">Email</label><input id="new-user-email" type="email" autocomplete="off" maxlength="254" required/>
+      <label for="new-user-password">Initial password</label><input id="new-user-password" type="password" autocomplete="new-password" minlength="14" maxlength="1024" required/>
+      <label for="new-user-role">Role</label><select id="new-user-role"><option value="viewer">Viewer</option><option value="operator">Operator</option><option value="admin">Administrator</option></select>
+      <button class="primary" type="submit">Add user</button>
+     </form>
+    </section>
+    <p id="account-message" role="status" aria-live="polite"></p>
+   </dialog>
    <p id="status" role="status">
    </p>
    <nav aria-label="Main navigation" hidden="" id="navigation">
@@ -69,7 +115,19 @@
     <section id="rooms" hidden>
     </section>
    </section>
-   <section hidden id="devices"><h2>Devices</h2><div id="device-overview" class="page-overview"></div><section id="device-list"></section></section>
+   <section hidden id="devices"><h2>Devices</h2><div class="configuration-actions"><button id="measurement-open" type="button" hidden>Measurement channels</button></div><div id="device-overview" class="page-overview"></div><section id="device-list"></section></section>
+   <dialog id="measurement-dialog" aria-labelledby="measurement-title">
+    <div class="entity-heading"><h2 id="measurement-title">Measurement channels</h2><button id="measurement-close" type="button" aria-label="Close measurements">×</button></div>
+    <p class="muted">Assign individual sensor channels to rooms. Lower priority numbers are preferred; stale sources are skipped. Native room readings have priority 100. Existing thermostat controls are unchanged.</p>
+    <details><summary>Register external channel</summary><form id="measurement-register">
+      <label for="measurement-provider">Provider</label><input id="measurement-provider" value="shelly" required maxlength="40">
+      <label for="measurement-device">Device identifier</label><input id="measurement-device" required maxlength="128" placeholder="shelly-device-id">
+      <label for="measurement-component">Component identifier</label><input id="measurement-component" required maxlength="80" placeholder="temperature:100">
+      <label for="measurement-name">Display name</label><input id="measurement-name" required maxlength="150" placeholder="Kitchen floor sensor">
+      <label for="measurement-quantity">Measurement type</label><select id="measurement-quantity" required></select>
+      <button type="submit">Register channel</button>
+    </form></details><p id="measurement-message" role="status"></p><div id="measurement-list"></div>
+   </dialog>
    <dialog id="entity-dialog" aria-labelledby="entity-title">
    <div class="entity-heading"><h2 id="entity-title"></h2><button id="entity-close" type="button" aria-label="Close popup" title="Close">×</button></div>
    <nav aria-label="Entity details" id="entity-tabs"><button data-detail="control">Control</button><button data-detail="graphs">Trend</button><button data-detail="metrics">Performance</button><button data-detail="configuration">Configuration</button><button data-detail="audit" hidden>Audit</button></nav>
@@ -248,10 +306,10 @@
     </div>
    </section>
    <footer>
-    Climate Gateway · v0.5.22-dev
+    Climate Gateway · v0.5.24-dev
    </footer>
   </main>
-  <script src="/app.js?v=0.5.22-dev">
+  <script src="/app.js?v=0.5.24-dev">
   </script>
  </body>
 </html>

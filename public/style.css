@@ -721,3 +721,37 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .device-card-status > span { background:var(--bg); padding:4px 8px; border-radius:8px; }
 .device-card-status .status-icon { width:16px; height:16px; }
 @media(max-width:440px) { #device-list .device-card { padding:12px; gap:10px; } }
+
+/* Account credentials and administration, in either display theme. */
+#auth-form {max-width:470px;margin:24px auto;}
+#auth-form h2 {margin-top:0;}
+#auth-form details {border-top:1px solid var(--line);margin-top:14px;padding-top:12px;}
+#auth-form summary {cursor:pointer;color:var(--muted);margin-bottom:8px;}
+#auth-form #passkey-connect {width:100%;margin-top:8px;}
+#account-dialog {background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;width:min(560px,calc(100vw - 20px));max-height:calc(100dvh - 20px);padding:18px;overflow:auto;}
+#account-dialog::backdrop {background:#0009;}
+.account-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.account-heading h2 {margin:0;font-size:1.12rem;}
+.account-heading button {font-size:1.3rem;line-height:1;}
+.account-form {display:grid;gap:7px;}
+.account-form h3,#account-dialog section h3 {margin:8px 0 0;font-size:1rem;}
+#account-dialog section,#account-password {padding:14px 0;border-top:1px solid var(--line);}
+#account-dialog input,#account-dialog select,#password-login input {width:100%;min-width:0;}
+#account-dialog small {color:var(--muted);overflow-wrap:anywhere;}
+#account-dialog .account-user {background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:8px;margin:8px 0;overflow-wrap:anywhere;}
+#account-dialog .account-check {display:flex;gap:8px;align-items:center;}
+#account-dialog .account-check input {width:auto;}
+#account-message {color:var(--accent);white-space:pre-wrap;overflow-wrap:anywhere;}
+#entity-control .device-bridge-info {display:grid;justify-items:start;gap:7px;}
+
+#measurement-dialog { width:min(760px,calc(100vw - 24px)); max-height:90dvh; overflow:auto; background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:16px; padding:16px; }
+#measurement-dialog::backdrop { background:#0009; }
+#measurement-register,.measurement-fields { display:grid; gap:8px; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:center; }
+#measurement-register input,#measurement-register select,.measurement-fields input,.measurement-fields select { width:100%; min-width:0; box-sizing:border-box; }
+.measurement-card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; margin:12px 0; overflow-wrap:anywhere; }
+.measurement-card h3 { margin:0 0 6px; }
+.measurement-field { display:grid; gap:5px; min-width:0; }
+.room-measurements { border-top:1px solid var(--line); padding-top:12px; margin-top:12px; }
+.measurement-summary { display:grid; grid-template-columns:1fr auto; gap:4px; padding:8px 0; border-bottom:1px solid var(--line); }
+.measurement-summary small { grid-column:1/-1; }
+@media(max-width:550px){#measurement-register,.measurement-fields{grid-template-columns:1fr;} }

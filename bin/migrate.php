@@ -88,7 +88,43 @@ try {
         foreach (explode(';',file_get_contents(__DIR__.'/../migrations/012.sql')) as $sql) if (trim($sql)!=='') $db->exec($sql);
         echo "Migration 012 applied.\n";
     }
-    echo "Required schema present for 0.5.21-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
+    $stage='inspecting migration 013';
+    $tables=['user_account_state'=>'user_id,enabled','account_sessions'=>'token_hash,user_id,expires_at,last_seen','account_login_limits'=>'scope_hash,window_at,attempts','passkey_user_handles'=>'user_id,user_handle','user_passkeys'=>'credential_hash,credential_id,user_id,rp_id,public_key,signature_counter,name,created_at,last_used_at','passkey_challenges'=>'token_hash,challenge,purpose,user_id,session_hash,credential_version,origin,name,expires_at'];
+    $inspect013=static function()use($db,$tables):array{
+        $missing=[];
+        foreach($tables as $table=>$cols){
+            try{$actual=$db->query('SHOW COLUMNS FROM `'.$table.'`')->fetchAll(PDO::FETCH_COLUMN);}
+            catch(PDOException $e){if((int)($e->errorInfo[1]??0)!==1146)throw $e;$missing[]=$table;continue;}
+            if(array_diff(explode(',',$cols),$actual))throw new RuntimeException('Invalid '.$table.' schema');
+        }
+        return $missing;
+    };
+    if($inspect013()){
+        if($mode!=='--upgrade'){echo "Migration 013 required: user account tables. Back up and quiesce old release before upgrading.\n";exit(in_array($mode,['--dry-run','--status'],true)?0:1);}
+        $stage='applying migration 013';
+        foreach(explode(';',file_get_contents(__DIR__.'/../migrations/013.sql')) as $sql)if(trim($sql)!=='')$db->exec($sql);
+        if($inspect013())throw new RuntimeException('Incomplete migration 013');
+        echo "Migration 013 applied.\n";
+    }
+    $stage='inspecting migration 014';
+    $tables014=['measurement_channels'=>'id,tenant_id,provider,device_key,component_key,name,quantity,max_age_seconds,zone_id,measurement_role,priority,latest_value,observed_at,received_at','measurement_samples'=>'channel_id,observed_at,value,received_at'];
+    $inspect014=static function()use($db,$tables014):array{
+        $missing=[];
+        foreach($tables014 as $table=>$cols){
+            try{$actual=$db->query('SHOW COLUMNS FROM `'.$table.'`')->fetchAll(PDO::FETCH_COLUMN);}
+            catch(PDOException $e){if((int)($e->errorInfo[1]??0)!==1146)throw $e;$missing[]=$table;continue;}
+            if(array_diff(explode(',',$cols),$actual))throw new RuntimeException('Invalid '.$table.' schema');
+        }
+        return $missing;
+    };
+    if($inspect014()){
+        if($mode!=='--upgrade'){echo "Migration 014 required: measurement channel tables. Back up and quiesce old release before upgrading.\n";exit(in_array($mode,['--dry-run','--status'],true)?0:1);}
+        $stage='applying migration 014';
+        foreach(explode(';',file_get_contents(__DIR__.'/../migrations/014.sql')) as $sql)if(trim($sql)!=='')$db->exec($sql);
+        if($inspect014())throw new RuntimeException('Incomplete migration 014');
+        echo "Migration 014 applied.\n";
+    }
+    echo "Required schema present for 0.5.24-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException

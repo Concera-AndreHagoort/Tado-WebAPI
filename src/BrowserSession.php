@@ -38,7 +38,9 @@ final class BrowserSession
     public static function revoke(\PDO $db, string $token): void
     {
         if (preg_match('/^[a-f0-9]{64}$/D', $token)) {
-            $db->prepare('DELETE FROM browser_sessions WHERE token_hash=?')->execute([hash('sha256', $token)]);
+            $hash=hash('sha256', $token);
+            $db->prepare('DELETE FROM browser_sessions WHERE token_hash=?')->execute([$hash]);
+            $db->prepare('DELETE FROM account_sessions WHERE token_hash=?')->execute([$hash]);
         }
     }
 }

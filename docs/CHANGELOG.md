@@ -1,3 +1,20 @@
+# 0.5.24-dev
+
+- Add a tenant-scoped provider-neutral measurement channel catalog, role assignments and sample history (migration 014).
+- Admin-only registration, assignment and authenticated sample ingestion; all authenticated roles may read tenant data.
+- Resolve current measurements by priority and freshness, without replacing existing thermostat API fields or control algorithms.
+- Add Devices / Measurement channels and additional measurements in room detail.
+- Shelly discovery, direct polling, control-engine changes, weather and energy integrations remain subsequent releases.
+
+# 0.5.23-dev
+
+- Show battery indicators only for battery-powered devices.
+- Group recent HAP sources, retain historical details, and remove misleading mismatch warning from tiles.
+- Restrict advanced mode to administrators, preserve user mode for every role.
+- Add password sign-in, user administration and own credential settings; preserve bearer API keys.
+- Add optional WebAuthn passkeys, disabled until a trusted HTTPS hostname and pinned external library are provisioned and tested.
+- Add migration 013.
+
 # 0.5.22-dev
 
 - Refine device tiles with aligned icons, bridge metadata chips and compact status indicators.
