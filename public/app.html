@@ -9,11 +9,11 @@
   <link rel="manifest" href="./manifest.php"/>
   <link rel="icon" type="image/png" href="./icons/climate-192.png"/>
   <link rel="apple-touch-icon" href="./icons/climate-180.png"/>
-  <script src="./pwa.js?v=0.5.33-dev" defer></script>
+  <script src="./pwa.js?v=0.5.34-dev" defer></script>
   <title>
    Climate Gateway
   </title>
-  <link href="./style.css?v=0.5.33-dev" rel="stylesheet"/>
+  <link href="./style.css?v=0.5.34-dev" rel="stylesheet"/>
  </head>
  <body>
   <main>
@@ -153,10 +153,11 @@
       <button type="submit">Register channel</button>
     </form></details><p id="measurement-message" role="status"></p><div id="measurement-list"></div>
    </dialog>
+   <dialog id="topology-drop-dialog" aria-labelledby="topology-drop-title"><h2 id="topology-drop-title">Assign or move device</h2><div id="topology-drop-body"></div></dialog>
    <dialog id="entity-dialog" aria-labelledby="entity-title">
    <div class="entity-heading"><h2 id="entity-title"></h2><button id="entity-close" type="button" aria-label="Close popup" title="Close">×</button></div>
    <nav aria-label="Entity details" id="entity-tabs"><button data-detail="control">Control</button><button data-detail="graphs">Trend</button><button data-detail="metrics">Performance</button><button data-detail="configuration">Configuration</button><button data-detail="audit" hidden>Audit</button></nav>
-   <section id="entity-control"></section>
+   <section id="entity-control"></section><section id="entity-topology" hidden aria-label="Linked topology"></section>
    <section hidden id="performance">
     
     <div class="panel">
@@ -332,10 +333,10 @@
     </div>
    </section>
    <footer>
-    Climate Gateway · v0.5.33-dev · <a href="./INSTALL.html" target="_blank" rel="noopener noreferrer">Installation manual</a>
+    Climate Gateway · v0.5.34-dev · <a href="./INSTALL.html" target="_blank" rel="noopener noreferrer">Installation manual</a>
    </footer>
   </main>
-  <script src="./app.js?v=0.5.33-dev">
+  <script src="./app.js?v=0.5.34-dev">
   </script>
  </body>
 </html>

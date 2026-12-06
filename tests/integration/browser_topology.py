@@ -28,7 +28,7 @@ with sync_playwright() as p:
         if width>500:
             src=page.locator('#topology-tree .topo-tree-row').filter(has_text='Kitchen sensor');dst=page.locator('#topology-tree .topo-tree-row').filter(has_text='Kitchen').filter(has_not_text='sensor');src.drag_to(dst)
         else:
-            tile=page.locator('#topology-editor .device-card').filter(has_text='Kitchen sensor');tile.locator('select').select_option('r0');tile.get_by_role('button',name='Assign',exact=True).click()
+            tile=page.locator('#topology-editor .device-card').filter(has_text='Kitchen sensor');tile.click();popup=page.locator('#entity-dialog');popup.get_by_label('Link to location').select_option('r0');popup.get_by_role('button',name='Add link',exact=True).click();page.wait_for_function('!topologyBusy');popup.get_by_role('button',name='Close popup').click()
         expect(page.locator('#topology-tree')).to_contain_text('Unassigned devices (1)');assert writes[-1]['op']=='physical_assign'
         page.locator('#topology-tree .topo-tree-label').filter(has_text='Kitchen').filter(has_not_text='sensor').click();expect(page.locator('#topology-editor .device-card')).to_have_count(1)
         page.get_by_role('button',name='Duplicate',exact=True).click();page.locator('.topo-duplicate input[type=checkbox]').check();page.locator('.topo-duplicate button[type=submit]').click();expect(page.locator('#topology-tree')).to_contain_text('Kitchen (copy)');assert writes[-1]['devices']

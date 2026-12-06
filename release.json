@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.33-dev",
+  "version": "0.5.34-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.32-dev",
-  "previous_adapted_version": "0.5.32-dev",
-  "source_archive_sha256": "cd0255bdf4881fbda08140c9118f28dccd67a441078d31e53719a5d7bb83e8d7",
+  "application_baseline": "0.5.33-dev",
+  "previous_adapted_version": "0.5.33-dev",
+  "source_archive_sha256": "ecf549f1d95f6d8cf14b3710de810c6fba8847c8def923db8de33656d0513150",
   "schema_revision": 16,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Normal data-preserving styling correction. Restore shared light/dark theme palette to Devices and Topology cards, retain all existing device assignment functionality. No schema migration or launcher change."
+  "notes": "Normal data-preserving release: shared device popup with linked topology, multi-location assign/move choice, independent topology scroll panes, drag-only overview tiles. No schema migration or launcher change."
 }

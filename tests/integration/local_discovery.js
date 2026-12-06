@@ -5,12 +5,13 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../../public/a
 const section=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b));
 function node(tag,text='',className=''){return {tag,text,className,children:[],append(...children){this.children.push(...children);}};}
 const root=node('section');
-const context=vm.createContext({renderDeviceTile:d=>{const el=node('article');el.classList={add:()=>{}};el.append(node('h3',d.name));return el;},node,$:()=>root,pageHomeHeading:(name,count)=>node('h3',name+' '+count)});
+const context=vm.createContext({renderDeviceTile:d=>{const el=node('article');el.classList={add:()=>{}};el.setAttribute=(key,value)=>{el[key]=value;};el.append(node('h3',d.name));return el;},node,$:()=>root,pageHomeHeading:(name,count)=>node('h3',name+' '+count)});
+vm.runInContext(section('function attachDevicePopup(', 'function openDevicePopup('),context);
 vm.runInContext(section('function renderLocalDevices(', '/** Visibility is global'),context);
 context.devices=[{serial:'TEST1',name:'<script>unsafe text</script>',location:['Home','Room'],fresh:true,temperature:19.5,humidity:null,observed_at:100,control_enabled:false,hap_sources:[{bridge_name:'First',fresh:true,missing:false,observed_at:100},{bridge_name:'Second',fresh:false,missing:true,observed_at:80}]}];
 vm.runInContext('renderLocalDevices(devices)',context);
 const article=root.children.find(n=>n.tag==='article');
-assert(article);assert(article.children.some(n=>n.text.includes('<script>unsafe text</script>')));
+assert(article);assert.equal(article.role,'button');assert.equal(typeof article.onclick,'function');assert(article.children.some(n=>n.text.includes('<script>unsafe text</script>')));
 assert(article.children.some(n=>n.text==='Home / Room'));
 const details=article.children.find(n=>n.tag==='details');
 assert.equal(details.children.filter(n=>n.tag==='p').length,2);

@@ -1,15 +1,15 @@
-# Climate Gateway 0.5.33-dev - validation
+# Climate Gateway 0.5.34-dev - validation
 
-This is a focused stylesheet correction based on the verified v0.5.32-dev ZIP. The release includes the full application and unchanged deployment scripts and launcher. Schema remains 016.
+Full data-preserving release based on the verified v0.5.33-dev ZIP (all original extracted files matched the archive). Schema remains 016. No PHP topology model, SQL migration or deployment launcher changes.
 
 ## Passed in this revision
 
-- Chromium pointer-drag fixture at 1440px in light and dark mode, with computed style parity across Devices and Topology and comparisons against Dashboard, Providers, Audit and API Explorer card surfaces. Verified shared theme tokens, device emblem and status chip backgrounds, and that offline status text remains distinct. The fixture exercises real mouse drag operations backed by the PHP topology model.
-- Physical topology browser fixture: 1280px light and 390px dark.
-- Main-page browser fixture covering Dashboard, Devices, Providers, Audit and API Explorer: 1280px light/dark and 390px dark.
-- PHP syntax checks for the two version-stamped PHP entry points and JavaScript syntax check.
-- Full archive integrity and SHA256 verification.
+- 27 PHP unit suites, using PHP 8.4.24 CLI, including physical topology and multi-assignment model tests.
+- Five JavaScript fixture suites and JavaScript syntax check; both version-stamped PHP entry points passed syntax checks. The minimal local discovery DOM fixture was updated to exercise the newly attached device popup handler.
+- Chromium pointer drag tests in light and dark mode at 1440px: first assignment from tile and tree; Assign retains existing links; Move from a multi-linked card replaces the selected source only; Cancel and drop on an already linked location make no changes. Internet Bridge floor assignment and ordinary-device rejection remain correct.
+- Same shared device popup from Devices, a topology tree entry and a topology tile; linked location paths, individual removal, adding links and retention of cloud device history tabs in fixtures. Overview cards have no assignment select elements. Checked viewport bounds after resizing to 650px height and computed card colours across all tabs.
+- Physical topology browser fixture passed at 1280px light and 390px dark; keyboard/touch alternative uses the popup. Existing main-page fixture passed at 1280px light/dark and 390px dark. Local HAP inventory regression passed at 1280px and 390px with 11 distinct accessories.
 
-## Limitations
+## Limits and design decisions
 
-One initial dark-mode drag fixture encountered an asynchronous DOM replacement during a preceding assignment save. The fixture now waits for the save to finish before beginning the next drag; both themes then passed. No runtime drag code was changed. No live server, physical device, real MySQL or GitHub publication test was performed for this styling-only revision. The broader v0.5.32 validation report is retained as historical evidence, not a fresh run of all its tests. The production environment is not modified by the beta upgrade procedure.
+First assignment is direct because there is no existing link to move. The prompt applies to an already assigned device. Move removes only its chosen source link, not every existing link. A drop onto an existing location is a no-op. The selected location editor retains its Add device option; the All devices overview is drag-only for direct assignment and the shared popup remains an alternative. On narrow screens the two independently bounded panes stack. Linked topology uses existing advanced administrator permissions. A device lacking an available provider-history selection uses the same overview popup without trend/performance/audit tabs; no fabricated history. No live server, physical touch/bridge, MySQL deployment, or GitHub publication test was performed. Previous release validation documents remain historical evidence only.

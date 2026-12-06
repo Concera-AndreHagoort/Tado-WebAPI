@@ -11,6 +11,7 @@ function climateApiPath(path) {
 const deploymentLabel = $('deployment-label');
 if (deploymentLabel) deploymentLabel.textContent = climateEnvironment() === 'beta' ? 'Beta · physical control disabled' : 'Production';
 let topologyDoc=null, topologySelected=null, topologyBusy=false, topologySequence=0, topologyEffectiveSequence=0;
+let popupDevice=null;
 let topologyFilter='all',topologySearch='',topologyClosed=new Set(),topologyDrag=null;
 let key = '', generation = 0, sessionActive = false;
 let accountProfile=null, accountBusy=false;
@@ -299,7 +300,7 @@ function showPage(page) { if ((!advanced && page !== 'dashboard') || (page === '
         b.setAttribute('aria-current', 'page');
     else
         b.removeAttribute('aria-current');
-} }
+} if(page==='topology')sizeTopology(); }
 for (const b of document.querySelectorAll('[data-page]'))
     b.onclick = () => { showPage(b.dataset.page); if (b.dataset.page === 'performance') loadSavedTolerance(true); if (b.dataset.page === 'providers') tadoStatus(); if (b.dataset.page === 'topology') {topologySelected=null;topologyFilter='all';topologySearch='';loadTopology();} if (['dashboard','devices'].includes(b.dataset.page)) loadInventory(); if (b.dataset.page === 'audit' && canAudit()) loadAudit(false); };
 /** Restore a non-sensitive display preference, falling back to the OS theme. */
@@ -642,7 +643,7 @@ function renderLocalDevices(devices) {
     const section=$('device-list');
     section.append(pageHomeHeading('Local HAP discovery',devices.length+' accessories · read-only'));
     for(const d of devices){
-        const row=renderDeviceTile({...d,type:d.device_type,online:d.fresh?true:null});row.classList.add('topology-row');
+        const row=renderDeviceTile({...d,type:d.device_type,online:d.fresh?true:null});row.classList.add('topology-row');attachDevicePopup(row,d);
         row.append(node('span',d.fresh?'Recent local observation':'Last known / unavailable'));
         const location=Array.isArray(d.location)&&d.location.length?d.location.join(' / '):'Location not assigned';
         row.append(node('small',location+(d.device_type?' · '+d.device_type:'')));
@@ -817,7 +818,7 @@ function renderDeviceTile(device,home=null){
         const bottom=node('div','','device-card-status'),connection=node('span','','state-'+(state==='Offline'?'alert':state==='Online'?'normal':'unknown')),battery=node('span','','state-'+(lowBattery(device)?'warning':'unknown'));
         connection.append(icon(state==='Online'?'wifi':state==='Offline'?'wifi-off':'unknown',state),document.createTextNode(state.toUpperCase()));bottom.append(connection);if(batteryPowered(device)){battery.append(icon(lowBattery(device)?'battery-low':'battery','Battery'),document.createTextNode(device.battery??'UNKNOWN'));bottom.append(battery);}card.append(bottom);
         if(device.connection_at){const stamp=new Date(device.connection_at);if(Number.isFinite(stamp.getTime()))card.title='Last connection: '+stamp.toLocaleString();}
-        card.setAttribute('aria-label',label+', '+state);if(home)attachEntity(card,'device',home,device);return card;
+        card.setAttribute('aria-label',label+', '+state);if(home)attachDevicePopup(card,device,home);return card;
 
 }
 
@@ -882,7 +883,7 @@ function updatePerformanceEntities(homes) {
         }
     }
     if ([...select.options].some(option => option.value === previous)) select.value = previous;
-    else if ($('entity-dialog').open) closeEntity();
+    else if ($('entity-dialog').open){if(popupDevice)select.value='';else closeEntity();}
 }
 
 /** Clear historical chart pixels when signing out or changing reports. */
@@ -1196,7 +1197,40 @@ function attachEntity(card, kind, home, entity) {
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); card.click(); }
     };
 }
+function attachDevicePopup(card,device,home=null){
+    card.tabIndex=0;card.setAttribute('role','button');card.classList.add('entity-tile');
+    card.onclick=e=>{if(!e.target.closest('summary,details,button,input,select,a'))openDevicePopup(device,home);};
+    card.onkeydown=e=>{if(e.target===card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();card.click();}};
+}
+function openDevicePopup(device,home=null){
+    const serial=device.serial;
+    if(!home&&serial)home=pageHomes.find(h=>h.devices?.some(d=>d.serial===serial));
+    const actual=home?.devices?.find(d=>d.serial===serial)||{...device,type:device.device_type||device.type,online:device.online??(device.hap&&device.fresh?true:null)};
+    const option=home&&serial?JSON.stringify(['device',home.id,serial]):'';
+    const hasHistory=option&&[...$('performance-entity').options].some(o=>o.value===option);
+    if(hasHistory&&!$('entity-dialog').open)openEntity('device',home,actual);
+    else if(hasHistory){$('performance-entity').value=option;renderEntityControl('device',actual);}
+    else{detailRevision++;$('performance-entity').value='';$('entity-title').textContent=device.name||deviceTypeName(device);renderEntityControl('device',actual);if(!$('entity-dialog').open)$('entity-dialog').showModal();}
+    popupDevice={serial,id:device.id};showDetail('control');
+    if(topologyAllowed()){
+        const panel=$('entity-topology');panel.replaceChildren(node('h3','Linked topology'),node('p','Loading…','muted'));panel.hidden=false;
+        const ref=popupDevice;loadTopology().then(ok=>{if(popupDevice!==ref)return;if(!ok) panel.replaceChildren(node('h3','Linked topology'),node('p','Topology could not be loaded.','muted'),topoButton('Retry',()=>openDevicePopup(device,home)));});
+    }
+}
+function renderLinkedTopology(){
+    if(!popupDevice||!topologyAllowed()||!topologyDoc||!$('entity-dialog').open)return;
+    const panel=$('entity-topology');panel.replaceChildren(node('h3','Linked topology'));
+    const d=topologyDoc.devices.find(x=>popupDevice.serial?x.serial===popupDevice.serial:x.id===popupDevice.id);
+    if(!d){panel.append(node('p','Device not available in topology.','muted'));return;}
+    if(!d.assignments.length)panel.append(node('p','Unassigned','muted'));
+    for(const id of d.assignments){const row=node('div','','topology-row');row.append(node('span',topologyPath(id)),topoButton('Remove link',()=>topologyWrite({op:'physical_unassign',id:d.id,from:id})));panel.append(row);}
+    const available=topoLocations(d).filter(n=>!d.assignments.includes(n.id));
+    if(available.length){const picker=topoOptions(available);picker.setAttribute('aria-label','Link to location');panel.append(picker,topoButton('Add link',()=>topoAssign(d,picker.value)));}
+    const name=node('input');name.value=d.name||d.serial||'';name.maxLength=150;name.setAttribute('aria-label','Device name');panel.append(node('label','Device name'),name,topoButton('Save name',()=>topologyWrite({op:'physical_device_name',id:d.id,name:name.value})));
+    const status=node('p','','linked-topology-status');status.setAttribute('role','status');panel.append(status);
+}
 function closeEntity() {
+    popupDevice=null;$('entity-topology').hidden=true;$('entity-topology').replaceChildren();
     detailRevision++;
     trendReport=null; setTrendFull(false); $('trend-legend').replaceChildren(); $('trend-values').replaceChildren(); $('trend-forecast-summary').replaceChildren(); $('trend-forecast-summary').hidden=true;
     if ($('entity-dialog').open) $('entity-dialog').close();
@@ -1209,6 +1243,7 @@ $('entity-close').onclick = closeEntity;
 $('entity-dialog').addEventListener('cancel', event => { event.preventDefault(); closeEntity(); });
 /** Open the selected entity; unsupported physical writes remain disabled. */
 function openEntity(kind, home, entity) {
+    popupDevice=null;$('entity-topology').hidden=true;$('entity-topology').replaceChildren();
     detailRevision++;
     const id = kind === 'zone' ? entity.id : entity.serial;
     if (!id) return;
@@ -1238,7 +1273,7 @@ function renderEntityControl(kind, entity) {
 function refreshOpenEntity(homes, force, command) {
     if (!$('entity-dialog').open) return;
     const selected = $('performance-entity').value;
-    if (!selected) return;
+    if (!selected) {if(popupDevice&&detailTab!=='control')showDetail('control');return;}
     const [kind, homeId, id] = JSON.parse(selected);
     const home = homes.find(item => item.id === homeId);
     const entity = home && (kind === 'zone' ? home.zones : home.devices).find(item => (kind === 'zone' ? item.id : item.serial) === id);
@@ -1262,18 +1297,20 @@ function refreshOpenEntity(homes, force, command) {
 /** Only advanced mode exposes analysis and configuration. */
 function showDetail(tab) {
     const selected = $('performance-entity').value;
-    const device = selected && JSON.parse(selected)[0] === 'device';
-    if ((!advanced && ['metrics','configuration'].includes(tab)) || (tab === 'audit' && !canAudit()) || (device && tab === 'configuration')) tab = 'control';
+    const device = !!popupDevice || (selected && JSON.parse(selected)[0] === 'device');
+    const localOnly=!!popupDevice && !selected;
+    if ((localOnly&&tab!=='control') || (!advanced && ['metrics','configuration'].includes(tab)) || (tab === 'audit' && !canAudit()) || (device && tab === 'configuration')) tab = 'control';
     detailTab = tab;
     $('entity-dialog').classList.toggle('control-view',tab==='control');
     $('entity-dialog').dataset.view = tab;
     detailRevision++;
     for (const b of document.querySelectorAll('[data-detail]')) {
-        b.hidden = (!advanced && ['metrics','configuration'].includes(b.dataset.detail)) || (b.dataset.detail === 'audit' && !canAudit()) || (device && b.dataset.detail === 'configuration');
+        b.hidden = (localOnly&&b.dataset.detail!=='control') || (!advanced && ['metrics','configuration'].includes(b.dataset.detail)) || (b.dataset.detail === 'audit' && !canAudit()) || (device && b.dataset.detail === 'configuration');
         if (b.dataset.detail === 'control') b.textContent = device ? 'Overview' : 'Control';
         b.setAttribute('aria-pressed', String(b.dataset.detail === tab));
     }
     $('entity-control').hidden = tab !== 'control';
+    $('entity-topology').hidden=tab!=='control'||!popupDevice||!topologyAllowed();
     $('performance').hidden = tab === 'control' || tab === 'audit';
     $('entity-audit').hidden = tab !== 'audit';
     if (tab === 'audit') loadAudit(true);
@@ -1770,12 +1807,12 @@ function renderRoomMeasurements(panel,zone){
 
 // Physical topology editor: one tree, one context panel; all writes revision checked.
 
-function clearTopology(){topologyDoc=null;topologySelected=null;topologyBusy=false;topologySequence++;topologyEffectiveSequence++;topologyFilter='all';topologySearch='';topologyClosed.clear();topologyDrag=null;$('topology-tree').replaceChildren();$('topology-editor').replaceChildren();$('topology-status').textContent='';}
+function clearTopology(){if($('topology-drop-dialog').open)$('topology-drop-dialog').close();topologyDoc=null;topologySelected=null;topologyBusy=false;topologySequence++;topologyEffectiveSequence++;topologyFilter='all';topologySearch='';topologyClosed.clear();topologyDrag=null;$('topology-tree').replaceChildren();$('topology-editor').replaceChildren();$('topology-status').textContent='';}
 function topologyAllowed(){return sessionActive&&advanced&&userRole==='admin';}
 function topologyName(id){return topologyDoc?.nodes.find(n=>n.id===id)?.name||id;}
 function topologyPath(id){const names=[],seen=new Set();while(id&&!seen.has(id)){seen.add(id);const n=topologyDoc.nodes.find(x=>x.id===id);if(!n)break;names.unshift(n.name);id=n.parent;}return names.join(' / ');}
 function topoButton(label,action){const b=node('button',label,'page-secondary');b.type='button';b.onclick=action;return b;}
-function topoSelect(id){topologySelected=id;topologySearch='';renderTopology();}
+function topoSelect(id){topologySelected=id;topologySearch='';renderTopology();$('topology-editor').scrollTop=0;}
 // Use pointer capture rather than browser-dependent native dragging of button/SVG descendants.
 // A dedicated grip supports touch while ordinary touch scrolling remains available elsewhere.
 function topoGrip(){const grip=node('span','','topo-grip');grip.append(icon('grip','Drag to move or assign'));grip.title='Drag to move or assign';return grip;}
@@ -1790,7 +1827,7 @@ function topoDrag(el,data){
         const x=e.clientX,y=e.clientY,pointer=e.pointerId;let started=false,active=null,lastX=x,lastY=y,frame=0;
         // Pointer capture on the actual source avoids drop events being swallowed by child controls.
         const highlight=()=>{const hit=document.elementFromPoint(lastX,lastY)?.closest('.topo-drop-target');const next=hit&&hit.topoAccept?.(data)?hit:null;if(next!==active){active?.classList.remove('topo-drop');active=next;active?.classList.add('topo-drop');}};
-        const scroll=()=>{if(!started)return;const delta=lastY<48?-12:lastY>innerHeight-48?12:0;if(delta){window.scrollBy(0,delta);highlight();}frame=requestAnimationFrame(scroll);};
+        const scroll=()=>{if(!started)return;const pane=document.elementFromPoint(lastX,lastY)?.closest('.physical-layout .topology-panel');if(pane){const bounds=pane.getBoundingClientRect();const delta=lastY<bounds.top+36?-12:lastY>bounds.bottom-36?12:0;if(delta){pane.scrollTop+=delta;highlight();}}else{const delta=lastY<48?-12:lastY>innerHeight-48?12:0;if(delta){window.scrollBy(0,delta);highlight();}}frame=requestAnimationFrame(scroll);};
         const move=ev=>{if(ev.pointerId!==pointer)return;lastX=ev.clientX;lastY=ev.clientY;if(!started&&Math.hypot(lastX-x,lastY-y)<6)return;if(!started){try{el.setPointerCapture(pointer);}catch{return;}started=true;topologyDrag=data;el.classList.add('topo-dragging');for(const t of document.querySelectorAll('.topo-drop-target'))if(t.topoAccept?.(data))t.classList.add('topo-valid-target');frame=requestAnimationFrame(scroll);}ev.preventDefault();highlight();};
         const finish=(ev,commit)=>{if(ev.pointerId!==pointer)return;document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',cancel);el.removeEventListener('lostpointercapture',cancel);if(el.hasPointerCapture(pointer))el.releasePointerCapture(pointer);cancelAnimationFrame(frame);if(!started)return;ev.preventDefault();suppressed=performance.now()+400;const action=commit&&active?.topoAction;topologyDrag=null;el.classList.remove('topo-dragging');document.querySelectorAll('.topo-drop,.topo-valid-target').forEach(t=>t.classList.remove('topo-drop','topo-valid-target'));if(action)action(data);};
         const up=ev=>{lastX=ev.clientX;lastY=ev.clientY;if(started)highlight();finish(ev,true);};const cancel=ev=>finish(ev,false);
@@ -1799,29 +1836,42 @@ function topoDrag(el,data){
 }
 function topoDrop(el,accept,action){el.classList.add('topo-drop-target');el.topoAccept=accept;el.topoAction=action;}
 function topoAssign(d,to,from=null){return topologyWrite({op:'physical_assign',id:d.id,to,from});}
+function topoDropDevice(data,to){
+    const d=topologyDoc.devices.find(x=>x.id===data.id);if(!d||d.assignments.includes(to))return;
+    if(!d.assignments.length)return topoAssign(d,to);
+    const dialog=$('topology-drop-dialog'),body=$('topology-drop-body');body.replaceChildren(node('p',(d.name||d.serial)+' → '+topologyPath(to)),node('p','Assign keeps existing links. Move replaces one existing link.','muted'));
+    const sources=data.from&&d.assignments.includes(data.from)?[data.from]:d.assignments;
+    const select=topoOptions(sources.map(id=>topologyDoc.nodes.find(n=>n.id===id)).filter(Boolean));select.setAttribute('aria-label','Move from');
+    if(sources.length>1)body.append(node('label','Move from'),select);
+    const run=from=>{dialog.close();topoAssign(d,to,from);};
+    body.append(topoButton('Assign',()=>run(null)),topoButton('Move',()=>run(select.value)),topoButton('Cancel',()=>dialog.close()));dialog.showModal();
+}
+function sizeTopology(){const layout=document.querySelector('.physical-layout');if(!layout||$('topology').hidden)return;const top=layout.getBoundingClientRect().top;layout.style.setProperty('--topology-height',Math.max(180,window.innerHeight-Math.max(0,top)-20)+'px');}
+window.addEventListener('resize',sizeTopology);
+
 function topoCanAssign(device,location){return ['home','room'].includes(location.type)||(location.type==='floor'&&device?.can_assign_floor===true);}
 function topoLocations(device){return topologyDoc.nodes.filter(n=>topoCanAssign(device,n));}
 function topoOptions(items,selected){const s=node('select');for(const n of items)s.append(new Option(topologyPath(n.id),n.id));if(selected)s.value=selected;return s;}
 function topoTreeRow(label,id,depth,kind,expandable=false,device=null){const row=node('div','','topo-tree-row');row.style.setProperty('--depth',String(depth));if(expandable)row.append(topoButton(topologyClosed.has(id)?'›':'⌄',()=>{if(topologyClosed.has(id))topologyClosed.delete(id);else topologyClosed.add(id);renderTopology();}));else row.append(node('span','','topo-tree-indent'));const b=topoButton(label,()=>topoSelect(id));b.setAttribute('aria-label',label);row.dataset.topologyId=id;b.classList.add('topo-tree-label');if(topologySelected===id)b.classList.add('topo-selected');b.prepend(icon(kind==='home'?'house':kind==='floor'?'layers':kind==='room'?'door':kind==='unassigned'?'inbox':deviceGlyph(device||{}),label));row.append(b);return row;}
-function renderTopology(){if(!topologyDoc)return;const tree=$('topology-tree');tree.replaceChildren();const devices=topologyDoc.devices||[],unassigned=devices.filter(d=>!d.assignments.length);
-    function deviceRow(d,depth,from){const type=deviceTypeName(d),name=d.name&&d.name!==d.serial&&d.name!==type?d.name+' · ':'';const row=topoTreeRow(name+type+' '+(d.serial||''),d.id,depth,'device',false,d);const button=row.querySelector('.topo-tree-label'),info=node('span','','topo-device-tree-text');info.append(node('span',name+type+' '+(d.serial||'')));if(from===null)for(const path of deviceProviderPaths(d))info.append(node('small',path,'device-provider-path'));button.replaceChildren(icon(deviceGlyph(d),type),info,topoGrip());row.title=deviceProviderPaths(d).join('\n');topoDrag(row,{kind:'device',id:d.id,from});tree.append(row);}
+function renderTopology(){if(!topologyDoc)return;const tree=$('topology-tree'),left=tree.closest('.topology-panel'),leftScroll=left.scrollTop,rightScroll=$('topology-editor').scrollTop;tree.replaceChildren();const devices=topologyDoc.devices||[],unassigned=devices.filter(d=>!d.assignments.length);
+    function deviceRow(d,depth,from){const type=deviceTypeName(d),name=d.name&&d.name!==d.serial&&d.name!==type?d.name+' · ':'';const row=topoTreeRow(name+type+' '+(d.serial||''),d.id,depth,'device',false,d);const button=row.querySelector('.topo-tree-label');button.onclick=()=>openDevicePopup(d);const info=node('span','','topo-device-tree-text');info.append(node('span',name+type+' '+(d.serial||'')));if(from===null)for(const path of deviceProviderPaths(d))info.append(node('small',path,'device-provider-path'));button.replaceChildren(icon(deviceGlyph(d),type),info,topoGrip());row.title=deviceProviderPaths(d).join('\n');topoDrag(row,{kind:'device',id:d.id,from});tree.append(row);}
     function add(parent,depth){for(const n of topologyDoc.nodes.filter(n=>n.parent===parent)){
         const row=topoTreeRow(n.name,n.id,depth,n.type,true);if(n.type!=='home'){row.querySelector('.topo-tree-label').append(topoGrip());topoDrag(row,{kind:n.type,id:n.id,parent:n.parent});}
         topoDrop(row,d=>d.id!==n.id&&((d.kind==='device'&&topoCanAssign(devices.find(item=>item.id===d.id),n))||(d.kind==='room'&&['floor','room'].includes(n.type))||(d.kind==='floor'&&['home','floor'].includes(n.type))),d=>{
-            if(d.kind==='device')return topoAssign(d,n.id,d.from);
+            if(d.kind==='device')return topoDropDevice(d,n.id);
             const same=d.kind===n.type;return topologyWrite({op:'physical_move',id:d.id,parent:same?n.parent:n.id,before:same?n.id:null});
         });tree.append(row);
         if(!topologyClosed.has(n.id)){devices.filter(d=>d.assignments.includes(n.id)).forEach(d=>deviceRow(d,depth+1,n.id));add(n.id,depth+1);}
     }}add(null,0);
     const u=topoTreeRow('Unassigned devices ('+unassigned.length+')','unassigned',0,'unassigned',true);topoDrop(u,d=>d.kind==='device'&&devices.some(item=>item.id===d.id&&item.assignments.length),d=>{if(confirm('Remove all location assignments for this device?'))topologyWrite({op:'physical_unassign',id:d.id});});tree.append(u);if(!topologyClosed.has('unassigned'))unassigned.forEach(d=>deviceRow(d,1,null));
-    renderTopologyPanel();
+    renderTopologyPanel();sizeTopology();left.scrollTop=leftScroll;$('topology-editor').scrollTop=rightScroll;
 }
 function topoDeviceTile(d,location=null){const model={...d,type:d.device_type,online:d.online??(d.hap&&d.fresh?true:null)};const card=renderDeviceTile(model);card.classList.add('topo-device-card');card.querySelector('.device-card-heading').prepend(topoGrip());topoDrag(card,{kind:'device',id:d.id,from:location});const footer=node('div','','topo-device-actions');if(d.temperature!=null||d.humidity!=null)footer.append(node('small',(d.temperature==null?'—':d.temperature+' °C')+' · '+(d.humidity==null?'—':d.humidity+' %')+(d.fresh?' · Recent':' · Last known')));footer.append(node('small',d.assignments.length?d.assignments.map(topologyPath).join(' · '):'Unassigned',d.assignments.length?'muted':'budget-low'));
-    if(location)footer.append(topoButton('Unassign',()=>topologyWrite({op:'physical_unassign',id:d.id,from:location})));else{const select=topoOptions(topoLocations(d));if(select.options.length){footer.append(select,topoButton('Assign',()=>topoAssign(d,select.value)));}footer.append(topoButton('Details',()=>topoSelect(d.id)));}card.append(footer);return card;}
-function renderTopologyPanel(){const panel=$('topology-editor');panel.replaceChildren();const n=topologyDoc.nodes.find(x=>x.id===topologySelected),d=topologyDoc.devices.find(x=>x.id===topologySelected);
-    if(!n&&!d){const all=topologySelected!=='unassigned';panel.append(node('h3',all?'All devices':'Unassigned devices'));const filters=node('div','','topo-filters');for(const f of ['all','assigned','unassigned']){if(!all)break;const count=topologyDoc.devices.filter(d=>f==='all'||(f==='assigned'?d.assignments.length:!d.assignments.length)).length;const b=topoButton(f[0].toUpperCase()+f.slice(1)+' ('+count+')',()=>{topologyFilter=f;renderTopologyPanel();});b.setAttribute('aria-pressed',String(topologyFilter===f));filters.append(b);}panel.append(filters);const search=node('input');search.placeholder='Search devices';search.value=topologySearch;search.setAttribute('aria-label','Search devices');panel.append(search);const list=node('div','','topo-device-list');const draw=()=>{list.replaceChildren();const filtered=topologyDoc.devices.filter(d=>(all?(topologyFilter==='all'||(topologyFilter==='assigned'?d.assignments.length:!d.assignments.length)):!d.assignments.length)&&[d.name,d.serial,deviceTypeName(d),...deviceProviderPaths(d)].join(' ').toLowerCase().includes(topologySearch.toLowerCase()));for(const item of filtered)list.append(topoDeviceTile(item));if(!filtered.length)list.append(node('p','No devices','muted'));};search.oninput=()=>{topologySearch=search.value;draw();};panel.append(list);draw();
+    card.append(footer);attachDevicePopup(card,d);return card;}
+function renderTopologyPanel(){const panel=$('topology-editor');panel.replaceChildren();const n=topologyDoc.nodes.find(x=>x.id===topologySelected);
+    if(!n){const all=topologySelected!=='unassigned';panel.append(node('h3',all?'All devices':'Unassigned devices'));const filters=node('div','','topo-filters');for(const f of ['all','assigned','unassigned']){if(!all)break;const count=topologyDoc.devices.filter(d=>f==='all'||(f==='assigned'?d.assignments.length:!d.assignments.length)).length;const b=topoButton(f[0].toUpperCase()+f.slice(1)+' ('+count+')',()=>{topologyFilter=f;renderTopologyPanel();});b.setAttribute('aria-pressed',String(topologyFilter===f));filters.append(b);}panel.append(filters);const search=node('input');search.placeholder='Search devices';search.value=topologySearch;search.setAttribute('aria-label','Search devices');panel.append(search);const list=node('div','','topo-device-list');const draw=()=>{list.replaceChildren();const filtered=topologyDoc.devices.filter(d=>(all?(topologyFilter==='all'||(topologyFilter==='assigned'?d.assignments.length:!d.assignments.length)):!d.assignments.length)&&[d.name,d.serial,deviceTypeName(d),...deviceProviderPaths(d)].join(' ').toLowerCase().includes(topologySearch.toLowerCase()));for(const item of filtered)list.append(topoDeviceTile(item));if(!filtered.length)list.append(node('p','No devices','muted'));};search.oninput=()=>{topologySearch=search.value;draw();};panel.append(list);draw();
         if(topologyDoc.review?.length){const review=node('details');review.append(node('summary','Legacy assignments to review ('+topologyDoc.review.length+')'));for(const item of topologyDoc.review)review.append(node('p',item));panel.append(review);}return;}
-    if(d){panel.append(node('h3',d.name||d.serial),topoDeviceTile(d));const name=node('input');name.value=d.name||d.serial;name.maxLength=150;panel.append(node('label','Device name'),name,topoButton('Save name',()=>topologyWrite({op:'physical_device_name',id:d.id,name:name.value})));for(const id of d.assignments){const r=node('div','','topology-row');r.append(node('span',topologyPath(id)),topoButton('Unassign',()=>topologyWrite({op:'physical_unassign',id:d.id,from:id})));panel.append(r);}return;}
+
     panel.append(node('h3',n.name),node('p',n.type[0].toUpperCase()+n.type.slice(1),'muted'));const name=node('input');name.value=n.name;name.maxLength=150;panel.append(node('label','Name'),name);let parent=null;if(n.type!=='home'){parent=topoOptions(topologyDoc.nodes.filter(x=>x.type===(n.type==='floor'?'home':'floor')),n.parent);panel.append(node('label',n.type==='floor'?'Home':'Floor'),parent);}
     const actions=node('div','','configuration-actions');actions.append(topoButton('Save',()=>topologyWrite({op:'physical_edit',id:n.id,name:name.value,parent:parent?.value??null})));if(n.type!=='home')actions.append(topoButton('Duplicate',()=>topoDuplicate(panel,n)));if(n.type==='floor')actions.append(topoButton('+ Floor',()=>topoCreate('floor',n.parent)));actions.append(topoButton('Remove',()=>{if(confirm('Remove this location? Devices and measurement history will be retained.'))topologyWrite({op:'physical_delete',id:n.id});}));panel.append(actions);
     const children=topologyDoc.nodes.filter(x=>x.parent===n.id);if(n.type!=='room'){panel.append(node('h4',n.type==='home'?'Floors':'Rooms'),topoButton(n.type==='home'?'+ Floor':'+ Room',()=>topoCreate(n.type==='home'?'floor':'room',n.id)));for(const item of children){const row=node('div','','topology-row');row.append(topoButton(item.name,()=>topoSelect(item.id)));const index=children.indexOf(item);if(index>0)row.append(topoButton('↑',()=>topologyWrite({op:'physical_move',id:item.id,parent:n.id,before:children[index-1].id})));if(index<children.length-1)row.append(topoButton('↓',()=>topologyWrite({op:'physical_move',id:item.id,parent:n.id,before:children[index+2]?.id??null})));panel.append(row);}}
@@ -1832,8 +1882,8 @@ function renderTopologyPanel(){const panel=$('topology-editor');panel.replaceChi
 }
 function topoCreate(type,parent){const name=prompt('Name of new '+type);if(name?.trim())topologyWrite({op:'physical_add',type,name,parent});}
 function topoDuplicate(panel,n){const form=node('form','','topo-duplicate');const name=node('input');name.value=n.name+' (copy)';name.required=true;name.maxLength=150;form.append(node('h4','Duplicate '+n.type),name);const rooms=node('input');rooms.type='checkbox';const devices=node('input');devices.type='checkbox';if(n.type==='floor'){const l=node('label');l.append(rooms,document.createTextNode(' Include all rooms'));form.append(l);}const l=node('label');l.append(devices,document.createTextNode(' Include device assignments'));form.append(l);const submit=node('button','Duplicate','page-primary');submit.type='submit';form.append(submit,topoButton('Cancel',()=>form.remove()));form.onsubmit=e=>{e.preventDefault();topologyWrite({op:'physical_duplicate',id:n.id,name:name.value,rooms:rooms.checked,devices:devices.checked});};panel.append(form);}
-async function loadTopology(){if(!topologyAllowed())return;const seq=++topologySequence,current=generation;try{const {data}=await rawRequest('/api/v1/topology?layout=physical');if(seq!==topologySequence||current!==generation||!topologyAllowed())return;topologyDoc=data;renderTopology();$('topology-status').textContent='Configuration revision '+data.revision;return true;}catch(e){if(seq===topologySequence&&current===generation)$('topology-status').textContent=e.message;}}
-async function topologyWrite(body){if(topologyBusy||!topologyAllowed()||!topologyDoc)return;topologyBusy=true;const current=generation;try{const before=new Set(topologyDoc.nodes.map(n=>n.id));await rawRequest('/api/v1/topology','POST',{...body,revision:topologyDoc.revision});if(current!==generation)return;if(body.op==='physical_delete')topologySelected=null;const loaded=await loadTopology();if(loaded&&current===generation){if(body.op==='physical_add'||body.op==='physical_duplicate'){const created=topologyDoc.nodes.find(n=>!before.has(n.id));if(created)topoSelect(created.id);}$('topology-status').textContent='Saved · configuration revision '+topologyDoc.revision;}}catch(e){if(current===generation){const msg=e.message;await loadTopology();$('topology-status').textContent=msg;}}finally{if(current===generation)topologyBusy=false;}}
+async function loadTopology(){if(!topologyAllowed())return;const seq=++topologySequence,current=generation;try{const {data}=await rawRequest('/api/v1/topology?layout=physical');if(seq!==topologySequence||current!==generation||!topologyAllowed())return;topologyDoc=data;renderTopology();renderLinkedTopology();$('topology-status').textContent='Configuration revision '+data.revision;sizeTopology();return true;}catch(e){if(seq===topologySequence&&current===generation)$('topology-status').textContent=e.message;}}
+async function topologyWrite(body){if(topologyBusy||!topologyAllowed()||!topologyDoc)return;topologyBusy=true;const current=generation;try{const before=new Set(topologyDoc.nodes.map(n=>n.id));await rawRequest('/api/v1/topology','POST',{...body,revision:topologyDoc.revision});if(current!==generation)return;if(body.op==='physical_delete')topologySelected=null;const loaded=await loadTopology();if(loaded&&current===generation){if(body.op==='physical_add'||body.op==='physical_duplicate'){const created=topologyDoc.nodes.find(n=>!before.has(n.id));if(created)topoSelect(created.id);}$('topology-status').textContent='Saved · configuration revision '+topologyDoc.revision;sizeTopology();const status=$('entity-topology').querySelector('.linked-topology-status');if(status)status.textContent='Saved';}}catch(e){if(current===generation){const msg=e.message;await loadTopology();$('topology-status').textContent=msg;const status=$('entity-topology').querySelector('.linked-topology-status');if(status)status.textContent=msg;}}finally{if(current===generation)topologyBusy=false;}}
 $('topology-refresh').onclick=loadTopology;$('topology-new').onclick=()=>topoCreate('home',null);
 for(const id of ['sync-budget','sync-interval'])$(id).oninput=()=>{$('sync-budget').dataset.dirty='1';};
 $('sync-save').onclick=async()=>{if(busy||!providerAccount)return;const budget=$('sync-budget'),interval=$('sync-interval');if(!budget.reportValidity()||!interval.reportValidity()||!budget.value||!interval.value)return;const account=providerAccount,current=generation;busy=true;try{await rawRequest('/api/v1/providers/'+encodeURIComponent(account),'PUT',{daily_request_limit:Number(budget.value),minimum_refresh_interval:Number(interval.value)});if(current!==generation||account!==providerAccount)return;delete budget.dataset.dirty;await tadoStatus();$('sync-settings-status').textContent='Settings saved';}catch(e){if(current===generation)$('sync-settings-status').textContent=e.message;}finally{busy=false;}};

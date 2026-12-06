@@ -792,3 +792,14 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 
 .topo-device-tree-text{display:grid;min-width:0;flex:1;gap:.15rem;overflow-wrap:anywhere;}
 .topo-device-tree-text small{color:var(--muted);font-size:.68rem;}
+
+/* Topology viewport: independent scroll areas; no change to global tile palette. */
+.physical-layout .topology-panel{height:var(--topology-height,65vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;box-sizing:border-box;min-height:0;}
+#entity-topology{border-top:1px solid var(--line);margin-top:16px;padding-top:12px;display:grid;gap:8px;}
+#entity-topology[hidden]{display:none;}
+#topology-drop-body{display:flex;flex-wrap:wrap;gap:8px;}
+#topology-drop-body p,#topology-drop-body label,#topology-drop-body select{flex-basis:100%;}
+@media(max-width:800px){.physical-layout{grid-template-columns:1fr;}.physical-layout .topology-panel{height:auto;max-height:var(--topology-height,65vh);min-height:180px;}}
+#topology-drop-dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;width:min(540px,calc(100vw - 16px));max-width:540px;max-height:calc(100dvh - 16px);margin:auto;padding:16px;overflow:auto;box-sizing:border-box;}
+#topology-drop-dialog::backdrop{background:#0009;}
+#topology-drop-dialog h2{font-size:1.08rem;margin-bottom:12px;}

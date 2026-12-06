@@ -151,7 +151,7 @@ try {
     }
     $columns=$db->query('SHOW COLUMNS FROM provider_sync_settings')->fetchAll(PDO::FETCH_COLUMN);
     if(array_diff(['tenant_id','account_id','daily_request_limit','minimum_refresh_interval','rate_limited_until'],$columns))throw new RuntimeException('Invalid provider_sync_settings schema');
-    echo "Required schema present for 0.5.33-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
+    echo "Required schema present for 0.5.34-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException

@@ -1,3 +1,11 @@
+# v0.5.34-dev
+
+- Use the existing device details popup for Devices and all device entries in Topology, including HAP-only entries. Show and manage Linked topology in the Overview tab for advanced-mode administrators.
+- Add independent viewport-bounded scroll panes and edge scrolling during pointer drags. On narrow screens the two panes remain stacked.
+- Drop an unassigned device to create its first link. Drop an already assigned device onto another valid location to choose Assign (retain existing links), Move (replace one existing link), or Cancel. When dragging from a card with multiple links, choose the source for Move.
+- Remove per-tile assignment selectors and separate Details buttons from the topology device lists. Keep the location-specific Add device option, and allow keyboard/touch assignment via the shared popup.
+- Keep shared tile colours, physical devices, provider identity, history, bridge-only floor rules, revision checks and the existing audit model. No database or launcher change.
+
 # v0.5.33-dev
 
 - Restore the global theme palette for Devices and Topology cards in light and dark mode. Remove legacy fixed card colors and card-local theme overrides. Offline and low-battery states remain visible through status colors.

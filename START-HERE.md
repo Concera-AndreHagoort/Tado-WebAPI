@@ -1,23 +1,23 @@
-# Climate Gateway 0.5.33-dev - normal upgrade
+# Climate Gateway 0.5.34-dev - normal upgrade
 
-This full release is based on v0.5.32-dev. Only the device card stylesheet, regression fixture, version metadata and release documentation change. Schema remains 016. Do not reset the installation.
+Full release based on the verified v0.5.33-dev archive. Schema revision remains 016. Do not run a fresh start or change the databases. Existing GitHub configuration and launcher are unchanged.
 
 ## Upgrade beta
 
-Copy the release ZIP and checksum into `/home/concera/tado/chatgpt` and run:
+Copy the release ZIP and checksum into `/home/concera/tado/chatgpt`:
 
 ```bash
 cd /home/concera/tado/chatgpt
-sha256sum -c climate-gateway-v0.5.33-dev.zip.sha256
-climate-control-upgrade --target beta --version 0.5.33-dev
+sha256sum -c climate-gateway-v0.5.34-dev.zip.sha256
+climate-control-upgrade --target beta --version 0.5.34-dev
 ```
 
-`climate-control-upgrade --auto` can also install this release if it is the newest eligible archive. The existing launcher and GitHub publishing configuration are unchanged. Production remains unchanged during a beta deployment. Reload the browser after the upgrade; asset URLs include the new version.
+`climate-control-upgrade --auto` can also install this release if it is the newest eligible archive. Reload the browser after the upgrade; asset URLs have a new version. Production is unchanged.
 
 ## Acceptance checks
 
-- Compare Devices and Topology tiles with the Dashboard, Providers, Audit and API Explorer in both light and dark mode. All card surfaces inherit the global theme `--panel`, text `--ink`, and the same accent, muted and border colors. Device emblems and status chips use the shared `--bg` token.
-- Offline and low-battery status indications remain colored, without introducing a separate fixed palette for the entire card.
-- All topology drag-and-drop, assignment, duplication, paths and device-type icons from v0.5.32-dev are retained. The topology-specific drag handle and assignment controls remain.
-- Existing provider accounts, authorization, history and topology are retained through the normal upgrade process. No new migration is needed.
-- For the unchanged launcher installation and GitHub setup instructions, see `application/docs/UPGRADE-0.5.32.md`.
+- Open a device in Devices, from a topology tree entry, or from a topology card. All use the same popup. Linked topology lists full physical location paths with individual remove actions and a picker to add a link; advanced administrator permissions still apply.
+- Assign an unassigned device by dragging it from the tree or overview to a valid location. Drag an already linked device to another location: Assign retains links; Move replaces the source link; Cancel changes nothing. From a card with multiple links, choose the source to move. A drop onto an existing location is a no-op.
+- The overview cards have no assignment dropdown or redundant Details button. A selected location retains its Add device option. Devices can also be linked from the popup as an accessible alternative.
+- Both panes scroll independently and fit available desktop viewport height; edge scrolling works during drags. On narrow screens they stack. Internet Bridges may be assigned to floors; ordinary devices may not. Device cards keep the v0.5.33 palette.
+- No new migration. Verify on beta before promoting to production. For the existing launcher/GitHub setup see `application/docs/UPGRADE-0.5.32.md`.
