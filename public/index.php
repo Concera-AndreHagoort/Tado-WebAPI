@@ -20,6 +20,7 @@ require __DIR__ . '/../src/Hap.php';
 require __DIR__ . '/../src/HapProviders.php';
 require __DIR__ . '/../src/HapInventory.php';
 require __DIR__ . '/../src/Measurements.php';
+require_once __DIR__ . '/../src/LocalProviders.php';
 require __DIR__ . '/../src/Topology.php';
 use Climate\BrowserSession;
 use Climate\Core;
@@ -168,7 +169,7 @@ try {
             $inventory=Climate\HapInventory::merge($inventory,$hap,time());
             $doc=Climate\Topology::read($db,$tenant);
             if(isset($_GET['entity'])) { if(!is_string($_GET['entity'])) fail(422,'Invalid entity'); reply(['sources'=>Climate\Topology::sources($doc,$_GET['entity'],$channels,time()),'observations'=>Climate\Topology::observations($doc,$_GET['entity'],$inventory['homes'],$hap,time())]); }
-            $discovery=Climate\Topology::discovery($inventory['homes'],$hap);
+            $discovery=array_merge(Climate\Topology::discovery($inventory['homes'],$hap),Climate\LocalProviders::devices($db,$tenant));
             if(($_GET['layout']??'')==='physical')reply(Climate\TopologyLayout::view($doc,$discovery,$channels)+['provider_homes'=>array_values(array_map(static fn($h)=>['id'=>(string)$h['id'],'name'=>$h['name']],array_filter($inventory['homes'],static fn($h)=>($h['provider_enabled']??true)&&!empty($h['zones']))))]);
             reply($doc+['channels'=>$channels,'discovery'=>$discovery]);
         }
@@ -285,6 +286,19 @@ try {
         } elseif ($method !== 'GET') fail(405,'Method not allowed');
         reply(['hidden_homes'=>Climate\Accounts::hidden($db,(string)$user['user_id']), 'providers'=>Climate\Accounts::summaries(Climate\Accounts::rows($db,(string)$tenant),Climate\ProviderConfig::load(require Climate\Environment::configFile()))]);
     }
+    if ($path === '/api/v1/providers/local') {
+        if($user['role']!=='admin'||$bearer!=='')fail(403,'Administrator browser session required');
+        if($method!=='POST')fail(405,'Method not allowed');$body=accountBody();
+        if(($body['test']??false)===true){$result=Climate\LocalProviders::collect(Climate\LocalProviders::settings($body));reply($result);}
+        reply(Climate\LocalProviders::register($db,(string)$tenant,$body,$auditContext),201);
+    }
+    if(preg_match('~^/api/v1/providers/([0-9]{1,20})/local$~D',$path,$lm)){
+        if($user['role']!=='admin'||$bearer!=='')fail(403,'Administrator browser session required');
+        if($method!=='POST')fail(405,'Method not allowed');$body=accountBody();
+        if(($body['action']??'')==='refresh'){reply(['refreshed'=>Climate\LocalProviders::refresh($db,(string)$tenant,$lm[1],true)]);}
+        if(in_array($body['action']??'',['test','configure'],true))reply(Climate\LocalProviders::testConfiguration($db,(string)$tenant,$lm[1],$body,$body['action']==='configure',$auditContext));
+        fail(422,'Invalid local provider action');
+    }
     if ($path === '/api/v1/providers/hap/status') {
         if ($user['role'] !== 'admin') fail(403,'Forbidden');
         if ($method !== 'GET') fail(405,'Method not allowed');
@@ -294,6 +308,18 @@ try {
         if ($user['role'] !== 'admin') fail(403,'Forbidden');
         if ($method !== 'POST') fail(405,'Method not allowed');
         reply(Climate\HapProviders::reconcile($db,(string)$tenant));
+    }
+    if ($path === '/api/v1/providers/hap/enrollment') {
+        if($user['role']!=='admin'||$bearer!=='')fail(403,'Administrator browser session required');
+        if($method!=='POST')fail(405,'Method not allowed');$body=accountBody();
+        $bridge=$body['id']??null;if(!is_string($bridge)||!preg_match('/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/iD',$bridge))fail(422,'Invalid bridge ID');$bridge=strtolower($bridge);
+        if(($body['action']??'')==='prepare')reply(Climate\Hap::call((string)$tenant,'0',['action'=>'prepare_enrollment','id'=>$bridge]));
+        if(($body['action']??'')!=='complete'||!is_array($body['approval']??null)||!is_string($body['name']??null))fail(422,'Invalid enrollment');
+        $id=Climate\Accounts::create($db,(string)$tenant,$body['name'],static function(string $account)use($db,$tenant,$body,$bridge){
+            $db->prepare("UPDATE provider_accounts SET connection_type='hap',hap_bridge_id=? WHERE tenant_id=? AND account_id=?")->execute([$bridge,(string)$tenant,$account]);
+            Climate\Hap::call((string)$tenant,$account,['action'=>'complete_enrollment','id'=>$bridge,'approval'=>$body['approval']]);
+        });
+        Climate\Audit::record($db,(string)$tenant,'','provider',$id,'hap_enrollment','applied',$auditContext,null,['bridge'=>$bridge]);reply(['id'=>$id,'paired'=>true],201);
     }
     // Discovery does not allocate a provider. Commit the new account only after successful pairing.
     if ($path === '/api/v1/providers/hap') {
@@ -321,9 +347,24 @@ try {
         $raw=file_get_contents('php://input',false,null,0,4097);
         if (strlen($raw)>4096) fail(413,'Request too large');
         $body=json_decode($raw,true,16,JSON_THROW_ON_ERROR);
-        if (!is_array($body) || !in_array($body['action']??null,['discover','list','read','snapshot'],true)) fail(422,'Invalid HAP action');
+        if (!is_array($body) || !in_array($body['action']??null,['discover','list','read','snapshot','pairing_status','authorize_controller','unpair'],true)) fail(422,'Invalid HAP action');
         if ($body['action']==='read' && !Climate\Accounts::enabled($account)) fail(403,'Provider disabled');
         if (in_array($body['action'],['read','snapshot'],true) && (!is_string($body['id']??null) || !preg_match('/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/iD',$body['id']))) fail(422,'Invalid bridge ID');
+        if(in_array($body['action'],['pairing_status','authorize_controller','unpair'],true)){
+            if($bearer!=='')fail(403,'Administrator browser session required');
+            if(($account['connection_type']??'')!=='hap'||!is_string($body['id']??null)||strtolower($body['id'])!==($account['hap_bridge_id']??null))fail(422,'Provider bridge mismatch');
+            if($body['action']==='unpair'&&($body['acknowledged']??false)!==true)fail(422,'Explicit pairing risk acknowledgement required');
+            if($body['action']==='authorize_controller'&&(($body['acknowledged']??false)!==true||!is_array($body['request']??null)))fail(422,'Explicit controller authorization required');
+            if($body['action']==='pairing_status')reply(Climate\Hap::call((string)$tenant,$hm[1],$body));
+            $lock=Climate\Environment::lockName((string)$tenant);$q=$db->prepare('SELECT GET_LOCK(?,5)');$q->execute([$lock]);if(!$q->fetchColumn())fail(409,'Provider busy');
+            try{
+                $result=Climate\Hap::call((string)$tenant,$hm[1],$body);
+                if($body['action']==='unpair')$db->prepare('UPDATE provider_accounts SET enabled=0,hap_bridge_id=NULL WHERE tenant_id=? AND account_id=?')->execute([(string)$tenant,$hm[1]]);
+                Climate\Audit::record($db,(string)$tenant,'','provider',$hm[1],'hap_'.$body['action'],'applied',$auditContext,null,['bridge'=>$body['id']]);
+            }catch(Throwable $e){Climate\Audit::record($db,(string)$tenant,'','provider',$hm[1],'hap_'.$body['action'],'failed',$auditContext,null,['bridge'=>$body['id']]);throw $e;}
+            finally{$q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);}
+            reply($result);
+        }
         $result=Climate\Hap::call((string)$tenant,$hm[1],$body);
         if (in_array($body['action'],['read','snapshot'],true)) {
             $inventory=Climate\Accounts::inventory($db,(string)$tenant);
@@ -374,7 +415,7 @@ try {
         $account=$_GET['account_id'] ?? '1';
         if (!is_string($account) || !ctype_digit($account) || strlen($account)>20) fail(422,'Invalid account');
         $found=false;
-        foreach (Climate\Accounts::rows($db,(string)$tenant) as $row) if ((string)$row['account_id']===$account) { $found=true; if (($row['connection_type']??'cloud')==='hap' && $tm[1]!=='status') fail(422,'Local HAP provider does not use Cloud authorization'); }
+        foreach (Climate\Accounts::rows($db,(string)$tenant) as $row) if ((string)$row['account_id']===$account) { $found=true; if (($row['connection_type']??'cloud')!=='cloud' && $tm[1]!=='status') fail(422,'Local HAP provider does not use Cloud authorization'); }
         if (!$found && $account==='1' && $tm[1]==='start' && !Climate\Accounts::rows($db,(string)$tenant)) {
             $account=Climate\Accounts::create($db,(string)$tenant,'Tado'); $found=true;
         }
@@ -511,11 +552,11 @@ try {
         if ($path === '/api/v1/inventory') {
             // Local discovery is an administrator browser view; existing CoCoS entity routes stay unchanged.
             if($bearer===''&&$user['role']==='admin'){
-                $discovery=Climate\Topology::discovery($inventory['homes'],$hapSnapshots);
+                $discovery=array_merge(Climate\Topology::discovery($inventory['homes'],$hapSnapshots),Climate\LocalProviders::devices($db,(string)$tenant));
                 $layout=Climate\TopologyLayout::view(Climate\Topology::read($db,(string)$tenant),$discovery,[]);
                 $bySerial=array_column($layout['devices'],null,'serial');$names=array_column($layout['nodes'],'name','id');
                 foreach($inventory['homes'] as &$h)foreach($h['devices'] as &$d)if(isset($bySerial[$d['serial']])){foreach(['name','provider_paths','device_type_label'] as $field)if(isset($bySerial[$d['serial']][$field]))$d[$field]=$bySerial[$d['serial']][$field];}unset($h,$d);
-                $local=array_values(array_filter($layout['devices'],static fn($d)=>!empty($d['hap'])&&empty($d['cloud'])));
+                $local=array_values(array_filter($layout['devices'],static fn($d)=>(!empty($d['hap'])||!empty($d['local_provider']))&&empty($d['cloud'])));
                 foreach($local as &$d)$d['location']=array_map(static fn($id)=>$names[$id]??$id,$d['assignments']);unset($d);
                 $inventory['local_devices']=$local;
             }
@@ -537,7 +578,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.39-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.40-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\AccountException $e) {

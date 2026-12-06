@@ -6,14 +6,15 @@ use Climate\Core;
 use Climate\MonitorRunner;
 use Climate\Tado;
 
-foreach (['Core', 'ProviderConfig', 'Tado', 'Inventory', 'Monitoring', 'MonitorRunner'] as $class) {
+foreach (['Core', 'ProviderConfig', 'Tado', 'Inventory', 'Monitoring', 'MonitorRunner', 'Audit', 'LocalProviders'] as $class) {
     require_once __DIR__ . '/../src/' . $class . '.php';
 }
 $log = static fn(string $message) => fwrite(STDERR, $message . "\n");
 try {
     $db = Core::db();
     $config = Climate\ProviderConfig::load(require Climate\Environment::configFile());
-    if (!$config['enabled']) exit(0);
+    $localResult=Climate\LocalProviders::monitor($db,$log);
+    if (!$config['enabled']) exit($localResult);
     $stateDir = Climate\Environment::monitorState();
     $stateDir = $stateDir && is_dir($stateDir) && is_writable($stateDir) ? $stateDir : null;
     if($stateDir!==null)file_put_contents($stateDir.'/cloud-monitor-heartbeat',(string)time(),LOCK_EX);
@@ -26,7 +27,7 @@ try {
             throw $error;
         }
     };
-    exit(MonitorRunner::run($accounts, $refresh, $log, $config['daily_request_limit'], time(), $stateDir));
+    exit(max($localResult,MonitorRunner::run($accounts, $refresh, $log, $config['daily_request_limit'], time(), $stateDir)));
 } catch (Throwable $error) {
     $log('ERROR: Monitoring initialization failed: ' . MonitorRunner::reason($error));
     exit(1);

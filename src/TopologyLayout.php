@@ -148,7 +148,7 @@ final class TopologyLayout
             $bridge=self::rememberDeviceType($doc,$id,$discovery);
             $from=$body['from']??null;if($from!==null)self::location($doc,$from,true);
             if($op==='physical_unassign'){self::removeAssignment($doc,$id,$from);return $doc;}
-            $to=self::location($doc,$body['to']??null,$bridge)['id'];if($from!==null)self::removeAssignment($doc,$id,$from);self::link($doc,$id,$to);return $doc;
+            $location=self::location($doc,$body['to']??null,$bridge);$source=self::find($doc,$id)['source']??'';if(str_starts_with($source,'tado-serial:homey-')&&$location['type']!=='home')throw new \InvalidArgumentException('P1 meters can only be assigned to a home');$to=$location['id'];if($from!==null)self::removeAssignment($doc,$id,$from);self::link($doc,$id,$to);return $doc;
         }
         if($op==='physical_channel' || $op==='physical_channel_remove'){
             if($op==='physical_channel')self::location($doc,$body['to']??null);

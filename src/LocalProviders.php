@@ -1,0 +1,168 @@
+<?php
+declare(strict_types=1);
+namespace Climate;
+
+require_once __DIR__.'/Measurements.php';
+require_once __DIR__.'/ProviderConfig.php';
+require_once __DIR__.'/Environment.php';
+
+/** Read-only LAN collectors. No arbitrary URL, redirects, proxy or device writes. */
+final class LocalProviders
+{
+    public static function settings(array $body): array
+    {
+        $kind=$body['kind']??null;$host=$body['host']??null;$name=$body['name']??null;$port=$body['port']??80;$interval=$body['interval_seconds']??60;
+        if(!in_array($kind,['homey_p1','shelly'],true)||!is_string($host)||strlen($host)>253||!preg_match('/^[a-zA-Z0-9][a-zA-Z0-9.-]*$/D',$host)||!is_string($name)||trim($name)===''||strlen($name)>150||!is_int($port)||$port<1||$port>65535||!is_int($interval)||$interval<60||$interval>86400)throw new \InvalidArgumentException('Invalid local provider settings (minimum interval 60 seconds)');
+        $password=$body['password']??'';if(!is_string($password)||strlen($password)>256||($kind==='homey_p1'&&$password!==''))throw new \InvalidArgumentException('Invalid local provider password');
+        return ['kind'=>$kind,'host'=>strtolower($host),'name'=>trim($name),'port'=>$port,'interval_seconds'=>$interval,'password'=>$password];
+    }
+    public static function lanIp(string $host): string
+    {
+        $ips=filter_var($host,FILTER_VALIDATE_IP,FILTER_FLAG_IPV4)?[$host]:gethostbynamel($host);
+        if(!$ips)throw new \DomainException('Local device hostname could not be resolved');
+        foreach($ips as $ip){$p=explode('.',$ip);if(!($p[0]==='10'||($p[0]==='172'&&(int)$p[1]>=16&&(int)$p[1]<=31)||($p[0]==='192'&&$p[1]==='168')))throw new \DomainException('Only private IPv4 LAN addresses are allowed');}
+        return $ips[0];
+    }
+    private static function key(): string
+    {
+        $cfg=ProviderConfig::load(require Environment::configFile());$hex=trim((string)file_get_contents($cfg['encryption_key_file']));
+        if(!preg_match('/^[a-fA-F0-9]{64}$/D',$hex))throw new \RuntimeException('Invalid provider encryption key');return hex2bin($hex);
+    }
+    private static function seal(string $password): ?string
+    {
+        if($password==='')return null;$nonce=random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);return base64_encode($nonce.sodium_crypto_secretbox($password,$nonce,self::key()));
+    }
+    private static function password(?string $box): string
+    {
+        if(!$box)return '';$b=base64_decode($box,true);if($b===false||strlen($b)<40)throw new \RuntimeException('Invalid local provider credentials');$p=sodium_crypto_secretbox_open(substr($b,24),substr($b,0,24),self::key());if($p===false)throw new \RuntimeException('Invalid local provider credentials');return $p;
+    }
+    private static function rpc(array $s,string $ip,string $method): array
+    {
+        if(!in_array($method,['Shelly.GetDeviceInfo','Shelly.GetStatus'],true))throw new \LogicException('Read-only RPC required');
+        $url='http://'.$s['host'].':'.$s['port'].'/rpc/'.$method;$c=curl_init($url);$data='';
+        curl_setopt_array($c,[CURLOPT_CONNECTTIMEOUT=>3,CURLOPT_TIMEOUT=>8,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROXY=>'',CURLOPT_PROTOCOLS=>CURLPROTO_HTTP,CURLOPT_RESOLVE=>[$s['host'].':'.$s['port'].':'.$ip],CURLOPT_HEADERFUNCTION=>static function($ch,$line)use(&$data){if(str_starts_with($line,'HTTP/'))$data='';return strlen($line);},CURLOPT_WRITEFUNCTION=>static function($ch,$chunk)use(&$data){if(strlen($data)+strlen($chunk)>1048576)return 0;$data.=$chunk;return strlen($chunk);}]);
+        if($s['password']!=='')curl_setopt_array($c,[CURLOPT_HTTPAUTH=>CURLAUTH_DIGEST,CURLOPT_USERPWD=>'admin:'.$s['password']]);
+        try{$ok=curl_exec($c);$code=curl_getinfo($c,CURLINFO_RESPONSE_CODE);if($code===401)throw new \DomainException('Shelly authentication failed');if($ok===false||$code!==200)throw new \DomainException('Shelly communication failed');$result=json_decode($data,true,32,JSON_THROW_ON_ERROR);if(!is_array($result)||isset($result['error']))throw new \DomainException('Invalid Shelly response');return $result;}finally{curl_close($c);}
+    }
+    private static function metric(string $key,string $name,string $quantity,mixed $value,int $at): ?array
+    {
+        if(!is_int($value)&&!is_float($value))return null;
+        try{Measurements::sample(['value'=>$value,'observed_at'=>$at],$quantity,time());}catch(\InvalidArgumentException $e){return null;}
+        return ['key'=>$key,'name'=>$name,'quantity'=>$quantity,'value'=>$value,'observed_at'=>$at];
+    }
+    public static function shelly(array $info,array $status,int $at): array
+    {
+        $mac=strtoupper(str_replace(':','',(string)($info['mac']??'')));if(!preg_match('/^[0-9A-F]{12}$/D',$mac))throw new \DomainException('Shelly device identity unavailable');
+        $model=substr((string)($info['app']??$info['model']??'Shelly'),0,150);if(preg_match('/wall.?display/i',$model))$model=trim(preg_replace('/wall.?display/i','Wall Display ',$model));if($model&&!str_starts_with(strtolower($model),'shelly'))$model='Shelly '.$model;$model=substr($model,0,150);$metrics=[];
+        foreach($status as $component=>$v){if(!is_array($v)||!preg_match('/^[a-z][a-z0-9_]*:[0-9]+$/D',(string)$component)||!empty($v['errors']))continue;
+            $type=explode(':',$component)[0];$fields=match($type){'temperature'=>['tC'=>['Temperature','temperature']],'humidity'=>['rh'=>['Humidity','humidity']],'illuminance'=>['lux'=>['Illuminance','illuminance']], 'switch','pm1','em','em1'=>['apower'=>['Power','power'],'voltage'=>['Voltage','voltage'],'current'=>['Current','current']],default=>[]};
+            foreach($fields as $field=>[$name,$quantity]){if($quantity==='temperature'&&(is_numeric($v[$field]??null)&&((float)$v[$field]<=-100)))continue;$m=self::metric($component.'.'.$field,$name,$quantity,$v[$field]??null,$at);if($m)$metrics[]=$m;}
+            if(isset($v['aenergy']['total'])&&is_numeric($v['aenergy']['total'])){ $m=self::metric($component.'.energy','Imported energy','energy',(float)$v['aenergy']['total']/1000,$at);if($m)$metrics[]=$m; }
+        }
+        return ['device_key'=>'shelly-'.$mac,'model'=>$model?:'Shelly','metrics'=>$metrics];
+    }
+    public static function crc(string $data): int { $crc=0;for($i=0;$i<strlen($data);$i++){ $crc^=ord($data[$i]);for($j=0;$j<8;$j++)$crc=($crc&1)?(($crc>>1)^0xA001):($crc>>1); }return $crc; }
+    public static function meterTime(string $value,int $now): int
+    {
+        if(!preg_match('/^(\d{12})([SW])$/D',$value,$m))throw new \DomainException('Invalid DSMR timestamp');
+        $d=\DateTimeImmutable::createFromFormat('!ymdHis P',$m[1].' '.($m[2]==='S'?'+02:00':'+01:00'));
+        if(!$d||$d->format('ymdHis')!==$m[1]||$d->getTimestamp()>$now+5)throw new \DomainException('Invalid DSMR timestamp');return min($now,$d->getTimestamp());
+    }
+    public static function telegram(string $text,int $now): array
+    {
+        if(!preg_match('~^(/[^!]+!)([0-9A-Fa-f]{4})(?:\r?\n)?$~sD',$text,$m)||self::crc($m[1])!==hexdec($m[2]))throw new \DomainException('Invalid DSMR telegram checksum');
+        if(!preg_match('/^0-0:96\.1\.1\(([0-9a-fA-F]+)\)/m',$text,$id)||strlen($id[1])>96)throw new \DomainException('Smart meter identity unavailable');
+        $at=$now;if(preg_match('/^0-0:1\.0\.0\((\d{12}[SW])\)/m',$text,$ts))$at=self::meterTime($ts[1],$now);
+        $metrics=[];$fields=['1-0:1.7.0'=>['import_power','Electricity import','power','kW',1000],'1-0:2.7.0'=>['export_power','Electricity export','power','kW',1000]];
+        foreach([1,2] as $tariff){$fields['1-0:1.8.'.$tariff]=['import_t'.$tariff,'Electricity imported tariff '.$tariff,'energy','kWh',1];$fields['1-0:2.8.'.$tariff]=['export_t'.$tariff,'Electricity exported tariff '.$tariff,'energy','kWh',1];}
+        foreach([1,2,3] as $phase){$fields['1-0:'.(12+20*$phase).'.7.0']=['voltage_l'.$phase,'Voltage L'.$phase,'voltage','V',1];$fields['1-0:'.(11+20*$phase).'.7.0']=['current_l'.$phase,'Current L'.$phase,'current','A',1];$fields['1-0:'.(1+20*$phase).'.7.0']=['import_power_l'.$phase,'Import power L'.$phase,'power','kW',1000];$fields['1-0:'.(2+20*$phase).'.7.0']=['export_power_l'.$phase,'Export power L'.$phase,'power','kW',1000];}
+        foreach($fields as $obis=>[$key,$name,$quantity,$unit,$factor])if(preg_match('/^'.preg_quote($obis,'/').'\((\d+(?:\.\d+)?)\*'.preg_quote($unit,'/').'\)/m',$text,$v)){ $r=self::metric($key,$name,$quantity,(float)$v[1]*$factor,$at);if($r)$metrics[$key]=$r; }
+        foreach(['import','export'] as $dir)if(isset($metrics[$dir.'_t1'],$metrics[$dir.'_t2']))$metrics[$dir.'_total']=self::metric($dir.'_total','Electricity '.$dir.' total','energy',$metrics[$dir.'_t1']['value']+$metrics[$dir.'_t2']['value'],$at);
+        // M-Bus device type 003 = gas. Do not treat water or heat meters as gas.
+        if(preg_match_all('/^0-([1-9]):24\.1\.0\(003\)/m',$text,$ids))foreach($ids[1] as $bus){if(preg_match('/^0-'.$bus.':24\.2\.1\((\d{12}[SW])\)\((\d+(?:\.\d+)?)\*m3\)/m',$text,$v)){$gasAt=self::meterTime($v[1],$now);$r=self::metric('gas_total_'.$bus,'Gas meter '.$bus.' total','gas_volume',(float)$v[2],$gasAt);if($r)$metrics[$r['key']]=$r;}}
+        if(!$metrics)throw new \DomainException('No supported DSMR measurements');return ['device_key'=>'homey-'.strtolower($id[1]),'model'=>'Homey Energy Dongle P1','metrics'=>array_values(array_filter($metrics))];
+    }
+    private static function exact($s,int $n,float $deadline): string
+    {
+        $out='';while(strlen($out)<$n){if(microtime(true)>$deadline)throw new \DomainException('P1 read timed out');$chunk=fread($s,$n-strlen($out));if($chunk===false||$chunk==='')throw new \DomainException('P1 connection closed or timed out');$out.=$chunk;}return $out;
+    }
+    private static function wsControl($s,int $opcode,string $payload): void
+    {
+        $mask=random_bytes(4);$masked='';for($i=0;$i<strlen($payload);$i++)$masked.=$payload[$i]^$mask[$i%4];fwrite($s,chr(0x80|$opcode).chr(0x80|strlen($payload)).$mask.$masked);
+    }
+    private static function p1(array $settings,string $ip): array
+    {
+        $s=@stream_socket_client('tcp://'.$ip.':'.$settings['port'],$errno,$error,3);if(!$s)throw new \DomainException('P1 connection failed');
+        try{stream_set_timeout($s,3);$deadline=microtime(true)+18;$key=base64_encode(random_bytes(16));$host=$settings['host'].':'.$settings['port'];fwrite($s,"GET /ws HTTP/1.1\r\nHost: $host\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\n\r\n");
+            $header='';while(!str_ends_with($header,"\r\n\r\n")){if(strlen($header)>16384)throw new \DomainException('Invalid P1 handshake');$header.=self::exact($s,1,$deadline);}
+            $accept=base64_encode(sha1($key.'258EAFA5-E914-47DA-95CA-C5AB0DC85B11',true));if(!preg_match('/^HTTP\/1\.[01] 101\b/',$header)||!preg_match('/^Sec-WebSocket-Accept:\s*'.preg_quote($accept,'/').'\s*$/mi',$header))throw new \DomainException('P1 WebSocket unavailable; check Local API setting');
+            $buffer='';while(microtime(true)<$deadline){$h=self::exact($s,2,$deadline);$opcode=ord($h[0])&15;$size=ord($h[1])&127;if((ord($h[0])&0x70)||(ord($h[1])&128))throw new \DomainException('Unsupported P1 frame');if($size===126)$size=unpack('n',self::exact($s,2,$deadline))[1];elseif($size===127){$v=unpack('Nhi/Nlo',self::exact($s,8,$deadline));if($v['hi']!==0)throw new \DomainException('P1 frame too large');$size=$v['lo'];}if($size>262144)throw new \DomainException('P1 frame too large');$payload=self::exact($s,$size,$deadline);
+                if($opcode===8)throw new \DomainException('P1 WebSocket closed; check connection limit and Local API');if($opcode===9){if($size>125)throw new \DomainException('Invalid P1 ping');self::wsControl($s,10,$payload);continue;}if(!in_array($opcode,[0,1,2],true))continue;$buffer.=$payload;if(strlen($buffer)>524288)throw new \DomainException('P1 telegram too large');
+                // A telegram may span several WebSocket frames. Skip partial/invalid packets.
+                while(preg_match('~(/[^/!]*![0-9A-Fa-f]{4})(?:\r?\n)?~s',$buffer,$matches,PREG_OFFSET_CAPTURE)){$telegram=$matches[1][0];$buffer=substr($buffer,$matches[0][1]+strlen($matches[0][0]));try{$result=self::telegram($telegram,time());self::wsControl($s,8,'');return $result;}catch(\DomainException $e){continue;}}
+            }throw new \DomainException('No valid DSMR telegram received');
+        }finally{fclose($s);}
+    }
+    public static function collect(array $s): array
+    {
+        $ip=self::lanIp($s['host']);return $s['kind']==='shelly'?self::shelly(self::rpc($s,$ip,'Shelly.GetDeviceInfo'),self::rpc($s,$ip,'Shelly.GetStatus'),time()):self::p1($s,$ip);
+    }
+    private static function storeResult(\PDO $db,string $tenant,string $id,array $s,array $result): void
+    {
+        if($result['device_key']!==$s['device_key'])throw new \DomainException('Local device identity changed; refusing to merge measurements');
+        foreach($result['metrics'] as $m){
+            $age=min(86400,max($m['quantity']==='gas_volume'?7200:300,(int)$s['interval_seconds']*3));
+            $db->prepare('INSERT INTO measurement_channels(tenant_id,provider,device_key,component_key,name,quantity,max_age_seconds) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)')->execute([$tenant,$s['kind'],$s['device_key'],$m['key'],$m['name'],$m['quantity'],$age]);
+            $channel=$db->lastInsertId();Measurements::ingest($db,$tenant,$channel,['value'=>$m['value'],'observed_at'=>$m['observed_at']],time());
+        }
+        $db->prepare('UPDATE local_provider_settings SET last_success=?,last_error=NULL WHERE tenant_id=? AND account_id=?')->execute([time(),$tenant,$id]);
+    }
+    private static function row(\PDO $db,string $tenant,string $id): array
+    {
+        $q=$db->prepare('SELECT l.*,a.enabled FROM local_provider_settings l JOIN provider_accounts a USING(tenant_id,account_id) WHERE l.tenant_id=? AND l.account_id=?');$q->execute([$tenant,$id]);$row=$q->fetch(\PDO::FETCH_ASSOC);if(!$row)throw new \DomainException('Local provider not found');return $row;
+    }
+    public static function testConfiguration(\PDO $db,string $tenant,string $id,array $body,bool $apply,array $context): array
+    {
+        $old=self::row($db,$tenant,$id);$s=self::settings($body);
+        if($s['kind']!==$old['kind'])throw new \DomainException('Provider type cannot change');
+        if($s['password']==='')$s['password']=self::password($old['credential_box']);
+        $result=self::collect($s);if($result['device_key']!==$old['device_key'])throw new \DomainException('A different device was detected; add it as a new provider');
+        if(!$apply)return $result;
+        $db->beginTransaction();try{
+            $db->prepare('UPDATE local_provider_settings SET host=?,port=?,credential_box=?,interval_seconds=?,last_attempt=0 WHERE tenant_id=? AND account_id=?')->execute([$s['host'],$s['port'],self::seal($s['password']),$s['interval_seconds'],$tenant,$id]);
+            Accounts::rename($db,$tenant,$id,$s['name']);
+            Audit::record($db,$tenant,'','provider',$id,'local_provider_settings','applied',$context,['host'=>$old['host']],['host'=>$s['host'],'name'=>$s['name']]);$db->commit();
+        }catch(\Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+        return ['id'=>$id];
+    }
+    public static function register(\PDO $db,string $tenant,array $body,array $context): array
+    {
+        $s=self::settings($body);$result=self::collect($s);$box=self::seal($s['password']);
+        $id=Accounts::create($db,$tenant,$s['name'],static function(string $id)use($db,$tenant,$s,$result,$box){
+            $db->prepare("UPDATE provider_accounts SET connection_type='local' WHERE tenant_id=? AND account_id=?")->execute([$tenant,$id]);
+            $db->prepare('INSERT INTO local_provider_settings(tenant_id,account_id,kind,host,port,device_key,model,credential_box,interval_seconds,last_attempt) VALUES(?,?,?,?,?,?,?,?,?,?)')->execute([$tenant,$id,$s['kind'],$s['host'],$s['port'],$result['device_key'],$result['model'],$box,$s['interval_seconds'],time()]);
+        });
+        try{self::storeResult($db,$tenant,$id,$s+['device_key'=>$result['device_key']],$result);}catch(\Throwable $e){$db->prepare('UPDATE local_provider_settings SET last_error=? WHERE tenant_id=? AND account_id=?')->execute(['Initial measurement storage failed; monitoring will retry',$tenant,$id]);}Audit::record($db,$tenant,'','provider',$id,'local_provider_added','applied',$context,null,['name'=>$s['name'],'kind'=>$s['kind']]);return ['id'=>$id];
+    }
+    public static function refresh(\PDO $db,string $tenant,string $id,bool $force=false): bool
+    {
+        $lock='local:'.substr(hash('sha256',Environment::name().':'.$tenant.':'.$id),0,48);$q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);if(!$q->fetchColumn())return false;
+        try{$q=$db->prepare('SELECT l.*,a.enabled FROM local_provider_settings l JOIN provider_accounts a USING(tenant_id,account_id) WHERE l.tenant_id=? AND l.account_id=?');$q->execute([$tenant,$id]);$s=$q->fetch(\PDO::FETCH_ASSOC);if(!$s||!$s['enabled']||(!$force&&time()-(int)$s['last_attempt']<(int)$s['interval_seconds']))return false;
+            $db->prepare('UPDATE local_provider_settings SET last_attempt=? WHERE tenant_id=? AND account_id=?')->execute([time(),$tenant,$id]);
+            try{$s['password']=self::password($s['credential_box']);$result=self::collect($s);if($result['device_key']!==$s['device_key'])throw new \DomainException('Local device identity changed; refusing to merge measurements');
+                self::storeResult($db,$tenant,$id,$s,$result);return true;
+            }catch(\Throwable $e){$message=$e instanceof \DomainException?$e->getMessage():'Local provider measurement failed';$db->prepare('UPDATE local_provider_settings SET last_error=? WHERE tenant_id=? AND account_id=?')->execute([substr($message,0,255),$tenant,$id]);throw new \DomainException($message);}
+        }finally{$q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);}
+    }
+    public static function devices(\PDO $db,string $tenant): array
+    {
+        $q=$db->prepare('SELECT l.*,a.name,a.enabled FROM local_provider_settings l JOIN provider_accounts a USING(tenant_id,account_id) WHERE l.tenant_id=?');$q->execute([$tenant]);$channels=Measurements::channels($db,$tenant);$devices=[];
+        foreach($q->fetchAll(\PDO::FETCH_ASSOC) as $s){$fresh=(bool)$s['enabled']&&!(string)$s['last_error']&&(int)$s['last_success']>0&&time()-(int)$s['last_success']<=max(300,(int)$s['interval_seconds']*3);$metrics=array_values(array_filter($channels,static fn($c)=>$c['provider']===$s['kind']&&$c['device_key']===$s['device_key']));
+            $d=['serial'=>$s['device_key'],'name'=>$s['name'],'device_type'=>$s['model'],'device_type_label'=>$s['model'],'local_provider'=>$s['kind'],'cloud'=>false,'hap'=>false,'fresh'=>$fresh,'online'=>$fresh,'battery_powered'=>false,'observed_at'=>(int)$s['last_success'],'provider_paths'=>[($s['kind']==='shelly'?'Shelly-Local-API':'Homey-P1-Local-API').' / '.$s['name'].' / '.$s['device_key']],'metrics'=>$metrics,'temperature'=>null,'humidity'=>null,'control_enabled'=>false];foreach($metrics as $c)if(in_array($c['quantity'],['temperature','humidity'],true)&&$d[$c['quantity']]===null&&$fresh&&$c['observed_at']!==null&&time()-$c['observed_at']<=$c['max_age_seconds'])$d[$c['quantity']]=$c['latest_value'];$devices[]=$d;
+        }return $devices;
+    }
+    public static function monitor(\PDO $db,callable $log): int
+    {
+        $rows=$db->query('SELECT l.tenant_id,l.account_id FROM local_provider_settings l JOIN provider_accounts a USING(tenant_id,account_id) WHERE a.enabled=1 AND l.last_attempt+l.interval_seconds<=UNIX_TIMESTAMP()')->fetchAll(\PDO::FETCH_ASSOC);$failed=0;foreach($rows as $r)try{if(self::refresh($db,(string)$r['tenant_id'],(string)$r['account_id']))$log('Local provider '.$r['account_id'].' synchronized');}catch(\Throwable $e){$failed++;$log('Local provider '.$r['account_id'].' failed');}return $failed?1:0;
+    }
+}

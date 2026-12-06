@@ -933,3 +933,10 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 #devices>.configuration-actions{margin-bottom:16px;}
 @media(max-width:720px){.topology-toolbar{gap:6px;}}
 @media(max-width:480px){.provider-card-actions{gap:12px;}.provider-card-actions small{flex-basis:100%;}}
+
+/* Local provider forms and public HAP enrollment documents share the existing dialog theme. */
+#provider-choice {display:grid;gap:12px;}
+#provider-choice[hidden] {display:none;}
+#provider-choice .cloud-choice > span:nth-child(2) {display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere;}
+#app-action-body textarea {width:100%;min-height:84px;resize:vertical;font:inherit;overflow-wrap:anywhere;}
+#app-action-body input[type=password],#app-action-body input[type=number]{width:100%;}

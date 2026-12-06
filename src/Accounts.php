@@ -15,7 +15,7 @@ final class Accounts
 {
     public static function rows(\PDO $db, string $tenant): array
     {
-        $q = $db->prepare('SELECT a.*,s.daily_request_limit,s.minimum_refresh_interval,s.rate_limited_until FROM provider_accounts a LEFT JOIN provider_sync_settings s USING(tenant_id,account_id) WHERE a.tenant_id=? ORDER BY a.account_id');
+        $q = $db->prepare('SELECT a.*,s.daily_request_limit,s.minimum_refresh_interval,s.rate_limited_until,l.kind AS local_kind,l.host AS local_host,l.port AS local_port,l.model AS local_model,l.interval_seconds AS local_interval,l.last_success AS local_success,l.last_error AS local_error FROM provider_accounts a LEFT JOIN provider_sync_settings s USING(tenant_id,account_id) LEFT JOIN local_provider_settings l USING(tenant_id,account_id) WHERE a.tenant_id=? ORDER BY a.account_id');
         $q->execute([$tenant]);
         return $q->fetchAll(\PDO::FETCH_ASSOC);
     }
@@ -81,6 +81,9 @@ final class Accounts
             }
             $result[] = ['id'=>(string)$row['account_id'], 'name'=>$row['name'], 'connected'=>$connected, 'enabled'=>self::enabled($row),
                 'can_remove'=>self::removalBlocker($row,time())===null, 'connection_type'=>$row['connection_type']??'cloud', 'hap_bridge_id'=>$row['hap_bridge_id']??null, 'cache_at'=>(int)$row['cache_at'], 'homes'=>array_values($homes)];
+            if (($row['connection_type']??'cloud')==='local') {
+                $r=&$result[array_key_last($result)];$r['connected']=true;$r['can_remove']=false;$r['cache_at']=(int)$row['local_success'];$r['local_kind']=$row['local_kind'];$r['local_host']=$row['local_host'];$r['local_port']=(int)$row['local_port'];$r['local_model']=$row['local_model'];$r['local_interval']=(int)$row['local_interval'];$r['health']=['status'=>!self::enabled($row)?'disabled':($row['local_error']?'refresh_failed':((int)$row['local_success']>0&&time()-(int)$row['local_success']<=max(300,(int)$row['local_interval']*3)?'operational':'stale')),'reason'=>$row['local_error']??''];unset($r);continue;
+            }
             if ($config !== null) {
                 $effective=ProviderSync::effective($config,$row);
                 $health=ProviderHealth::describe($row,$effective['daily_request_limit'],time(),ProviderHealth::read((string)$row['tenant_id'],(string)$row['account_id']),$effective['minimum_refresh_interval']);

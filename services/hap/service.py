@@ -5,6 +5,7 @@ import os
 import re
 import time
 from pathlib import Path
+from pairing_management import prepare, authorize, unpair, pairing_status, validate_request
 from aiohomekit.controller import Controller
 from aiohomekit.zeroconf import ZeroconfServiceListener
 from zeroconf.asyncio import AsyncZeroconf, AsyncServiceBrowser
@@ -96,12 +97,71 @@ async def main():
             return list(found.values())
         if action == 'list':
             return [bridge_info(a) for a in controller.aliases if a.startswith(prefix)]
+        if action == 'prepare_enrollment' and scope.endswith('-0'):
+            device = req['id'].lower()
+            if not re.fullmatch(r'(?:[0-9a-f]{2}:){5}[0-9a-f]{2}', device):
+                raise ValueError('Invalid bridge ID')
+            if any(a.endswith(':'+device) for a in controller.aliases):
+                raise ValueError('Bridge already paired in this environment')
+            discovery = await controller.async_find(device, timeout=10)
+            if not is_tado(discovery) or not discovery.paired:
+                raise ValueError('Additional enrollment requires a paired Tado bridge')
+            pending = ROOT / ('enroll-' + scope.split('-')[0] + '-' + device.replace(':','-') + '.json')
+            return prepare(pending, device)
         if scope.endswith('-0'):
             raise ValueError('Account required')
         device = req['id'].lower()
         if not re.fullmatch(r'(?:[0-9a-f]{2}:){5}[0-9a-f]{2}', device):
             raise ValueError('Invalid bridge ID')
         alias = prefix + device
+        if action == 'pairing_status':
+            return await pairing_status(controller.aliases[alias])
+        if action == 'authorize_controller':
+            return await authorize(controller.aliases[alias], req['request'], device)
+        if action == 'unpair':
+            return await unpair(controller, alias, pairings, req.get('acknowledged'))
+        if action == 'complete_enrollment':
+            if any(a.startswith(prefix) or a.endswith(':'+device) for a in controller.aliases):
+                raise ValueError('Provider or bridge already paired')
+            pending = ROOT / ('enroll-' + scope.split('-')[0] + '-' + device.replace(':','-') + '.json')
+            data = json.loads(pending.read_text())
+            approval = req['approval']
+            identifier, public_key = validate_request(approval, device)
+            if identifier != data['controller_id'] or public_key != data['controller_public_key']:
+                raise ValueError('Enrollment approval does not match local pending key')
+            accessory_key = approval.get('accessory_public_key', '')
+            if not isinstance(accessory_key, str) or not re.fullmatch(r'[0-9a-fA-F]{64}', accessory_key):
+                raise ValueError('Invalid accessory public key')
+            discovery = await controller.async_find(device, timeout=10)
+            if not is_tado(discovery):
+                raise ValueError('Not a Tado bridge')
+            desc = discovery.description
+            credentials = {'AccessoryPairingID': device, 'AccessoryLTPK': accessory_key,
+                           'iOSPairingId': identifier, 'iOSDeviceLTSK': data['secret'], 'iOSDeviceLTPK': public_key,
+                           'AccessoryIP': str(desc.address), 'AccessoryIPs': [str(a) for a in desc.addresses],
+                           'AccessoryPort': desc.port, 'Connection': 'IP'}
+            pairing = controller.load_pairing(alias, credentials)
+            try:
+                # Pair Verify is required before accepting the independent controller.
+                await pairing.list_accessories_and_characteristics()
+                tmp = ROOT / 'pairings.tmp'
+                controller.save_data(str(tmp))
+                os.chmod(tmp, 0o600)
+                if alias not in json.loads(tmp.read_text()):
+                    raise ValueError('Pairing persistence failed')
+                tmp.replace(pairings)
+            except BaseException:
+                controller.aliases.pop(alias, None)
+                pairing.controller.aliases.pop(alias, None)
+                controller.pairings.pop(pairing.id.lower(), None)
+                pairing.controller.pairings.pop(pairing.id.lower(), None)
+                try:
+                    await pairing.shutdown()
+                except Exception:
+                    pass
+                raise
+            pending.unlink(missing_ok=True)
+            return {'paired': True}
         if action == 'pair':
             if any(a.startswith(prefix) for a in controller.aliases):
                 raise ValueError('Provider already has a bridge')

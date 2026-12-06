@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.39-dev",
+  "version": "0.5.40-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.38-dev",
-  "previous_adapted_version": "0.5.38-dev",
-  "source_archive_sha256": "ca46088fbe782b5c900717d68e37cb25f31a0bbda54d360dc3f69e9fbdf2b393",
-  "schema_revision": 16,
+  "application_baseline": "0.5.39-dev",
+  "previous_adapted_version": "0.5.39-dev",
+  "source_archive_sha256": "42926995eab971ef0b6b5d613264b4e2caa75af53f4140aa7143021d455bba82",
+  "schema_revision": 17,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Data-preserving normal upgrades automatically provision and validate HAP and monitoring, including same-version repair; shared action spacing and clearer HAP socket errors. Schema and launcher protocol unchanged."
+  "notes": "Experimental read-only Homey P1 and Shelly LAN providers; explicit HAP enrollment and guarded unpairing; additive schema 017. Normal target-only upgrades preserve existing data."
 }

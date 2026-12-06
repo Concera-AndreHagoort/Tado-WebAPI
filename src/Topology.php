@@ -177,7 +177,7 @@ final class Topology
             $q=$db->prepare('SELECT id FROM tenants WHERE id=? FOR UPDATE');$q->execute([$tenant]);if(!$q->fetchColumn())throw new \InvalidArgumentException('Unknown tenant');
             $doc=self::read($db,$tenant,true);if(($body['revision']??null)!==$doc['revision'])throw new AccountException(409,'Topology changed; reload and retry');
             $revision=$doc['revision']+1;unset($doc['revision']);$before=$doc;
-            if(($doc['layout_version']??0)===1&&!str_starts_with((string)($body['op']??''),'physical_'))throw new \InvalidArgumentException('Use physical topology operations for this layout');$doc=str_starts_with((string)($body['op']??''),'physical_')?TopologyLayout::change($doc,$body,self::discovery($homes,$hap),$channels,$homes):self::change($doc,$body,$channels,$homes,$hap);
+            if(($doc['layout_version']??0)===1&&!str_starts_with((string)($body['op']??''),'physical_'))throw new \InvalidArgumentException('Use physical topology operations for this layout');$doc=str_starts_with((string)($body['op']??''),'physical_')?TopologyLayout::change($doc,$body,array_merge(self::discovery($homes,$hap),class_exists(LocalProviders::class)?LocalProviders::devices($db,$tenant):[]),$channels,$homes):self::change($doc,$body,$channels,$homes,$hap);
             $json=json_encode($doc,JSON_THROW_ON_ERROR);if(strlen($json)>4000000)throw new \InvalidArgumentException('Topology too large');
             $db->prepare('INSERT INTO climate_topology(tenant_id,revision,topology_json) VALUES(?,?,?) ON DUPLICATE KEY UPDATE revision=VALUES(revision),topology_json=VALUES(topology_json)')->execute([$tenant,$revision,$json]);
             require_once __DIR__.'/Audit.php';

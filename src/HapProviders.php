@@ -19,7 +19,7 @@ final class HapProviders
 
     public static function emptyCloud(array $row): bool
     {
-        return empty($row['token_box']) && empty($row['pending_box']) && empty($row['cache_json']) && (int)$row['account_id']!==1;
+        return ($row['connection_type']??'cloud')==='cloud' && empty($row['token_box']) && empty($row['pending_box']) && empty($row['cache_json']) && (int)$row['account_id']!==1;
     }
 
     public static function reconcile(\PDO $db,string $tenant): array
@@ -40,7 +40,7 @@ final class HapProviders
                     $rows=array_column(Accounts::rows($db,$tenant),null,'account_id');
                     $target=null;
                     foreach ($rows as $candidate) if (($candidate['hap_bridge_id']??null)===$id) $target=(string)$candidate['account_id'];
-                    if ($target===null && $i===0 && $row && (empty($row['token_box']) && empty($row['pending_box']) && empty($row['cache_json'])) && (empty($row['hap_bridge_id']) || $row['hap_bridge_id']===$id) && $source!=='1') $target=$source;
+                    if ($target===null && $i===0 && $row && ($row['connection_type']??'cloud')!=='local' && (empty($row['token_box']) && empty($row['pending_box']) && empty($row['cache_json'])) && (empty($row['hap_bridge_id']) || $row['hap_bridge_id']===$id) && $source!=='1') $target=$source;
                     if ($target===null) foreach ($rows as $candidate) {
                         $cid=(string)$candidate['account_id'];
                         if ($cid!==$source && !isset($groups[$cid]) && self::emptyCloud($candidate) && empty($candidate['hap_bridge_id']) && $candidate['name']===$name) { $target=$cid; break; }

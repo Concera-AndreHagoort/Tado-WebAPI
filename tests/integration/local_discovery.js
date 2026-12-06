@@ -12,7 +12,7 @@ context.devices=[{serial:'TEST1',name:'<script>unsafe text</script>',location:['
 vm.runInContext('renderLocalDevices(devices)',context);
 const article=root.children.find(n=>n.tag==='article');
 assert(article);assert.equal(article.role,'button');assert.equal(typeof article.onclick,'function');assert(article.children.some(n=>n.text.includes('<script>unsafe text</script>')));
-assert(article.children.some(n=>n.text==='Home / Room'));
+assert(!article.children.some(n=>n.text==='Home / Room'));
 const details=article.children.find(n=>n.tag==='details');
 assert.equal(details.children.filter(n=>n.tag==='p').length,2);
 assert(details.children.some(n=>n.text.includes('Recent observation')));

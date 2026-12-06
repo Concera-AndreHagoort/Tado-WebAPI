@@ -1,3 +1,10 @@
+# v0.5.40-dev
+
+- Add read-only Homey Energy Dongle P1 and generic Shelly local API providers, channel history, configuration and topology integration.
+- Add independent non-administrator HAP controller enrollment and explicit, risk-acknowledged unpairing.
+- Add schema 017 for local provider settings; existing measurements and configuration are preserved.
+- Hardware interoperability requires beta testing.
+
 # v0.5.39-dev
 
 - Increase action spacing and provider toolbar/card separation in both themes.

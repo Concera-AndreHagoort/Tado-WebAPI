@@ -171,11 +171,11 @@ async function tadoStatus() { const current = generation, sequence = ++providerS
     renderHomeOptions();
     if (userRole !== 'admin') { providerStatuses.clear(); renderProviderCards(); return; }
     try { const {data}=await request('/api/v1/providers/hap/status'); if(current!==generation||sequence!==providerSequence)return; if(Array.isArray(data)) { hapAccounts=new Map(); hapHealth=new Map(); for(const b of data){const id=String(b.account_id);if(!hapAccounts.has(id))hapAccounts.set(id,[]);hapAccounts.get(id).push(b.id);hapHealth.set(id,b);} } } catch(e) { if(current!==generation||sequence!==providerSequence)return; hapAccounts=new Map(); hapHealth=new Map(); }
-    const results=await Promise.all(accounts.map(async account=>{try{return [account.id,(await request(providerPath('status',account.id))).data];}catch(error){return [account.id,{error:error.message}];}}));
+    const results=await Promise.all(accounts.map(async account=>{try{if(account.connection_type==='local')return [account.id,{enabled:account.enabled,health:account.health}];return [account.id,(await request(providerPath('status',account.id))).data];}catch(error){return [account.id,{error:error.message}];}}));
     if(current!==generation || sequence!==providerSequence)return;
     providerStatuses=new Map(results); renderProviderCards();
     if (!providerAccount) { $('tado-status').textContent='Add a provider account to begin'; for (const action of ['start','poll','refresh','force','disconnect']) $('tado-'+action).disabled=true; return; }
-    const selected=providerAccount;
+    const selected=providerAccount;if(homeProviders.find(a=>a.id===selected)?.connection_type==='local')return;
     const d = providerStatuses.get(selected); if(!d || d.error){$('provider-toggle').disabled=true;for(const action of ['start','poll','refresh','force','disconnect'])$('tado-'+action).disabled=true;renderProviderHealth($('provider-diagnostics'),homeProviders.find(a=>a.id===selected)?.health || fallbackProviderHealth(homeProviders.find(a=>a.id===selected),d));$('quota-text').textContent='—';$('quota').value=0;$('interval').textContent='—';$('last-discovery').textContent='—';throw Error(d?.error || 'Status unavailable');}
     if (selected!==providerAccount || sequence!==providerSequence || current!==generation) return;
     const enabled=d.enabled!==false;
@@ -222,7 +222,7 @@ function providerForm(mode, account) {
     $('provider-toggle').disabled=mode==='add' || !providerStatuses.has(account?.id) || !!providerStatuses.get(account?.id)?.error;
     $('provider-add').hidden=mode!=='add'; $('provider-save').hidden=mode==='add'; $('provider-existing').hidden=mode==='add';
     $('tado-link').hidden=true; $('tado-message').textContent=''; $('tado-data').textContent='';
-    $('provider-choice').hidden=mode!=='add'; $('provider-name-form').hidden=mode==='add'; $('provider-cloud-back').hidden=mode!=='add';
+    $('provider-choice').hidden=mode!=='add';if(mode==='add')renderLocalProviderChoices(); $('provider-name-form').hidden=mode==='add'; $('provider-cloud-back').hidden=mode!=='add';
     $('hap-add-slot').hidden=mode!=='add'; $('hap-manage-slot').hidden=mode==='add'||!local; $('hap-heading-title').textContent=mode==='add'?'Discovered local devices (HAP)':'Connected Internet Bridge';
     (mode==='add'?$('hap-add-slot'):$('hap-panel')).append($('hap-content'));
     $('hap-discovery').hidden=false; $('hap-pair-form').hidden=true; $('hap-raw').hidden=true;$('hap-measurements').replaceChildren(); hapSelected=null; hapLoadedFor=null;
@@ -378,13 +378,15 @@ function appDialog(options) {
     const emblem=$('app-action-icon');emblem.replaceChildren(icon(options.icon||({delete:'trash',error:'warning',warning:'warning',success:'check',duplicate:'copy',input:'plus',confirm:'unknown',info:'info'})[kind]||'info',''));
     emblem.firstElementChild.setAttribute('aria-hidden','true');
     $('app-action-message').textContent=options.message||'';$('app-action-message').hidden=!options.message;
-    body.replaceChildren();let input=null, rooms=null, devices=null;
+    body.replaceChildren();let input=null, rooms=null, devices=null,ack=null;const fields={};
     if(options.input){
         const label=node('label',options.input.label);label.htmlFor='app-action-input';
         input=node('input');input.id='app-action-input';input.type='text';input.required=true;input.maxLength=150;input.placeholder=options.input.placeholder||'';input.value=options.input.value||'';input.autocomplete='off';
         body.append(label,input);
     }
     function checkField(text,checked){const label=node('label','','app-action-check'),field=node('input');field.type='checkbox';field.checked=checked;label.append(field,document.createTextNode(text));body.append(label);return field;}
+    if(options.fields)for(const f of options.fields){const label=node('label',f.label),field=node(f.type==='textarea'?'textarea':'input');field.id='app-field-'+f.key;label.htmlFor=field.id;if(f.type!=='textarea')field.type=f.type||'text';field.value=f.value??'';field.required=!!f.required;field.readOnly=!!f.readOnly;field.maxLength=f.maxLength||4096;field.autocomplete='off';if(f.type==='number'){field.min=String(f.min||1);field.max=String(f.max||65535);}fields[f.key]=field;body.append(label,field);}
+    if(options.acknowledgement)ack=checkField(options.acknowledgement,false);
     if(options.copyRooms)rooms=checkField('Include all rooms',true);
     if(options.copyDevices)devices=checkField('Include device assignments',false);
     if(rooms&&devices)rooms.onchange=()=>{devices.disabled=!rooms.checked;if(!rooms.checked)devices.checked=false;};
@@ -394,8 +396,8 @@ function appDialog(options) {
     const cancel=$('app-action-cancel'), submit=$('app-action-submit');
     cancel.hidden=options.cancel===false;cancel.replaceChildren(icon('close',''),node('span','Cancel'));cancel.firstElementChild.setAttribute('aria-hidden','true');submit.classList.toggle('app-action-danger',destructive);submit.replaceChildren(icon(options.actionIcon||(kind==='delete'?'trash':kind==='duplicate'?'copy':kind==='input'?'plus':'check'),''),node('span',options.action||'OK'));
     submit.firstElementChild.setAttribute('aria-hidden','true');
-    function validate(){submit.disabled=!!input&&!input.value.trim();if(input)input.setCustomValidity(input.value.trim()?'':'Enter a name.');}
-    if(input)input.oninput=validate;validate();
+    function validate(){submit.disabled=(!!input&&!input.value.trim())||(!!ack&&!ack.checked)||Object.values(fields).some(f=>f.required&&!f.value.trim());if(input)input.setCustomValidity(input.value.trim()?'':'Enter a name.');}
+    if(input)input.oninput=validate;if(ack)ack.onchange=validate;for(const f of Object.values(fields))f.oninput=validate;validate();
     return new Promise(resolve=>{
         let settled=false;
         const finish=value=>{
@@ -405,11 +407,11 @@ function appDialog(options) {
             resolve(current===generation?value:null);
         };
         activeAppDialog=finish;
-        form.onsubmit=e=>{e.preventDefault();validate();if(submit.disabled||!form.reportValidity())return;finish({name:input?.value.trim(),rooms:!!rooms?.checked,devices:!!devices?.checked});};
+        form.onsubmit=e=>{e.preventDefault();validate();if(submit.disabled||!form.reportValidity())return;finish({name:input?.value.trim(),rooms:!!rooms?.checked,devices:!!devices?.checked,acknowledged:!!ack?.checked,fields:Object.fromEntries(Object.entries(fields).map(([k,f])=>[k,f.value]))});};
         cancel.onclick=$('app-action-close').onclick=()=>finish(null);
         dialog.oncancel=e=>{e.preventDefault();finish(null);};
         dialog.onclose=()=>{if(!dialog.open)finish(null);};
-        try{dialog.showModal();(input||(cancel.hidden?submit:cancel)).focus();}catch(e){finish(null);}
+        try{dialog.showModal();(input||Object.values(fields)[0]||(cancel.hidden?submit:cancel)).focus();}catch(e){finish(null);}
     });
 }
 function appMessage(title,message,kind='info',context='Notification'){return appDialog({title,message,kind,context,cancel:false});}
@@ -417,6 +419,8 @@ function appMessage(title,message,kind='info',context='Notification'){return app
 /** Create a local SVG icon without external assets or HTML injection. */
 function icon(name, label) {
     const paths = {
+        monitor:'M3 4h18v13H3Z M12 17v4 M7 21h10',
+        gauge:'M4 19a9 9 0 1 1 16 0Z M12 13l4-4 M7 15h.01 M17 15h.01',
         chevron:'M6 9l6 6 6-6',
         plus:'M12 5v14 M5 12h14',
         check:'M5 12l4 4L19 6',
@@ -655,7 +659,7 @@ async function loadInventory(refreshPopup = false, command = null) {
         renderHomeOptions();
         pageHomes=data.homes; renderProviderCards(); updateAuditHomes();
         const visibleHomes=data.homes.filter(h=>!homePreferences.includes(h.id));
-        renderPageOverviews(visibleHomes,data.local_devices || []);
+        renderPageOverviews(visibleHomes,data.local_devices || []);if(popupDevice&&$('entity-dialog').open&&detailTab==='control'){const d=(data.local_devices||[]).find(x=>x.local_provider&&x.serial===popupDevice.serial);if(d&&$('entity-control').dataset.snapshot!==JSON.stringify(d))renderEntityControl('device',d);}
         updatePerformanceEntities(visibleHomes);
         container.replaceChildren();
         $('device-list').replaceChildren();
@@ -701,12 +705,12 @@ async function loadInventory(refreshPopup = false, command = null) {
 function renderLocalDevices(devices) {
     if(!Array.isArray(devices)||!devices.length)return;
     const section=$('device-list');
+    const locals=devices.filter(d=>d.local_provider);if(locals.length){section.append(pageHomeHeading('Local providers',locals.length+' devices · read-only'));for(const d of locals){const tile=renderDeviceTile(d);attachDevicePopup(tile,d);section.append(tile);}}devices=devices.filter(d=>!d.local_provider);if(!devices.length)return;
     section.append(pageHomeHeading('Local HAP discovery',devices.length+' accessories · read-only'));
     for(const d of devices){
         const row=renderDeviceTile({...d,type:d.device_type,online:d.fresh?true:null});row.classList.add('topology-row');attachDevicePopup(row,d);
         row.append(node('span',d.fresh?'Recent local observation':'Last known / unavailable'));
-        const location=Array.isArray(d.location)&&d.location.length?d.location.join(' / '):'Location not assigned';
-        row.append(node('small',location+(d.device_type?' · '+d.device_type:'')));
+        
         row.append(node('small',(d.temperature==null?'—':d.temperature+' °C')+' · '+(d.humidity==null?'—':d.humidity+' %')+(d.observed_at?' · '+new Date(d.observed_at*1000).toLocaleString():'')));
         const sources=node('details'),summary=node('summary','Reporting bridges');sources.append(summary);
         for(const source of d.hap_sources||[]){
@@ -826,13 +830,14 @@ function renderProviderCards(){
     const signature=JSON.stringify([[...hapHealth].map(([id,b])=>[id,!!b.observed_at&&Date.now()/1000-b.observed_at>300]),accounts,[...providerStatuses],homePreferences,homeSaving,pageHomes.map(h=>[h.id,h.zones.length]),userRole,[...hapAccounts],[...hapHealth]]);
     if(root.dataset.signature===signature)return;root.dataset.signature=signature;root.replaceChildren();
     for(const a of accounts){
+        if(a.connection_type==='local'){root.append(renderLocalProviderCard(a));continue;}
         const status=providerStatuses.get(a.id),health=status?.error && (!a.health || a.health.status==='operational')?fallbackProviderHealth(a,status):status?.health || a.health || fallbackProviderHealth(a,status),card=node('article','','provider-card');card.dataset.account=a.id;
         const bridges=hapAccounts.get(String(a.id))||[],local=a.connection_type==='hap'||bridges.length>0,localOnly=local&&!a.connected;
         const heading=node('button','','provider-card-heading'), emblem=node('span','','provider-emblem'),title=node('div');
         heading.type='button';heading.setAttribute('aria-expanded',String(expandedProviders.has(a.id)));
         emblem.append(icon(localOnly?'router':'cloud','Provider'));
         title.append(node('h3',a.name),node('small',local?(a.connected?'Tado · Cloud + HAP':'Tado · Local HAP'):'Tado · Cloud API'));
-        const label=a.enabled===false?'Provider disabled':localOnly?(hapHealth.get(String(a.id))?.error?'Communication failed':hapHealth.get(String(a.id))?.observed_at?(Date.now()/1000-hapHealth.get(String(a.id)).observed_at>300?'Measurements stale':'Operational'):(bridges.length?'Paired · awaiting readings':'Local connection unavailable')):providerHealthLabel(health.status);
+        const label=a.connection_type==='hap'&&!a.hap_bridge_id?'Unpaired':a.enabled===false?'Provider disabled':localOnly?(hapHealth.get(String(a.id))?.error?'Communication failed':hapHealth.get(String(a.id))?.observed_at?(Date.now()/1000-hapHealth.get(String(a.id)).observed_at>300?'Measurements stale':'Operational'):(bridges.length?'Paired · awaiting readings':'Local connection unavailable')):providerHealthLabel(health.status);
         heading.append(emblem,title,node('span',label,a.enabled!==false&&(localOnly?label==='Operational':health.status==='operational')?'state-normal':health.status==='disconnected'?'muted':'provider-health-state'),node('span','⌄','provider-chevron'));
         const details=node('div','','provider-card-details');details.hidden=!expandedProviders.has(a.id);
         heading.onclick=()=>{const open=details.hidden;details.hidden=!open;heading.setAttribute('aria-expanded',String(open));if(open)expandedProviders.add(a.id);else expandedProviders.delete(a.id);};
@@ -848,8 +853,9 @@ function renderProviderCards(){
         const actions=node('div','','provider-card-actions');actions.append(node('small',localOnly?('Last read: '+(hapHealth.get(String(a.id))?.observed_at?new Date(hapHealth.get(String(a.id)).observed_at*1000).toLocaleString():'Never')):'Last synchronized: '+(a.cache_at?new Date(a.cache_at*1000).toLocaleString():'Never')));
         if(userRole==='admin'){
             const actionButton=(label,action,cls='')=>{const b=node('button',label,cls);b.type='button';b.onclick=async()=>{if(busy||homeSaving)return;providerAccount=a.id;$('provider-account').value=a.id;$('tado-link').hidden=true;$('tado-message').textContent='';$('tado-data').textContent='';await tadoStatus();if(providerAccount!==a.id||busy||!sessionActive)return;const target=$('tado-'+action);if(!target.disabled&&!target.hidden){const current=generation;await target.onclick();if(current===generation)$('provider-feedback').textContent=$('tado-message').textContent;}};return b;};
-            const manage=node('button','Manage','page-secondary');manage.onclick=async()=>{if(busy||homeSaving)return;providerAccount=a.id;$('provider-account').value=a.id;$('tado-link').hidden=true;$('tado-message').textContent='';$('tado-data').textContent='';await tadoStatus();if(!sessionActive||providerAccount!==a.id)return;providerForm('manage',a);};actions.append(manage);const enabled=a.enabled!==false;const toggle=node('button',enabled?'Disable':'Enable','page-secondary');toggle.type='button';toggle.onclick=()=>changeProviderEnabled(a.id,!enabled);actions.append(toggle);
+            const manage=node('button','Manage','page-secondary');manage.onclick=async()=>{if(busy||homeSaving)return;providerAccount=a.id;$('provider-account').value=a.id;$('tado-link').hidden=true;$('tado-message').textContent='';$('tado-data').textContent='';await tadoStatus();if(!sessionActive||providerAccount!==a.id)return;providerForm('manage',a);};actions.append(manage);const enabled=a.enabled!==false;const toggle=node('button',enabled?'Disable':'Enable','page-secondary');toggle.type='button';toggle.disabled=a.connection_type==='hap'&&!a.hap_bridge_id;toggle.onclick=()=>changeProviderEnabled(a.id,!enabled);actions.append(toggle);
             if(a.can_remove!==false&&!status?.authorization_pending&&!a.connected&&!local&&String(a.id)!=='1') {const remove=node('button','Remove','provider-danger');remove.onclick=async()=>{if(busy||hapBusy)return;const current=generation;if(!await appDialog({kind:'delete',context:'Providers',title:'Remove provider',message:'Remove unused provider '+a.name+'?',action:'Remove'})||current!==generation||busy||hapBusy||!sessionActive)return;busy=true;try{await request('/api/v1/providers/'+encodeURIComponent(a.id),'DELETE');await tadoStatus();$('provider-feedback').textContent='Provider removed';}catch(e){$('provider-feedback').textContent=e.message;}finally{busy=false;}};actions.append(remove);}
+            if(localOnly&&bridges.length===1){const unpair=node('button','Unpair','provider-danger');unpair.onclick=()=>hapUnpair(a,bridges[0]);const enroll=node('button','Authorize controller','page-secondary');enroll.onclick=()=>hapAuthorize(a,bridges[0]);actions.append(enroll,unpair);}
             if(bridges.length>1){const repair=node('button','Separate bridges','page-secondary');repair.onclick=async()=>{if(busy||hapBusy)return;const current=generation;if(!await appDialog({kind:'confirm',context:'Providers',title:'Separate bridges',message:'Create separate providers for the associated bridges?',note:'Existing pairing credentials will be retained.',action:'Separate bridges',actionIcon:'layers'})||current!==generation||busy||hapBusy||!sessionActive)return;busy=true;try{await request('/api/v1/providers/hap/reconcile','POST');await tadoStatus();$('provider-feedback').textContent='Bridge associations updated';}catch(e){$('provider-feedback').textContent=e.message;}finally{busy=false;}};actions.append(repair);}
             if(a.connected){const disconnect=node('button','Disconnect','provider-danger');disconnect.onclick=async()=>{await manage.onclick();if(providerAccount===a.id && $('provider-dialog').open){$('tado-disconnect').onclick();}};const refresh=actionButton('↻ Refresh','refresh','page-primary');disconnect.disabled=!status||!!status.error;refresh.disabled=!enabled||!status||!!status.error||status.quota_used>=status.quota_limit||status.rate_limited_until>Date.now()/1000;actions.append(disconnect,refresh);}else if(!localOnly){const connect=actionButton('Connect','start','page-primary');connect.onclick=async()=>{await manage.onclick();if(providerAccount===a.id&&!busy&&!$('tado-start').disabled)await $('tado-start').onclick();};connect.disabled=!enabled;actions.append(connect);}
         }details.append(actions);root.append(card);
@@ -896,7 +902,7 @@ function renderDevices(home) {
     container.append(grid);
 }
 function deviceTypeName(device){const type=device.device_type||device.type;return device.device_type_label||({IB01:'Internet Bridge',BR02:'Extension Kit',SU02:'Smart Thermostat',SU02B:'Smart Thermostat',RU02:'Room Unit',VA02:'Radiator Thermostat',ST01:'Smart Thermostat',SRT01:'Radiator Thermostat',WR01:'Wireless Receiver',WR02:'Wireless Receiver'})[type]||type||'Unknown device';}
-function deviceGlyph(device){const type=device.device_type||device.type,label=deviceTypeName(device).toLowerCase();return type==='IB01'||label.includes('internet bridge')?'router':/^(VA|SRT)/.test(type||'')||label.includes('radiator')?'radiator':/^(BR|WR)/.test(type||'')||label.includes('receiver')||label.includes('extension kit')?'receiver':/^(SU|ST|RU)/.test(type||'')||label.includes('thermostat')||label.includes('room unit')?'thermostat':label.includes('temperature')?'thermometer':'unknown';}
+function deviceGlyph(device){if(device.local_provider==='shelly')return 'monitor';if(device.local_provider==='homey_p1')return 'gauge';const type=device.device_type||device.type,label=deviceTypeName(device).toLowerCase();return type==='IB01'||label.includes('internet bridge')?'router':/^(VA|SRT)/.test(type||'')||label.includes('radiator')?'radiator':/^(BR|WR)/.test(type||'')||label.includes('receiver')||label.includes('extension kit')?'receiver':/^(SU|ST|RU)/.test(type||'')||label.includes('thermostat')||label.includes('room unit')?'thermostat':label.includes('temperature')?'thermometer':'unknown';}
 function deviceProviderPaths(device,home=null){if(device.provider_paths?.length)return device.provider_paths;const suffix=deviceTypeName(device)+' '+(device.serial||'');const paths=[];const homeName=home?.name||device.home_name||device.cloud_home;if(homeName&&device.cloud!==false){const zones=(device.zones||[]).map(z=>z.name).filter(Boolean);for(const zone of zones.length?zones:[device.room_name||null])paths.push(['Tado-Cloud-API',homeName,zone,suffix].filter(Boolean).join(' / '));}for(const source of device.hap_sources||[])paths.push(['Tado-HAP',source.provider_name||source.bridge_name||source.bridge_serial||source.bridge_id||'Unknown bridge',suffix].join(' / '));return [...new Set(paths)];}
 function renderDeviceTile(device,home=null){
 
@@ -925,7 +931,7 @@ $('dashboard-refresh').onclick = async () => {
         const errors=[];
         for (const account of accounts.filter(a=>a.connected && a.enabled!==false)) {
             if(current!==generation) return;
-            try { const {data:status}=await request(providerPath('status',account.id)); await request(providerPath(status.allow_force_discovery?'force':'refresh',account.id),'POST'); }
+            try { if(account.connection_type==='local'){await rawRequest('/api/v1/providers/'+encodeURIComponent(account.id)+'/local','POST',{action:'refresh'});continue;}const {data:status}=await request(providerPath('status',account.id)); await request(providerPath(status.allow_force_discovery?'force':'refresh',account.id),'POST'); }
             catch(e) { errors.push(account.name+': '+e.message); }
         }
         if(errors.length) throw Error(errors.join('; '));
@@ -1398,7 +1404,7 @@ function renderEntityControl(kind, entity) {
     panel.dataset.snapshot = JSON.stringify(entity);
     $('entity-dialog').classList.toggle('zone-detail',kind==='zone');
     if (kind === 'zone') { renderThermostat(panel, entity); renderRoomMeasurements(panel,entity); }
-    else {panel.append(node('p', 'Serial: ' + entity.serial), node('p', 'Connectivity: ' + (entity.online === true ? 'Online' : entity.online === false ? 'Offline' : 'Unknown')));if(batteryPowered(entity))panel.append(node('p','Battery: '+(entity.battery??'Unknown')));panel.append(deviceBridgeInfo(entity,true));}
+    else {panel.append(node('p', 'Serial: ' + entity.serial), node('p', 'Connectivity: ' + (entity.online === true ? 'Online' : entity.online === false ? 'Offline' : 'Unknown')));if(batteryPowered(entity))panel.append(node('p','Battery: '+(entity.battery??'Unknown')));panel.append(deviceBridgeInfo(entity,true));if(entity.local_provider)renderLocalMetrics(panel,entity);}
 }
 
 function refreshOpenEntity(homes, force, command) {
@@ -1671,7 +1677,7 @@ async function hapDiscover(){
     try{
         const {data}=await (providerMode==='add'?rawRequest(path):rawRequest(path,'POST',{action:'list'}));
         if(!valid())return;
-        for(const b of data.filter(b=>providerMode==='add'||b.owned)){const card=hapCard(b),button=node('button',b.owned?'Read accessories':b.paired?'Paired':'Connect','page-primary');button.type='button';button.disabled=b.paired&&!b.owned||!!b.offline||(providerMode==='manage'&&homeProviders.find(a=>String(a.id)===String(providerAccount))?.enabled===false);button.onclick=()=>b.owned?hapRead(b):hapSelect(b);card.append(button);$('hap-cards').append(card);}
+        for(const b of data.filter(b=>providerMode==='add'||b.owned)){const card=hapCard(b),button=node('button',b.owned?'Read accessories':b.managed?'Paired locally':b.paired?'Enroll controller':'Connect','page-primary');button.type='button';button.disabled=!!b.offline||(b.managed&&!b.owned)||(providerMode==='manage'&&homeProviders.find(a=>String(a.id)===String(providerAccount))?.enabled===false);button.onclick=()=>b.owned?hapRead(b):b.paired?hapEnroll(b):hapSelect(b);card.append(button);$('hap-cards').append(card);}
         $('hap-message').textContent=data.length?data.length+' bridge(s) '+(providerMode==='add'?'found':'associated'):'No Internet Bridges found. Make sure they are powered on and connected to your network.';
     }catch(e){if(valid())$('hap-message').textContent=e.message;}finally{hapBusy=false;$('hap-discover').disabled=false;}
     if(valid()&&providerMode==='manage'){const ids=hapAccounts.get(String(providerAccount))||[];if(ids.length===1&&hapHealth.get(String(providerAccount))?.observed_at)await hapRead({id:ids[0]},true);}
@@ -1987,7 +1993,7 @@ function topoDropDevice(data,to){
 function sizeTopology(){const layout=document.querySelector('.physical-layout');if(!layout||$('topology').hidden)return;const top=layout.getBoundingClientRect().top;layout.style.setProperty('--topology-height',Math.max(180,window.innerHeight-Math.max(0,top)-20)+'px');}
 window.addEventListener('resize',sizeTopology);
 
-function topoCanAssign(device,location){return ['home','room'].includes(location.type)||(location.type==='floor'&&device?.can_assign_floor===true);}
+function topoCanAssign(device,location){if(device?.local_provider==='homey_p1')return location.type==='home';return ['home','room'].includes(location.type)||(location.type==='floor'&&device?.can_assign_floor===true);}
 function topoLocations(device){return topologyDoc.nodes.filter(n=>topoCanAssign(device,n));}
 function topoOptions(items,selected){const s=node('select');for(const n of items)s.append(new Option(topologyPath(n.id),n.id));if(selected)s.value=selected;return s;}
 function topoTreeRow(label,id,depth,kind,expandable=false,device=null){const row=node('div','','topo-tree-row');row.style.setProperty('--depth',String(depth));if(expandable){const fold=topoButton(topologyClosed.has(id)?'›':'⌄',()=>{if(topologyClosed.has(id))topologyClosed.delete(id);else topologyClosed.add(id);renderTopology();});fold.setAttribute('aria-expanded',String(!topologyClosed.has(id)));fold.setAttribute('aria-label',(topologyClosed.has(id)?'Expand ':'Collapse ')+label);row.append(fold);}else row.append(node('span','','topo-tree-indent'));const b=node('button',label,'page-secondary');b.type='button';b.onclick=()=>topoSelect(id);b.setAttribute('aria-label',label);row.dataset.topologyId=id;row.dataset.kind=kind;b.classList.add('topo-tree-label');if(topologySelected===id)b.classList.add('topo-selected');b.prepend(icon(kind==='home'?'house':kind==='floor'?'layers':kind==='room'?'door':kind==='unassigned'?'inbox':deviceGlyph(device||{}),label));row.append(b);return row;}
@@ -2032,3 +2038,51 @@ async function topologyWrite(body){if(topologyBusy||!topologyAllowed()||!topolog
 for(const [id,label,action] of [['topology-refresh','Refresh',loadTopology],['topology-new','+ Home',()=>topoCreate('home',null)],['topology-new-floor','+ Floor',()=>{const {home}=topoCreationParents();if(home)topoCreate('floor',home.id);}],['topology-new-room','+ Room',()=>{const {floor}=topoCreationParents();if(floor)topoCreate('room',floor.id);}]]){const b=$(id);if(b){styleTopoAction(b,label);b.onclick=action;}}
 for(const id of ['sync-budget','sync-interval'])$(id).oninput=()=>{$('sync-budget').dataset.dirty='1';};
 $('sync-save').onclick=async()=>{if(busy||!providerAccount)return;const budget=$('sync-budget'),interval=$('sync-interval');if(!budget.reportValidity()||!interval.reportValidity()||!budget.value||!interval.value)return;const account=providerAccount,current=generation;busy=true;try{await rawRequest('/api/v1/providers/'+encodeURIComponent(account),'PUT',{daily_request_limit:Number(budget.value),minimum_refresh_interval:Number(interval.value)});if(current!==generation||account!==providerAccount)return;delete budget.dataset.dirty;await tadoStatus();$('sync-settings-status').textContent='Settings saved';}catch(e){if(current===generation)$('sync-settings-status').textContent=e.message;}finally{busy=false;}};
+
+/** Provider-local configuration uses the shared themed action dialog. */
+function renderLocalProviderChoices(){
+    const root=$('provider-choice');if(root.querySelector('[data-local-kind]'))return;
+    for(const [kind,title,desc,glyph] of [['homey_p1','Homey · Energy Dongle','Local P1 electricity and gas measurements','gauge'],['shelly','Shelly · Local API','Wall displays and sensors','monitor']]){
+        const b=node('button','','hap-card cloud-choice');b.type='button';b.dataset.localKind=kind;const text=node('span');text.append(node('strong',title),node('small',desc));b.append(icon(glyph,''),text,node('span','›'));b.onclick=()=>localProviderForm(kind);root.append(b);
+    }
+}
+async function localProviderForm(kind,existing=null){
+    const current=generation;if(busy)return;
+    const title=kind==='homey_p1'?'Homey Energy Dongle':'Shelly Local API';
+    const fields=[{key:'name',label:'Provider name',required:true,value:existing?.name||title,maxLength:150},{key:'host',label:'LAN IPv4 address or hostname',required:true,value:existing?.local_host||'',maxLength:253},{key:'port',label:'Port',type:'number',required:true,value:existing?.local_port||80,min:1,max:65535},{key:'interval',label:'Synchronization interval (seconds)',type:'number',required:true,value:existing?.local_interval||60,min:60,max:86400}];
+    if(kind==='shelly')fields.push({key:'password',label:existing?'New device password (leave empty to retain)':'Device password (optional)',type:'password',maxLength:256});
+    const r=await appDialog({title,kind:'input',context:'Providers',message:kind==='homey_p1'?'Enable Local API in the Homey app before connecting.':'Read-only local Shelly RPC; no relay or thermostat controls.',fields,action:'Test connection'});
+    if(!r||current!==generation)return;
+    const b={kind,name:r.fields.name,host:r.fields.host,port:Number(r.fields.port),interval_seconds:Number(r.fields.interval),password:r.fields.password||''};
+    try{busy=true;const path=existing?'/api/v1/providers/'+encodeURIComponent(existing.id)+'/local':'/api/v1/providers/local';const {data}=await rawRequest(path,'POST',{...b,test:true,action:'test'});if(current!==generation)return;busy=false;
+        if(!await appDialog({title:'Connection successful',kind:'confirm',context:'Providers',message:data.model+' · '+data.metrics.length+' measurement channels detected.',note:'The device will be monitored read-only.',action:existing?'Save provider':'Add provider'})||current!==generation)return;
+        busy=true;await rawRequest(path,'POST',{...b,action:existing?'configure':'register'});if(current!==generation)return;closeProviderAfterLocal();await tadoStatus();await loadInventory(true);$('provider-feedback').textContent='Local provider saved';
+    }catch(e){if(current===generation){busy=false;await appMessage('Local provider connection failed',e.message,'error','Providers');}}finally{busy=false;}
+}
+function closeProviderAfterLocal(){if($('provider-dialog').open)$('provider-dialog').close();}
+function renderLocalProviderCard(a){
+    const card=node('article','','provider-card');card.dataset.account=a.id;const heading=node('button','','provider-card-heading');heading.type='button';heading.setAttribute('aria-expanded',String(expandedProviders.has(a.id)));const emblem=node('span','','provider-emblem'),title=node('div');emblem.append(icon(a.local_kind==='shelly'?'monitor':'gauge','Provider'));title.append(node('h3',a.name),node('small',a.local_kind==='shelly'?'Shelly · Local API':'Homey · Energy Dongle'));
+    const health=a.health||{status:'unknown'};heading.append(emblem,title,node('span',providerHealthLabel(health.status),health.status==='operational'?'state-normal':'provider-health-state'),node('span','⌄','provider-chevron'));const details=node('div','','provider-card-details');details.hidden=!expandedProviders.has(a.id);heading.onclick=()=>{details.hidden=!details.hidden;heading.setAttribute('aria-expanded',String(!details.hidden));if(details.hidden)expandedProviders.delete(a.id);else expandedProviders.add(a.id);};card.append(heading,details);
+    const section=node('section','','provider-homes');section.append(node('h4',a.local_model||'Local device'),node('p',a.local_host+':'+a.local_port),node('small','Read-only · every '+a.local_interval+' seconds · no Cloud budget'));if(health.reason)section.append(node('p',health.reason,'provider-health-state'));details.append(section);
+    const actions=node('div','','provider-card-actions');actions.append(node('small','Last synchronized: '+(a.cache_at?new Date(a.cache_at*1000).toLocaleString():'Never')));if(userRole==='admin'){
+        const manage=node('button','Manage','page-secondary');manage.onclick=()=>localProviderForm(a.local_kind,a);const toggle=node('button',a.enabled?'Disable':'Enable','page-secondary');toggle.onclick=()=>changeProviderEnabled(a.id,!a.enabled);const refresh=node('button','↻ Refresh','page-primary');refresh.disabled=!a.enabled;refresh.onclick=async()=>{if(busy)return;busy=true;try{await rawRequest('/api/v1/providers/'+encodeURIComponent(a.id)+'/local','POST',{action:'refresh'});await tadoStatus();await loadInventory(true);}catch(e){$('provider-feedback').textContent=e.message;}finally{busy=false;}};actions.append(manage,toggle,refresh);
+    }details.append(actions);return card;
+}
+function renderLocalMetrics(panel,d){
+    const metrics=d.metrics||[];panel.append(node('h3','Measurements'));const grid=node('div','','metrics');for(const c of metrics){const item=node('div');const stale=!d.fresh||!c.observed_at||Date.now()/1000-c.observed_at>c.max_age_seconds;item.append(node('span',c.name),node('strong',c.latest_value==null?'—':Number(c.latest_value).toLocaleString(undefined,{maximumFractionDigits:3})+' '+c.unit),node('small',stale?'Last known / stale':new Date(c.observed_at*1000).toLocaleString()));grid.append(item);}panel.append(grid);
+    const history=node('div','','provider-homes'),pick=node('select'),output=node('div');for(const c of metrics)pick.append(new Option(c.name+' · '+c.unit,c.id));const button=node('button','Show last 24 hours','page-secondary');button.disabled=!metrics.length;button.onclick=async()=>{const current=generation,serial=popupDevice?.serial;try{const {data}=await rawRequest('/api/v1/measurement-channels/'+encodeURIComponent(pick.value)+'/samples');if(current!==generation||popupDevice?.serial!==serial)return;output.replaceChildren();const rows=Array.isArray(data)?data:[];if(!rows.length){output.append(node('p','No samples yet','muted'));return;}const channel=metrics.find(x=>String(x.id)===pick.value);if(['energy','gas_volume'].includes(channel?.quantity)&&rows.length>1){let amount=0,resets=0;for(let i=1;i<rows.length;i++){const delta=rows[i].value-rows[i-1].value;if(delta>=0)amount+=delta;else resets++;}output.append(node('p','Recorded increase: '+amount.toFixed(3)+' '+channel.unit+(resets?' · meter reset / discontinuity excluded':'')));}const table=node('div');for(const row of rows.slice(-60).reverse())table.append(node('p',new Date(row.observed_at*1000).toLocaleString()+' · '+row.value+' '+(channel?.unit||''),'muted'));output.append(table);}catch(e){output.textContent=e.message;}};history.append(node('h4','Measurement history'),pick,button,output);panel.append(history);
+}
+async function hapUnpair(a,bridge){
+    if(busy||hapBusy)return;const current=generation,path='/api/v1/providers/'+encodeURIComponent(a.id)+'/hap';let status=null;
+    try{({data:status}=await rawRequest(path,'POST',{action:'pairing_status',id:bridge}));}catch(e){/* unknown controller list requires the same explicit warning */}
+    if(current!==generation)return;
+    const result=await appDialog({kind:'delete',context:'Providers · HAP',title:'Unpair Internet Bridge',message:'Remove the current HAP controller pairing from '+a.name+'?',detail:{title:a.name,path:bridge},note:'Warning: removing this pairing can remove ALL HAP pairings from the bridge, including Production, Apple Home and other controllers. '+(status?.last_administrator?'This is the last administrator pairing. All pairings will be removed.':status?.known?'Registered controller count: '+status.controllers.length+'.':'Registered controllers could not be verified.')+' Existing history and topology assignments are retained.',acknowledgement:'I understand that all pairings may be lost and want to continue.',action:'Unpair'});
+    if(!result?.acknowledged||current!==generation)return;busy=true;try{await rawRequest(path,'POST',{action:'unpair',id:bridge,acknowledged:true});await tadoStatus();await loadInventory(true);$('provider-feedback').textContent='HAP pairing removed';}catch(e){busy=false;await appMessage('Unable to confirm unpairing',e.message+' Local credentials are retained if removal failed or could not be confirmed.','error','Providers');}finally{busy=false;}
+}
+async function hapAuthorize(a,bridge){
+    if(busy||hapBusy)return;const current=generation;const r=await appDialog({kind:'confirm',context:'Providers · HAP',title:'Authorize additional controller',message:'Paste the enrollment request generated by the other Climate Gateway environment. This authorizes a new non-administrator HAP controller.',fields:[{key:'request',label:'Public enrollment request',type:'textarea',required:true}],acknowledgement:'I trust this controller and authorize access to this bridge.',action:'Authorize'});if(!r?.acknowledged||current!==generation)return;
+    try{busy=true;const {data}=await rawRequest('/api/v1/providers/'+encodeURIComponent(a.id)+'/hap','POST',{action:'authorize_controller',id:bridge,request:JSON.parse(r.fields.request),acknowledged:true});busy=false;if(current!==generation)return;await appDialog({kind:'success',context:'Providers · HAP',title:'Controller authorized',message:'Copy the public approval below into the requesting environment. No private key is included.',fields:[{key:'approval',label:'Public enrollment approval',type:'textarea',value:JSON.stringify(data),readOnly:true}],action:'Done',cancel:false});}catch(e){busy=false;if(current===generation)await appMessage('Authorization failed',e.message,'error','Providers');}finally{busy=false;}
+}
+async function hapEnroll(bridge){
+    if(busy||hapBusy)return;const current=generation;try{busy=true;const {data}=await rawRequest('/api/v1/providers/hap/enrollment','POST',{action:'prepare',id:bridge.id});busy=false;if(current!==generation)return;const result=await appDialog({kind:'input',context:'Providers · HAP',title:'Enroll independent HAP controller',message:'Copy the public request into Authorize controller on an already paired administrator environment running this release. Then paste its approval below. The private key remains in this environment.',fields:[{key:'request',label:'Public enrollment request',type:'textarea',readOnly:true,value:JSON.stringify(data)},{key:'name',label:'Provider name',required:true,value:bridge.name||bridge.id,maxLength:150},{key:'approval',label:'Public enrollment approval',type:'textarea',required:true}],action:'Connect'});if(!result||current!==generation)return;busy=true;await rawRequest('/api/v1/providers/hap/enrollment','POST',{action:'complete',id:bridge.id,name:result.fields.name,approval:JSON.parse(result.fields.approval)});if(current!==generation)return;closeProviderAfterLocal();await tadoStatus();await loadInventory(true);$('provider-feedback').textContent='Independent HAP controller paired';}catch(e){busy=false;if(current===generation)await appMessage('Enrollment failed',e.message,'error','Providers');}finally{busy=false;}
+}

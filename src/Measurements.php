@@ -9,6 +9,8 @@ final class Measurements
     public const QUANTITIES = [
         'temperature'=>['unit'=>'°C','min'=>-100,'max'=>200],
         'humidity'=>['unit'=>'%','min'=>0,'max'=>100],
+        'voltage'=>['unit'=>'V','min'=>0,'max'=>100000],
+        'current'=>['unit'=>'A','min'=>0,'max'=>100000],
         'power'=>['unit'=>'W','min'=>-100000000,'max'=>100000000],
         'energy'=>['unit'=>'kWh','min'=>0,'max'=>1000000000000],
         'gas_volume'=>['unit'=>'m³','min'=>0,'max'=>1000000000000],
