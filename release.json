@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.35-dev",
+  "version": "0.5.36-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.34-dev",
-  "previous_adapted_version": "0.5.34-dev",
-  "source_archive_sha256": "c29f8e8af49d87f8a43426624047b709d067efe8cb935a375a91e24157a77c37",
+  "application_baseline": "0.5.35-dev",
+  "previous_adapted_version": "0.5.35-dev",
+  "source_archive_sha256": "403b05c316dae943297a8fe46c74641b2e7c79a3151784dc7cf6edf24747347d",
   "schema_revision": 16,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Data-preserving release: dedicated collapsible device Topology tab, drag or plus to link, multiple assignments, no physical paths on device cards, clearer tree hierarchy, fixed creation toolbar and consistent topology action buttons. No schema or launcher changes."
+  "notes": "Data-preserving release: collapsible Dashboard provider home/floor groups with per-user and per-environment browser-local preferences. All groups initially expanded. No schema or launcher changes."
 }

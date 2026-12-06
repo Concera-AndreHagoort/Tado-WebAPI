@@ -1,16 +1,14 @@
-# Climate Gateway 0.5.35-dev - validation
+# Climate Gateway 0.5.36-dev - validation
 
-Full data-preserving release, based on the v0.5.34-dev ZIP with verified SHA256 c29f8e8af49d87f8a43426624047b709d067efe8cb935a375a91e24157a77c37. Schema revision 016. No PHP topology model, migration or deployment launcher changes.
+Based on the full v0.5.35-dev archive, verified SHA256 403b05c316dae943297a8fe46c74641b2e7c79a3151784dc7cf6edf24747347d. No database schema or launcher changes.
 
 ## Current release checks
 
-- All 27 PHP unit suites and all five JavaScript fixture suites passed. JavaScript syntax checked.
-- Chromium desktop physical topology fixture passed at 1280px in light mode, and mobile fixture at 390px in dark mode. Real PHP pure topology model backs fixture writes. Checked new Home, Floor and Room creation and parent selection, disabled invalid child actions, saved selection, hierarchy typography, matching action metrics and SVG icons, fixed creation toolbar, duplication and room movement.
-- Desktop pointer drag fixture passed in light and dark mode. Verified shared device popup from Devices, Topology tree and Topology tiles, default collapsed assignment pane, two-column assignment grid when collapsed, single column when expanded, branch folding, plus and drag-to-assign, individual removal, duplicate rejection, retention of other links, independent scroll areas and resized viewport. No physical assignment path on device tiles. Existing provider paths, bridge-only floor eligibility, Assign/Move/Cancel and shared theme palette regressions passed.
-- Main-page Chromium design fixture passed at 1280px light/dark and 390px dark. Local HAP-only inventory fixture passed at 1280px and 390px with 11 distinct accessories. Inspected desktop light/dark screenshots of the location editor.
+- All 27 PHP unit suites passed. PHP syntax check of the modified API endpoint and JavaScript syntax check passed.
+- All five existing JavaScript fixture suites passed.
+- New Chromium Dashboard collapse fixture passed at 1280px in light and dark mode and 390px in dark mode. Checked default expansion, independent collapsing, zone counts, refresh retention, preference restoration after simulated account reinitialization, renamed and newly added groups, environment and user separation, keyboard operation, invalid stored JSON, storage write failure, viewport width and no modifying API calls.
+- Existing main-page Chromium design fixture passed in light and dark desktop and dark mobile layouts, covering Dashboard, Devices, Providers, Audit and API Explorer.
 
-## Design decisions and limitations
+## Decisions and limitations
 
-Labelled topology actions use one shared style with icons; compact tree and icon-only controls retain their purpose-specific geometry. Non-topology tabs were deliberately not restyled, preserving approved designs. The creation buttons infer parents from selected homes, floors or rooms; with no suitable selection, child creation is disabled. Browser fixtures use simulated provider data and the real pure PHP model, not a live MySQL deployment. No real touchscreen, bridge, server upgrade or GitHub push was tested. Existing production remains unchanged. Prior release reports are historical evidence, not new deployment tests.
-
-Beta HAP connection issue reported during packaging: the service and its pairing store are isolated by environment; the existing discovery UI disallows initial pairing of an already-paired bridge. This release does not change the HAP pairing workflow. The exact live failure has not been diagnosed. No bridge reset or production credential reuse was performed.
+The existing Dashboard uses provider homes as groups (including the current floor-like homes). It is not converted to the independent physical topology in this release. Collapsing affects presentation only; summaries and monitoring are unchanged. Provider warnings remain visible. Collapsed IDs are stored locally under a per-environment/per-user key. The preferences API adds an authenticated user_id field to establish that scope; no credentials are stored. No cross-browser synchronization. If localStorage is unavailable, the in-memory state works until sign-out/reload. Browser fixture used simulated localStorage and API data; actual navigation was blocked by the environment policy. Browser restart persistence, live deployment, MySQL and real provider communication were not tested. No GitHub push or production change was performed. Previous HAP pairing issue remains unresolved.

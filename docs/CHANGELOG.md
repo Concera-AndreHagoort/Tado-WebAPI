@@ -1,3 +1,9 @@
+# v0.5.36-dev
+
+- Dashboard provider home/floor groups can be expanded and collapsed by clicking the header or using a keyboard. All groups start expanded.
+- Remember collapsed group IDs in localStorage per signed-in user and environment, retain on refresh, and leave new groups expanded. No changes to monitoring, visibility or physical topology.
+- Return the authenticated user ID with the existing preferences response to scope browser-local state. No schema or launcher change.
+
 # v0.5.35-dev
 
 - Dedicated device Topology tab, shared across Devices and Topology entry points. Available locations tree collapsed by default; expand to add locations by drag-and-drop or plus. Individual links can be removed; duplicate links prevented.

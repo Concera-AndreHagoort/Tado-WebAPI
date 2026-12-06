@@ -877,3 +877,12 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .topo-tree-label:hover{background:var(--panel);}
 @media(max-width:720px){.topo-tree-row:not([data-kind=home]):not([data-kind=unassigned])::before{left:calc(var(--depth)*.55rem - .22rem);}.topo-tree-count{white-space:normal;}.topo-action{padding:7px 8px;}.topology-toolbar{gap:4px;}}
 .topo-tree-count+.topo-grip{margin-left:0;}
+
+/* Dashboard group folding uses the existing theme and leaves other page headings unchanged. */
+#inventory .dashboard-home-heading{padding:0 0 6px;}
+.dashboard-group-toggle{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:transparent;border:0;border-radius:4px;padding:4px 0;font:inherit;color:inherit;}
+.dashboard-group-toggle .dashboard-group-name{flex:1;min-width:0;overflow-wrap:anywhere;}
+.dashboard-group-toggle .status-icon{flex-shrink:0;}
+.dashboard-group-toggle .dashboard-group-chevron{width:14px;height:14px;color:var(--muted);}
+.dashboard-group-toggle[aria-expanded="false"] .dashboard-group-chevron{transform:rotate(-90deg);}
+.dashboard-group-toggle:hover .dashboard-group-name{color:var(--accent);}

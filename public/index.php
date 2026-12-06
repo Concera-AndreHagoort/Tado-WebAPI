@@ -268,7 +268,7 @@ try {
         }
         $q = $db->prepare('SELECT interface_mode FROM user_preferences WHERE user_id=?');
         $q->execute([$user['user_id']]);
-        reply(['interface_mode' => UserAccounts::interfaceMode($user['role'],$q->fetchColumn()), 'role' => $user['role']]);
+        reply(['interface_mode' => UserAccounts::interfaceMode($user['role'],$q->fetchColumn()), 'role' => $user['role'], 'user_id' => (string)$user['user_id']]);
     }
 
     if ($path === '/api/v1/user/homes') {
@@ -537,7 +537,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.35-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.36-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\AccountException $e) {

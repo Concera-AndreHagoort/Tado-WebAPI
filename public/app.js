@@ -17,6 +17,7 @@ const popupTopologyClosed=new Set();
 let topologyFilter='all',topologySearch='',topologyClosed=new Set(),topologyDrag=null;
 let key = '', generation = 0, sessionActive = false;
 let accountProfile=null, accountBusy=false;
+let dashboardPreferenceKey=null, dashboardCollapsed=new Set();
 let measurementRevision=0, measurementBusy=false;
 let providerStatuses = new Map(), pageHomes = [];
 const expandedProviders = new Set();
@@ -31,7 +32,7 @@ function authUI(connected) { $('tado').hidden = !connected; $('navigation').hidd
 else if (['dashboard', 'devices', 'providers', 'api', 'audit', 'topology'].every(p => $(p).hidden))
     showPage('dashboard'); $('auth-form').hidden = connected; $('disconnect').hidden = !connected; $('account-open').hidden = !connected; $('dashboard-refresh').hidden = !connected; $('sync-message').hidden = !connected; }
 /** Clear in-memory credentials and rendered account data. */
-function resetAuth() { clearTopology(); closeMeasurements(); clearAccountDialog(); $('login-password').value=''; providerStatuses.clear(); expandedProviders.clear(); hapAccounts.clear(); hapHealth.clear(); pageHomes=[]; for(const id of ['provider-cards','zone-overview','device-overview']) $(id).replaceChildren(); $('provider-cards').dataset.signature=''; $('audit-home').replaceChildren(new Option('All homes','')); delete $('audit-home').dataset.signature; $('provider-feedback').textContent=''; $('provider-warning').replaceChildren(); $('provider-warning').hidden=true; if ($('provider-dialog').open) $('provider-dialog').close(); providerMode='manage'; providerAccount=''; homePreferences=[]; homeProviders=[]; homeSaving=false; providerSequence++; homeLabels.clear(); $('home-options').dataset.signature=''; $('home-options').replaceChildren(); $('provider-account').replaceChildren(); $('provider-name').value=''; $('home-message').textContent=''; $('home-settings').hidden=true; closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('sync-message').textContent = ''; $('inventory-sync').textContent = ''; $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren(); $('inventory').replaceChildren(); $('device-list').replaceChildren(); $('audit-events').replaceChildren(); $('audit-more').hidden = true; $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
+function resetAuth() { dashboardPreferenceKey=null; dashboardCollapsed.clear(); clearTopology(); closeMeasurements(); clearAccountDialog(); $('login-password').value=''; providerStatuses.clear(); expandedProviders.clear(); hapAccounts.clear(); hapHealth.clear(); pageHomes=[]; for(const id of ['provider-cards','zone-overview','device-overview']) $(id).replaceChildren(); $('provider-cards').dataset.signature=''; $('audit-home').replaceChildren(new Option('All homes','')); delete $('audit-home').dataset.signature; $('provider-feedback').textContent=''; $('provider-warning').replaceChildren(); $('provider-warning').hidden=true; if ($('provider-dialog').open) $('provider-dialog').close(); providerMode='manage'; providerAccount=''; homePreferences=[]; homeProviders=[]; homeSaving=false; providerSequence++; homeLabels.clear(); $('home-options').dataset.signature=''; $('home-options').replaceChildren(); $('provider-account').replaceChildren(); $('provider-name').value=''; $('home-message').textContent=''; $('home-settings').hidden=true; closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('sync-message').textContent = ''; $('inventory-sync').textContent = ''; $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren(); $('inventory').replaceChildren(); $('device-list').replaceChildren(); $('audit-events').replaceChildren(); $('audit-more').hidden = true; $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
 /** Read and remove API key from the browser URL. */
 function urlKey() { const url = new URL(window.location.href); const fragment = new URLSearchParams(url.hash.slice(1)); const present = fragment.has('api_key') || url.searchParams.has('api_key'); if (!present)
     return null; const value = fragment.get('api_key') ?? url.searchParams.get('api_key'); fragment.delete('api_key'); url.searchParams.delete('api_key'); url.hash = fragment.toString(); history.replaceState(null, '', url.pathname + url.search + url.hash); return value; }
@@ -367,6 +368,7 @@ function tileLabel(state) {
 /** Create a local SVG icon without external assets or HTML injection. */
 function icon(name, label) {
     const paths = {
+        chevron:'M6 9l6 6 6-6',
         plus:'M12 5v14 M5 12h14',
         check:'M5 12l4 4L19 6',
         close:'M6 6l12 12 M18 6 6 18',
@@ -608,9 +610,9 @@ async function loadInventory(refreshPopup = false, command = null) {
         container.replaceChildren();
         $('device-list').replaceChildren();
         for (const home of visibleHomes) {
-            container.append(pageHomeHeading(home.name,home.zones.length+(home.zones.length===1?' zone':' zones')));
-            const source=homeProviders.find(a=>a.id===home.account_id); if(source?.enabled!==false && home.provider_enabled!==false && source?.health && !['operational','disabled'].includes(source.health.status)) container.append(node('p','Provider data may be outdated: '+providerHealthLabel(source.health.status),'provider-health-state'));
             const grid = node('div', '', 'inventory-grid');
+            container.append(dashboardHomeHeading(home,grid));
+            const source=homeProviders.find(a=>a.id===home.account_id); if(source?.enabled!==false && home.provider_enabled!==false && source?.health && !['operational','disabled'].includes(source.health.status)) container.append(node('p','Provider data may be outdated: '+providerHealthLabel(source.health.status),'provider-health-state'));
             for (const zone of home.zones) {
                 const state = zoneTileState(zone);
                 const card = node('article', '', 'room zone-tile zone-' + state);
@@ -697,6 +699,36 @@ async function saveHomeVisibility(id, visible) {
 }
 
 /** Render provider-reported connectivity, without inventing historical uptime. */
+/** Dashboard collapse is a presentation preference, scoped to this browser, environment and user. */
+function loadDashboardPreference(userId) {
+    const storageKey = userId == null || String(userId)==='' ? null : 'climate-'+climateEnvironment()+'-dashboard-collapsed-v1-'+String(userId);
+    if(storageKey===dashboardPreferenceKey)return;
+    dashboardPreferenceKey=storageKey;
+    dashboardCollapsed=new Set();
+    if(!storageKey)return;
+    try {
+        const saved=JSON.parse(localStorage.getItem(storageKey)||'[]');
+        if(Array.isArray(saved))dashboardCollapsed=new Set(saved.filter(id=>typeof id==='string'));
+    } catch(error) { /* Optional preference: keep all groups expanded. */ }
+}
+function dashboardHomeHeading(home,grid) {
+    const id=String(home.id);
+    grid.id='dashboard-group-'+encodeURIComponent(id);
+    const heading=node('div','','page-home-heading dashboard-home-heading');
+    const title=node('h3');
+    const button=node('button','','dashboard-group-toggle');button.type='button';
+    button.setAttribute('aria-controls',grid.id);
+    const arrow=icon('chevron','');arrow.classList.add('dashboard-group-chevron');arrow.setAttribute('aria-hidden','true');
+    const house=icon('house','');house.setAttribute('aria-hidden','true');
+    button.append(arrow,house,node('span',home.name,'dashboard-group-name'),node('small',home.zones.length+(home.zones.length===1?' zone':' zones')));
+    const update=()=>{const collapsed=dashboardCollapsed.has(id);grid.hidden=collapsed;button.setAttribute('aria-expanded',String(!collapsed));};
+    button.onclick=()=>{
+        if(dashboardCollapsed.has(id))dashboardCollapsed.delete(id);else dashboardCollapsed.add(id);
+        update();
+        try{if(dashboardPreferenceKey)localStorage.setItem(dashboardPreferenceKey,JSON.stringify([...dashboardCollapsed]));}catch(error){/* Keep in-memory preference if storage is unavailable. */}
+    };
+    update();title.append(button);heading.append(title);return heading;
+}
 /** Main-page presentation uses local inventory and account status only. */
 function pageHomeHeading(name,count) {
     const heading=node('div','','page-home-heading'); heading.append(icon('house','Home'),node('h3',name),node('small',count)); return heading;
@@ -1179,6 +1211,7 @@ function applyMode() {
 async function readMode(current) {
     const {data} = await request('/api/v1/user/preferences');
     if (current !== generation) return;
+    loadDashboardPreference(data.user_id);
     userRole = data.role;
     advanced = userRole==='admin' && data.interface_mode === 'advanced';
 }
