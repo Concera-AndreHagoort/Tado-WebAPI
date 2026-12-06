@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.45-dev",
+  "version": "0.5.45.1-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.44-dev",
-  "previous_adapted_version": "0.5.44-dev",
+  "application_baseline": "0.5.45-dev",
+  "previous_adapted_version": "0.5.45-dev",
   "schema_revision": 21,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Physical topology rooms are now the primary heating-control entities, with independent setpoints, modes, temperature limits, asymmetric tolerances, settling exclusion and configurable fresh measurement sources. Tenant-scoped room API and demand output for CoCoS, ordered reported thermostat demand, selected Tado zone synchronization, explicit production opt-in and fail-closed freshness. Reuse the existing thermostat control and trend/performance chart for room history, demand and prediction. New rooms are disabled until configured. Existing provider controls remain available for compatibility. Additive schema 021; provider bugs and device-tile simplification deferred to 0.5.46/0.5.47.",
-  "source_archive_sha256": "9a918e05407e3e6475d22bf7216ac917f57092f935bc91eaaf02e665c2dfb459"
+  "notes": "Recognize enabled Shelly thermostat components from cached status; expose explicit room synchronization targets, with local identity and verification checks. Binary output stays distinct from numerical demand. Manual setpoints only; beta never writes. No change to relay or schedule configuration. Reuse the Heating Zones tile renderer and grid for physical rooms; place the independent synchronization selector near the room setpoint settings. Launcher 1.2.2 supports four-part hotfix versions. No migration; schema remains 021. Provider bugs remain planned for 0.5.46 and device tile simplification for 0.5.47.",
+  "source_archive_sha256": "0c7286f4c44e1e5bb4606f9b2ecedd7ff3e5ec9fae81ea46354b8effdb6f67f4"
 }

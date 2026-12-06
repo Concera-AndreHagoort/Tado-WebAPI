@@ -7,7 +7,7 @@ require_once __DIR__.'/ProviderConfig.php';
 require_once __DIR__.'/Environment.php';
 require_once __DIR__.'/HttpProvider.php';
 
-/** Read-only LAN collectors. No arbitrary URL, redirects, proxy or device writes. */
+/** LAN collectors plus narrowly scoped, explicitly authorized room setpoint control. */
 final class LocalProviders
 {
     public static function settings(array $body): array
@@ -42,13 +42,15 @@ final class LocalProviders
     {
         if(!$box)return '';$b=base64_decode($box,true);if($b===false||strlen($b)<40)throw new \RuntimeException('Invalid local provider credentials');$p=sodium_crypto_secretbox_open(substr($b,24),substr($b,0,24),self::key());if($p===false)throw new \RuntimeException('Invalid local provider credentials');return $p;
     }
-    private static function rpc(array $s,string $ip,string $method): array
+    private static function rpc(array $s,string $ip,string $method,?array $write=null): array
     {
-        if(!in_array($method,['Shelly.GetDeviceInfo','Shelly.GetStatus'],true)&&!preg_match('/^Thermostat\.GetConfig\?id=[0-9]{1,3}$/D',$method))throw new \LogicException('Read-only RPC required');
-        $url='http://'.$s['host'].':'.$s['port'].'/rpc/'.$method;$c=curl_init($url);$data='';
+        if($write===null&&!in_array($method,['Shelly.GetDeviceInfo','Shelly.GetStatus'],true)&&!preg_match('/^Thermostat\.GetConfig\?id=[0-9]{1,3}$/D',$method))throw new \LogicException('Read-only RPC required');
+        if($write!==null&&($method!=='Thermostat.SetConfig'||array_keys($write)!==['id','config']||!is_int($write['id'])||$write['id']<0||$write['id']>999||array_keys($write['config'])!==['target_C']))throw new \LogicException('Only a thermostat target temperature may be written');
+        $url='http://'.$s['host'].':'.$s['port'].'/rpc'.($write===null?'/'.$method:'');$c=curl_init($url);$data='';
         curl_setopt_array($c,[CURLOPT_CONNECTTIMEOUT=>3,CURLOPT_TIMEOUT=>8,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROXY=>'',CURLOPT_PROTOCOLS=>CURLPROTO_HTTP,CURLOPT_RESOLVE=>[$s['host'].':'.$s['port'].':'.$ip],CURLOPT_HEADERFUNCTION=>static function($ch,$line)use(&$data){if(str_starts_with($line,'HTTP/'))$data='';return strlen($line);},CURLOPT_WRITEFUNCTION=>static function($ch,$chunk)use(&$data){if(strlen($data)+strlen($chunk)>1048576)return 0;$data.=$chunk;return strlen($chunk);}]);
+        if($write!==null)curl_setopt_array($c,[CURLOPT_POST=>true,CURLOPT_HTTPHEADER=>['Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode(['id'=>1,'method'=>$method,'params'=>$write],JSON_THROW_ON_ERROR)]);
         if($s['password']!=='')curl_setopt_array($c,[CURLOPT_HTTPAUTH=>CURLAUTH_DIGEST,CURLOPT_USERPWD=>'admin:'.$s['password']]);
-        try{$ok=curl_exec($c);$code=curl_getinfo($c,CURLINFO_RESPONSE_CODE);if($code===401)throw new \DomainException('Shelly authentication failed');if($ok===false||$code!==200)throw new \DomainException('Shelly communication failed');$result=json_decode($data,true,32,JSON_THROW_ON_ERROR);if(!is_array($result)||isset($result['error']))throw new \DomainException('Invalid Shelly response');return $result;}finally{curl_close($c);}
+        try{$ok=curl_exec($c);$code=curl_getinfo($c,CURLINFO_RESPONSE_CODE);if($code===401)throw new \DomainException('Shelly authentication failed');if($ok===false||$code!==200)throw new \DomainException('Shelly communication failed');$result=json_decode($data,true,32,JSON_THROW_ON_ERROR);if(!is_array($result)||isset($result['error']))throw new \DomainException('Invalid Shelly response');if($write!==null){if(($result['id']??null)!==1||!array_key_exists('result',$result))throw new \DomainException('Shelly setpoint response unconfirmed');return (array)$result['result'];}return $result;}finally{curl_close($c);}
     }
     private static function metric(string $key,string $name,string $quantity,mixed $value,int $at): ?array
     {
@@ -66,6 +68,35 @@ final class LocalProviders
             if(isset($v['aenergy']['total'])&&is_numeric($v['aenergy']['total'])){ $m=self::metric($component.'.energy','Imported energy','energy',(float)$v['aenergy']['total']/1000,$at);if($m)$metrics[]=$m; }
         }
         return ['device_key'=>'shelly-'.$mac,'model'=>$model?:'Shelly','metrics'=>$metrics];
+    }
+    public static function shellyThermostat(array $status): ?array
+    {
+        $components=[];foreach($status as $key=>$v)if(is_array($v)&&preg_match('/^thermostat:([0-9]{1,3})$/D',(string)$key,$m))$components[]=[(int)$m[1],$v];
+        if(count($components)!==1)return null;[$id,$v]=$components[0];
+        if(($v['enable']??null)!==true)return null;
+        $target=$v['target_C']??null;$valid=is_numeric($target)&&is_finite((float)$target)&&$target>=5&&$target<=25;
+        $healthy=empty($v['errors'])&&strtolower((string)($v['type']??'heating'))!=='cooling';$schedule=($v['schedules']['enable']??null)===true;
+        return ['component_id'=>$id,'target_temperature'=>$valid?(float)$target:null,'thermostat_output'=>$healthy&&is_bool($v['output']??null)?$v['output']:null,'control_supported'=>$valid&&$healthy&&!$schedule,'schedule_enabled'=>$schedule];
+    }
+    /** Only explicit room setpoint commands, no relay, schedule or enable changes. */
+    public static function setShellyTarget(\PDO $db,string $tenant,string $account,string $expectedKey,int $component,float $target,array $config): void
+    {
+        if(Environment::name()!=='production'||($config['physical_control']['enabled']??false)!==true)throw new \DomainException('Physical control disabled');
+        if(!is_finite($target)||$target<5||$target>25||$component<0||$component>999)throw new \InvalidArgumentException('Invalid Shelly target');
+        $lock='local:'.substr(hash('sha256',Environment::name().':'.$tenant.':'.$account),0,48);$q=$db->prepare('SELECT GET_LOCK(?,5)');$q->execute([$lock]);if(!$q->fetchColumn())throw new \DomainException('Shelly provider busy');
+        try{
+            $s=self::row($db,$tenant,$account);if($s['kind']!=='shelly'||!$s['enabled']||$s['device_key']!==$expectedKey)throw new \DomainException('Shelly provider changed or disabled');
+            $s['password']=self::password($s['credential_box']);$ip=self::lanIp($s['host']);
+            $info=self::rpc($s,$ip,'Shelly.GetDeviceInfo');$status=self::rpc($s,$ip,'Shelly.GetStatus');
+            if(self::shelly($info,$status,time())['device_key']!==$expectedKey)throw new \DomainException('Shelly identity changed');
+            $cfg=self::rpc($s,$ip,'Thermostat.GetConfig?id='.$component);
+            $key='thermostat:'.$component;if(isset($status[$key])&&is_array($status[$key]))$status[$key]+=$cfg;
+            $cap=self::shellyThermostat($status);
+            if(!$cap||$cap['component_id']!==$component||!$cap['control_supported']||($cfg['enable']??null)!==true||strtolower((string)($cfg['type']??'heating'))==='cooling'||($cfg['schedules']['enable']??false)===true)throw new \DomainException('Shelly thermostat not available for manual heating setpoint');
+            self::rpc($s,$ip,'Thermostat.SetConfig',['id'=>$component,'config'=>['target_C'=>$target]]);
+            $after=self::rpc($s,$ip,'Thermostat.GetConfig?id='.$component);
+            if(!is_numeric($after['target_C']??null)||abs((float)$after['target_C']-$target)>0.01||($after['enable']??null)!==true)throw new \DomainException('Shelly setpoint verification failed');
+        }finally{$db->prepare('SELECT RELEASE_LOCK(?)')->execute([$lock]);}
     }
     public static function crc(string $data): int { $crc=0;for($i=0;$i<strlen($data);$i++){ $crc^=ord($data[$i]);for($j=0;$j<8;$j++)$crc=($crc&1)?(($crc>>1)^0xA001):($crc>>1); }return $crc; }
     public static function meterTime(string $value,int $now): int
@@ -208,10 +239,12 @@ final class LocalProviders
     }
     public static function devices(\PDO $db,string $tenant,bool $includeTileMetrics=true): array
     {
-        $q=$db->prepare('SELECT l.*,a.name,a.enabled,r.forecasts_json FROM local_provider_settings l JOIN provider_accounts a USING(tenant_id,account_id) LEFT JOIN provider_raw_snapshots r USING(tenant_id,account_id) WHERE l.tenant_id=?');$q->execute([$tenant]);$channels=Measurements::channels($db,$tenant);$devices=[];
+        $q=$db->prepare('SELECT l.*,a.name,a.enabled,r.forecasts_json,r.payload AS raw_payload,r.observed_at AS raw_observed_at FROM local_provider_settings l JOIN provider_accounts a USING(tenant_id,account_id) LEFT JOIN provider_raw_snapshots r USING(tenant_id,account_id) WHERE l.tenant_id=?');$q->execute([$tenant]);$channels=Measurements::channels($db,$tenant);$devices=[];
         foreach($q->fetchAll(\PDO::FETCH_ASSOC) as $s){$fresh=(bool)$s['enabled']&&(int)$s['last_success']>0&&time()-(int)$s['last_success']<=max(300,(int)$s['interval_seconds']*3);$metrics=array_values(array_filter($channels,static fn($c)=>$c['provider']===$s['kind']&&$c['device_key']===$s['device_key']));
             if($s['kind']==='http_api'){try{$config=json_decode(self::password($s['credential_box']),true,32,JSON_THROW_ON_ERROR);$map=array_column($config['mappings'],null,'key');$metrics=array_values(array_filter($metrics,static fn($c)=>isset($map[$c['component_key']])));foreach($metrics as &$metric){$metric['configured_role']=$map[$metric['component_key']]['role']??'';$metric['tile_primary']=$map[$metric['component_key']]['tile_primary']??null;}unset($metric);}catch(\Throwable $e){$metrics=[];}}
-            $d=['serial'=>$s['device_key'],'name'=>$s['name'],'device_type'=>$s['model'],'device_type_label'=>$s['model'],'local_provider'=>$s['kind'],'provider_account_id'=>(string)$s['account_id'],'cloud'=>false,'hap'=>false,'fresh'=>$fresh,'online'=>$fresh,'battery_powered'=>false,'observed_at'=>(int)$s['last_success'],'provider_paths'=>[($s['kind']==='shelly'?'Shelly-Local-API':($s['kind']==='http_api'?'Generic-HTTP-API':'Homey-P1-Local-API')).' / '.$s['name'].' / '.$s['device_key']],'metrics'=>$metrics,'tile_metrics'=>$includeTileMetrics&&$s['kind']==='homey_p1'?self::dailyMetrics($db,$metrics):[],'consecutive_failures'=>(int)$s['consecutive_failures'],'forecasts'=>json_decode($s['forecasts_json']??'[]',true)?:[],'temperature'=>null,'humidity'=>null,'control_enabled'=>false];foreach($metrics as $c)if(in_array($c['quantity'],['temperature','humidity'],true)&&$d[$c['quantity']]===null&&$fresh&&$c['observed_at']!==null&&time()-$c['observed_at']<=$c['max_age_seconds'])$d[$c['quantity']]=$c['latest_value'];$devices[]=$d;
+            $d=['serial'=>$s['device_key'],'name'=>$s['name'],'device_type'=>$s['model'],'device_type_label'=>$s['model'],'local_provider'=>$s['kind'],'provider_account_id'=>(string)$s['account_id'],'cloud'=>false,'hap'=>false,'fresh'=>$fresh,'online'=>$fresh,'battery_powered'=>false,'observed_at'=>(int)$s['last_success'],'provider_paths'=>[($s['kind']==='shelly'?'Shelly-Local-API':($s['kind']==='http_api'?'Generic-HTTP-API':'Homey-P1-Local-API')).' / '.$s['name'].' / '.$s['device_key']],'metrics'=>$metrics,'tile_metrics'=>$includeTileMetrics&&$s['kind']==='homey_p1'?self::dailyMetrics($db,$metrics):[],'consecutive_failures'=>(int)$s['consecutive_failures'],'forecasts'=>json_decode($s['forecasts_json']??'[]',true)?:[],'temperature'=>null,'humidity'=>null,'control_enabled'=>false];foreach($metrics as $c)if(in_array($c['quantity'],['temperature','humidity'],true)&&$d[$c['quantity']]===null&&$fresh&&$c['observed_at']!==null&&time()-$c['observed_at']<=$c['max_age_seconds'])$d[$c['quantity']]=$c['latest_value'];if($s['kind']==='shelly'){$raw=json_decode($s['raw_payload']??'[]',true)?:[];$status=$raw['status']??[];foreach($raw['thermostat_setpoints']??[] as $k=>$v)if(isset($status[$k])&&is_array($status[$k])&&is_array($v))$status[$k]+=$v;
+                $cap=self::shellyThermostat($status);if($cap)$d['thermostat']=$cap+['observed_at'=>(int)$s['raw_observed_at'],'provider_enabled'=>(bool)$s['enabled']];}
+            $devices[]=$d;
         }return $devices;
     }
     public static function httpConfiguration(\PDO $db,string $tenant,string $id): array

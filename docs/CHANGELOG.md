@@ -1,3 +1,9 @@
+# v0.5.45.1-dev
+
+- Recognize enabled Shelly thermostat components from cached status; expose explicit room synchronization targets, with local identity and verification checks. Binary output stays distinct from numerical demand. Manual setpoints only; beta never writes. No change to relay or schedule configuration.
+- Reuse the Heating Zones tile renderer and grid for physical rooms; place the independent synchronization selector near the room setpoint settings.
+- Launcher 1.2.2 supports four-part hotfix versions. No migration; schema remains 021. Provider bugs remain planned for 0.5.46 and device tile simplification for 0.5.47.
+
 # v0.5.45-dev
 
 - Physical topology rooms are now the primary heating-control entities, with independent setpoints, modes, temperature limits, asymmetric tolerances, settling exclusion and configurable fresh measurement sources.

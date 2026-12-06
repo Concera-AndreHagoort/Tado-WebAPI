@@ -34,7 +34,7 @@ APACHE = Path('/etc/apache2/climate-control')
 UNIT_DIR = Path('/etc/systemd/system')
 LEGACY_UNITS = ['climate-gateway-monitor.timer','climate-gateway-monitor.service','climate-gateway-hap-monitor.timer','climate-gateway-hap-monitor.service','climate-gateway-hap.service']
 ENVIRONMENTS = ('production','beta')
-VERSION = re.compile(r'0\.\d+\.\d+(?:-dev)?\Z')
+VERSION = re.compile(r'0\.\d+\.\d+(?:\.\d+)?(?:-dev)?\Z')
 IDENTIFIER = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,47}\Z')
 
 
@@ -1014,7 +1014,7 @@ State record: {PRIVATE/'deployment.json'}
 def version_key(value):
     if not VERSION.fullmatch(value): fail('Invalid version')
     numeric=value.removesuffix('-dev')
-    return (*map(int,numeric.split('.')),0 if value.endswith('-dev') else 1)
+    parts=list(map(int,numeric.split('.')));return (*parts,*([0]*(4-len(parts))),0 if value.endswith('-dev') else 1)
 
 
 def fastcgi_request(socket_path,script):

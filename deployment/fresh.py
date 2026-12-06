@@ -40,7 +40,7 @@ JOURNALS=Path('/var/log/climate-control-reset')
 UNIT_ROOTS=(Path('/etc/systemd/system'),Path('/run/systemd/system'),Path('/usr/lib/systemd/system'),Path('/lib/systemd/system'))
 SUFFIXES=('monitor.timer','monitor.service','hap-monitor.timer','hap-monitor.service','hap.service')
 KNOWN_UNITS=tuple(deploy.LEGACY_UNITS)+tuple(f'climate-control-{target}-{suffix}' for target in ENVIRONMENTS for suffix in SUFFIXES)
-LEGACY_NAME=re.compile(r'climate-gateway_v\d+\.\d+\.\d+(?:-dev)?\Z')
+LEGACY_NAME=re.compile(r'climate-gateway_v\d+\.\d+\.\d+(?:\.\d+)?(?:-dev)?\Z')
 ACCOUNT_NAME=re.compile(r'[A-Za-z0-9_.-]{1,32}\Z')
 ACCOUNT_HOST=re.compile(r'[A-Za-z0-9_.:%-]{1,255}\Z')
 

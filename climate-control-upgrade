@@ -21,12 +21,12 @@ import tempfile
 import zipfile
 
 PROTOCOL = 1
-LAUNCHER_VERSION = "1.2.1"
+LAUNCHER_VERSION = "1.2.2"
 DEFAULT_SOURCE = Path("/home/concera/tado/chatgpt")
 DEFAULT_BASE = Path("/var/www/vhosts/tado-gateway/by-chatgpt/httpdocs")
 CONFIG = Path("/etc/climate-control/upgrade.json")
 INSTALLED = Path("/usr/local/sbin/climate-control-upgrade")
-NAME = re.compile(r"climate-gateway-v(\d+)\.(\d+)\.(\d+)(-dev)?\.zip\Z")
+NAME = re.compile(r"climate-gateway-v(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?(-dev)?\.zip\Z")
 MAX_BYTES = 256 * 1024 * 1024
 MAX_ENTRIES = 10000
 # Pin the bytes while this reviewed launcher starts, before any long-running hook.
@@ -74,7 +74,7 @@ def candidates(source):
         match = NAME.fullmatch(path.name)
         if match:
             # A final version sorts after a development version of the same number.
-            key = tuple(int(match[i]) for i in (1, 2, 3)) + (not bool(match[4]),)
+            key = tuple(int(match[i] or 0) for i in (1, 2, 3, 4)) + (not bool(match[5]),)
             results.append((key, path.name))
     return [name for _, name in sorted(results, reverse=True)]
 
@@ -83,7 +83,7 @@ def version_of(name):
     match = NAME.fullmatch(name)
     if not match:
         fail("Invalid release filename")
-    return ".".join(match[i] for i in (1, 2, 3)) + (match[4] or "")
+    return ".".join(match[i] for i in (1, 2, 3, 4) if match[i] is not None) + (match[5] or "")
 
 
 def read_member(directory_fd, name, maximum, owner):
@@ -200,7 +200,7 @@ def extract_archive(archive, destination, original_name):
 def select_release(source, stage, target, version=None):
     names = candidates(source)
     if version:
-        if not re.fullmatch(r"\d+\.\d+\.\d+(?:-dev)?", version):
+        if not re.fullmatch(r"\d+\.\d+\.\d+(?:\.\d+)?(?:-dev)?", version):
             fail("Invalid version")
         names = [name for name in names if version_of(name) == version or ("-" not in version and version_of(name) == version + "-dev")]
     for index, name in enumerate(names):

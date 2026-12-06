@@ -1,0 +1,12 @@
+{
+  "engine": "8.4.13-13",
+  "scope": "Isolated temporary Percona instance; actual SQL and PHP, systemd/ownership substituted; no live deployment/provider requests",
+  "results": [
+    "Real account discovery, lock/connection termination, three-schema reset and scoped account deletion",
+    "Both real 15-migration bootstraps: {\"production\": 31, \"beta\": 31} tables, one admin/API key, zero provider/auth/session/history/demo data",
+    "Distinct password/API/Tado keys, valid password hashes, DB permissions deny cross-environment and underscore-wildcard access, physical control off",
+    "Fresh initializer refuses an already populated database",
+    "Normal upgrade schema path retains users, API keys, provider token/cache and history in each fresh database",
+    "Unrelated database survives reset, bootstrap and normal upgrade schema checks"
+  ]
+}

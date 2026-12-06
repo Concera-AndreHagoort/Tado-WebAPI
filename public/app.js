@@ -505,6 +505,25 @@ function reading(zone, field, unit) {
     return formatValue(zone[field], unit);
 }
 
+/** Shared heating tile for physical rooms and provider heating zones. */
+function heatingTile(zone) {
+    const state = zoneTileState(zone);
+    const card = node('article', '', 'room zone-tile zone-' + state);
+    const heading = node('div', '', 'tile-heading');
+    heading.append(node('h3', zone.name), statusIcon(state, zone));
+    const temperatureRow=node('div','','zone-temperature-row');
+    const demand=zoneDemand(zone);
+    temperatureRow.append(sensorReading(zone, 'temperature', '°', 'temp'),node('span',formatValue(demand,'%'),'zone-demand-value'+(demand>0?' active':'')));
+    card.append(heading, temperatureRow);
+    if(zone.temperature_source==='hap'||zone.humidity_source==='hap')card.append(node('small','Local HAP measurements','muted'));
+    const bottom = node('div', '', 'tile-bottom');
+    bottom.append(node('span', state === 'off' ? 'OFF' : state === 'offline' || state === 'unknown' ? '—' : formatValue(zone.target_temperature, '°')));
+    const humidity = node('span', '', 'tile-indicator');
+    humidity.append(icon('droplet', 'Humidity'), sensorReading(zone, 'humidity', '%'));
+    bottom.append(humidity);
+    card.append(bottom,node('div','','zone-status-bar'));
+    return card;
+}
 /** Make measurement age and unavailable connectivity explicit without hiding values. */
 function sensorReading(zone, field, unit, cls = '') {
     const element = node(cls === 'temp' ? 'div' : 'span', (cls === 'room-reading' ? 'Room: ' : '') + reading(zone, field, unit), cls);
@@ -589,7 +608,7 @@ function renderThermostat(panel, zone) {
         overrideButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(overrideValues[i]===override)));
         overrides.hidden=mode!=='manual'; timer.hidden=mode!=='manual'||override!=='timer';
         timeLabel.textContent=Math.floor(minutes/60)+'h '+minutes%60+'m';
-        buttons.forEach(b=>b.disabled=!enabled||busy);if(room&&!zone.schedule_available)modeButtons[0].disabled=true; minus.disabled=plus.disabled=!enabled||busy||mode==='off';
+        buttons.forEach(b=>b.disabled=!enabled||busy);if(room&&!zone.schedule_available)modeButtons[0].disabled=true;if(room&&zone.manual_sync_only){modeButtons[0].disabled=true;modeButtons[2].disabled=true;overrideButtons[overrideValues.indexOf('timer')].disabled=true;} minus.disabled=plus.disabled=!enabled||busy||mode==='off';
     }
     targetInput.onfocus=()=>{
         if (enabled && !busy) panel.dataset.editPending='true';
@@ -688,21 +707,7 @@ async function loadInventory(refreshPopup = false, command = null) {
             container.append(dashboardHomeHeading(home,grid));
             const source=homeProviders.find(a=>a.id===home.account_id); if(source?.enabled!==false && home.provider_enabled!==false && source?.health && !['operational','disabled'].includes(source.health.status)) container.append(node('p','Provider data may be outdated: '+providerHealthLabel(source.health.status),'provider-health-state'));
             for (const zone of home.zones) {
-                const state = zoneTileState(zone);
-                const card = node('article', '', 'room zone-tile zone-' + state);
-                const heading = node('div', '', 'tile-heading');
-                heading.append(node('h3', zone.name), statusIcon(state, zone));
-                const temperatureRow=node('div','','zone-temperature-row');
-                const demand=zoneDemand(zone);
-                temperatureRow.append(sensorReading(zone, 'temperature', '°', 'temp'),node('span',formatValue(demand,'%'),'zone-demand-value'+(demand>0?' active':'')));
-                card.append(heading, temperatureRow);
-                if(zone.temperature_source==='hap'||zone.humidity_source==='hap')card.append(node('small','Local HAP measurements','muted'));
-                const bottom = node('div', '', 'tile-bottom');
-                bottom.append(node('span', state === 'off' ? 'OFF' : state === 'offline' || state === 'unknown' ? '—' : formatValue(zone.target_temperature, '°')));
-                const humidity = node('span', '', 'tile-indicator');
-                humidity.append(icon('droplet', 'Humidity'), sensorReading(zone, 'humidity', '%'));
-                bottom.append(humidity);
-                card.append(bottom,node('div','','zone-status-bar'));
+                const state = zoneTileState(zone), card=heatingTile(zone);
                 card.setAttribute('aria-label', zone.name + ', ' + tileLabel(state));
                 attachEntity(card, 'zone', home, zone);
                 grid.append(card);
@@ -2231,10 +2236,13 @@ function roomModel(r){return {...r,room_control:true,connectivity:r.online?'ONLI
 function renderRoomCards(){
     const grid=$('rooms');grid.replaceChildren();grid.hidden=false;
     if(!roomList.length){grid.append(node('p','No physical rooms configured. Create rooms and assign devices in Topology.','muted'));return;}
-    for(const r of roomList){const model=roomModel(r),state=zoneTileState(model),card=node('article','','room zone-tile zone-'+state),heading=node('div','','tile-heading');heading.append(node('h3',r.name),statusIcon(state,model));card.append(heading,node('small',[r.home,r.floor].filter(Boolean).join(' / '),'muted'));
-        const line=node('div','','zone-temperature-row');line.append(sensorReading(model,'temperature','°','temp'),node('span',formatValue(r.power_demand,'%'),'zone-demand-value'+(r.power_demand>0?' active':'')));card.append(line);
-        const bottom=node('div','','tile-bottom');bottom.append(node('span',r.mode==='OFF'?'OFF':formatValue(r.target_temperature,'°')),node('span',formatValue(r.humidity,'%')));card.append(bottom,node('small',!r.enabled?'Not configured':r.demand_valid?'Calculated room demand':('Demand unavailable · '+(r.demand_reason||'unknown').replaceAll('_',' ')),'muted'),node('div','','zone-status-bar'));
-        card.tabIndex=0;card.setAttribute('role','button');card.setAttribute('aria-label','Room '+r.name);card.classList.add('entity-tile');card.onclick=()=>openRoomPopup(r);card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();card.click();}};grid.append(card);}
+    const groups=new Map();for(const r of roomList){const key=JSON.stringify([r.home_id,r.floor_id,r.home,r.floor]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}
+    for(const rooms of groups.values()){
+        const first=rooms[0],label=[first.home,first.floor].filter(Boolean).join(' / '),tiles=node('div','','inventory-grid');
+        if(label)grid.append(pageHomeHeading(label,rooms.length+(rooms.length===1?' room':' rooms')));grid.append(tiles);
+        for(const r of rooms){const card=heatingTile(roomModel(r));card.title=!r.enabled?'Not configured':r.demand_valid?'Calculated room demand':('Demand unavailable · '+(r.demand_reason||'unknown').replaceAll('_',' '));
+            card.tabIndex=0;card.setAttribute('role','button');card.setAttribute('aria-label','Room '+r.name);card.classList.add('entity-tile');card.onclick=()=>openRoomPopup(r);card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();card.click();}};tiles.append(card);}
+    }
 }
 async function loadRoomList(force=false){
     const seq=++roomListSequence,current=generation;try{const {data}=await rawRequest('/api/v1/rooms');if(current!==generation||seq!==roomListSequence||!sessionActive)return false;
@@ -2248,6 +2256,7 @@ function renderPhysicalRoomControl(r){
     panel.replaceChildren();panel.dataset.roomSignature=signature;delete panel.dataset.editPending;delete panel.dataset.controlLocked;renderThermostat(panel,model);
     if(r.air_quality!=null)panel.append(node('p','CO₂: '+r.air_quality+' ppm'));
     panel.append(node('p',r.demand_valid?'Calculated power demand: '+r.power_demand+'%':'Demand unavailable · '+(r.demand_reason||'unknown').replaceAll('_',' '),'field-help'));
+    if(r.manual_sync_only)panel.append(node('p','Shelly targets support manual setpoints only. Remove the Shelly synchronization target to use Schedule, Timer or OFF; this does not change the local thermostat.','field-help'));
     if(!r.physical_control_enabled)panel.append(node('p','Physical control disabled. Do not use this environment to drive live equipment.','field-help'));
 }
 function openRoomPopup(r){
@@ -2272,6 +2281,10 @@ async function renderRoomConfiguration(){
         const check=(parent,label,checked,change,disabled=false)=>{const l=node('label','','room-source-option'),input=node('input');input.type='checkbox';input.checked=checked;input.disabled=disabled;input.onchange=()=>change(input.checked);l.append(input,node('span',label));parent.append(l);};
         title('Temperature control');check(form,'Enable calculated room demand',s.enabled,v=>s.enabled=v);
         const grid=node('div','','room-setting-grid');form.append(grid);number(grid,'Temperature setpoint (°C)','target_temperature',5,25);number(grid,'Minimum comfort setpoint (°C)','comfort_minimum',5,25);number(grid,'Maximum setpoint (°C)','maximum_setpoint',5,25);number(grid,'Lower tolerance (°C)','lower_tolerance',0,5);number(grid,'Upper tolerance (°C)','upper_tolerance',0,5);number(grid,'Settling exclusion (minutes)','settling_minutes',0,1440,1);number(grid,'Maximum measurement age (seconds)','max_age_seconds',30,3600,1);
+        title('Synchronize room settings with');form.append(node('p','Select which assigned thermostats receive changes to this room setpoint. Selection is independent of measurement sources and demand priority. Tado thermostats in one zone share a command; Shelly supports manual setpoints only. Physical writes remain disabled in beta.','field-help'));
+        if(!data.thermostats.length)form.append(node('p','No eligible thermostat detected. Assign a thermostat to this physical room in Topology, then refresh its provider.','muted'));
+        for(const d of data.thermostats)check(form,d.name+' · '+d.zone_name+(d.control_supported?'':(' (unavailable for synchronization'+(d.control_reason?' — '+d.control_reason:'')+')')),s.setpoint_devices.includes(d.id),v=>s.setpoint_devices=v?[...s.setpoint_devices,d.id]:s.setpoint_devices.filter(x=>x!==d.id),!d.control_supported&&!s.setpoint_devices.includes(d.id));
+        for(const id of s.setpoint_devices.filter(id=>!data.thermostats.some(d=>d.id===id)))check(form,'Unavailable target · '+id,true,v=>{if(!v)s.setpoint_devices=s.setpoint_devices.filter(x=>x!==id);});
         title('Measurement sources');for(const [f,label] of [['temperature','Temperature'],['humidity','Humidity'],['air_quality','Air quality (CO₂)']]){
             const group=node('div','','room-setting-group');form.append(group);group.append(node('h4',label));const sources=data.available_sources[f]||[];
             for(const c of sources){const suffix=c.value==null?' · unavailable':' · '+c.value+(c.available?'':' (unavailable)');check(group,c.name+suffix,s.sources[f].includes(c.id),v=>{s.sources[f]=v?[...s.sources[f],c.id]:s.sources[f].filter(x=>x!==c.id);});}
@@ -2279,12 +2292,10 @@ async function renderRoomConfiguration(){
             if(!sources.length&&!s.sources[f].length)group.append(node('p','No matching room sensors assigned.','muted'));
             const sel=node('select');sel.append(new Option('Average','average'),new Option('Highest','highest'),new Option('Latest measurement','latest'));sel.value=s.aggregation[f];sel.onchange=()=>s.aggregation[f]=sel.value;field(group,'Calculation method',sel);
         }
-        title('Thermostat demand priority');form.append(node('p','First fresh, valid reported demand wins. A valid 0% is not skipped. Calculated room demand remains independent.','field-help'));
+        title('Thermostat demand priority');form.append(node('p','First fresh thermostat report wins. A valid 0% is not skipped. A Shelly on/off report is not a percentage. Calculated room demand remains independent.','field-help'));
         const list=node('div','','room-priority-list');form.append(list);
         function order(){list.replaceChildren();for(const [i,id] of s.priority.entries()){const row=node('div','','tile-order-row'),d=data.thermostats.find(x=>x.id===id);row.append(node('span',(i+1)+'. '+(d?d.name+' · '+d.zone_name:'Unavailable · '+id)));for(const [label,delta] of [['↑',-1],['↓',1]]){const b=node('button',label,'page-secondary');b.type='button';b.disabled=i+delta<0||i+delta>=s.priority.length;b.setAttribute('aria-label','Move '+(d?.name||id)+(delta<0?' up':' down'));b.onclick=()=>{[s.priority[i],s.priority[i+delta]]=[s.priority[i+delta],s.priority[i]];order();};row.append(b);}const remove=node('button','×','page-secondary');remove.type='button';remove.setAttribute('aria-label','Remove '+(d?.name||id));remove.onclick=()=>{s.priority=s.priority.filter(x=>x!==id);order();};row.append(remove);row.draggable=true;row.ondragstart=e=>e.dataTransfer.setData('text/plain',id);row.ondragover=e=>e.preventDefault();row.ondrop=e=>{e.preventDefault();const from=s.priority.indexOf(e.dataTransfer.getData('text/plain'));if(from>=0){const moved=s.priority.splice(from,1)[0];s.priority.splice(i,0,moved);order();}};list.append(row);}const add=node('select');add.append(new Option('Add thermostat…',''),...data.thermostats.filter(d=>!s.priority.includes(d.id)).map(d=>new Option(d.name+' · '+d.zone_name,d.id)));add.onchange=()=>{if(add.value){s.priority.push(add.value);order();}};field(list,'Add to priority list',add);}
-        order();title('Synchronize room settings with');form.append(node('p','Only supported, unambiguous Tado heating zones can receive commands. Multiple thermostats in the same zone receive one shared zone command. Shelly and standalone HAP are read-only.','field-help'));
-        for(const d of data.thermostats)check(form,d.name+' · '+d.zone_name+(d.control_supported?'':' (not independently controllable)'),s.setpoint_devices.includes(d.id),v=>s.setpoint_devices=v?[...s.setpoint_devices,d.id]:s.setpoint_devices.filter(x=>x!==d.id),!d.control_supported&&!s.setpoint_devices.includes(d.id));
-        for(const id of s.setpoint_devices.filter(id=>!data.thermostats.some(d=>d.id===id)))check(form,'Unavailable target · '+id,true,v=>{if(!v)s.setpoint_devices=s.setpoint_devices.filter(x=>x!==id);});
+        order();
         title('Prediction and calculated demand');const pred=s.prediction;check(form,'Enable forecasts',pred.enabled,v=>pred.enabled=v);check(form,'Enable calculated power demand',pred.demand_enabled,v=>pred.demand_enabled=v);check(form,'Use prediction in demand',pred.use_prediction,v=>pred.use_prediction=v);
         const predGrid=node('div','','room-setting-grid');form.append(predGrid);for(const [key,label,min,max,step] of [['demand_band','Demand band (°C)',0.1,10,0.1],['prediction_horizon','Prediction horizon (hours)',1,4,1],['prediction_influence','Prediction influence (%)',0,100,1],['minimum_minutes','Minimum history (minutes)',5,360,1],['minimum_samples','Minimum samples',3,100,1],['window_minutes','Maximum history window (minutes)',15,360,1],['gap_minutes','Maximum gap (minutes)',1,120,1]]){const el=node('input');el.type='number';el.min=min;el.max=max;el.step=step;el.required=true;el.value=pred[key];el.oninput=()=>pred[key]=el.valueAsNumber;field(predGrid,label,el);}
         const status=node('p',roomSyncMessage(data.sync),'muted'),save=node('button','Save room configuration','primary');save.type='submit';form.append(status,save);

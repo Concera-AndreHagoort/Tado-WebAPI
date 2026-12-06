@@ -207,7 +207,7 @@ try {
         if($inspect021())throw new RuntimeException('Incomplete migration 021');
         echo "Migration 021 applied.\n";
     }
-    echo "Required schema present for 0.5.45-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
+    echo "Required schema present for 0.5.45.1-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException

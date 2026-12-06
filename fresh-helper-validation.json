@@ -1,0 +1,24 @@
+{
+  "database_engine": "8.4.13-13",
+  "results": [
+    {
+      "environment": "production",
+      "database": "tado_gateway_production",
+      "schema": 15,
+      "tables": 31,
+      "counts": "1 admin, 1 API key; 0 providers/zones/audit/history",
+      "second_initialization_refused": true
+    },
+    {
+      "environment": "beta",
+      "database": "tado_gateway_beta",
+      "schema": 15,
+      "tables": 31,
+      "counts": "1 admin, 1 API key; 0 providers/zones/audit/history",
+      "second_initialization_refused": true
+    }
+  ],
+  "independent_passwords_and_api_keys": true,
+  "grants": "escaped exact schema grants, no global app privileges",
+  "scope": "Disposable local TCP-only Percona; no external provider or systemd/Apache cutover"
+}

@@ -56,7 +56,7 @@ final class Rooms
     /** Build candidates only from explicit physical room assignments. Cloud zone measurements are labelled as zone-level. */
     public static function candidates(array $doc,array $inventory,array $hap,array $local,array $channels,int $now): array {
         $layout=TopologyLayout::view($doc,array_merge(Topology::discovery($inventory['homes'],$hap,$now),$local),$channels);
-        $normalized=TopologyLayout::normalize($doc);$nodes=array_column($normalized['nodes'],null,'id');$rooms=[];$zones=[];$zoneRooms=[];$deviceZones=[];$deviceBySerial=[];
+        $normalized=TopologyLayout::normalize($doc);$nodes=array_column($normalized['nodes'],null,'id');$rooms=[];$zones=[];$zoneRooms=[];$deviceZones=[];$deviceBySerial=[];$localCounts=array_count_values(array_filter(array_column($local,'serial'),'is_string'));
         foreach($inventory['homes'] as $h){foreach($h['zones']??[] as $z)$zones[$z['id']]=$z+['cache_at'=>(int)($h['cache_at']??0),'provider_enabled'=>$h['provider_enabled']??true];
             foreach($h['devices']??[] as $d)if(is_string($d['serial']??null)){$deviceBySerial[$d['serial']][]=$d;foreach($d['zones']??[] as $z)$deviceZones[$d['serial']][$z['id']]=true;}}
         foreach($layout['nodes'] as $n)if($n['type']==='room'){$floor=$nodes[$n['parent']]??[];$home=$nodes[$floor['parent']??$n['parent']]??[];$rooms[$n['id']]=['id'=>$n['id'],'name'=>$n['name'],'home'=>$home['name']??null,'home_id'=>$home['id']??null,'floor'=>($floor['type']??null)==='floor'?($floor['name']??null):null,'floor_id'=>($floor['type']??null)==='floor'?($floor['id']??null):null,'sources'=>array_fill_keys(array_keys(self::FIELDS),[]),'thermostats'=>[],'zones'=>[],'assigned_device_ids'=>[]];}
@@ -70,7 +70,8 @@ final class Rooms
                 $cloud=$deviceBySerial[$serial]??[];
                 $validZones=array_values(array_filter($members,static fn($id)=>isset($zones[$id])&&($zones[$id]['type']??null)==='HEATING'));
                 // No guesses for ambiguous provider membership or a zone serving another physical room.
-                if(count($cloud)===1&&count($validZones)===1&&preg_match('/^(SU|ST|RU|VA|SRT)/',(string)($cloud[0]['type']??''))){$zid=$validZones[0];$z=$zones[$zid];$r['thermostats'][$d['id']]=['id'=>$d['id'],'name'=>$d['name'],'zone_id'=>$zid,'zone_name'=>$z['name'],'control_supported'=>count($assigned)===1&&count($zoneRooms[$zid]??[])===1&&($z['provider_enabled']??true),'online'=>($z['connectivity']??null)==='ONLINE'&&($z['provider_enabled']??true)];}
+                if(count($cloud)===1&&count($validZones)===1&&preg_match('/^(SU|ST|RU|VA|SRT)/',(string)($cloud[0]['type']??''))){$zid=$validZones[0];$z=$zones[$zid];$r['thermostats'][$d['id']]=['id'=>$d['id'],'name'=>$d['name'],'zone_id'=>$zid,'zone_name'=>$z['name'],'control_supported'=>count($assigned)===1&&count($zoneRooms[$zid]??[])===1&&($z['provider_enabled']??true),'provider'=>'tado','control_reason'=>count($assigned)!==1||count($zoneRooms[$zid]??[])!==1?'Shared across physical rooms':(!(bool)($z['provider_enabled']??true)?'Provider disabled':null),'online'=>($z['connectivity']??null)==='ONLINE'&&($z['provider_enabled']??true)];}
+                if(($d['local_provider']??null)==='shelly'&&is_array($d['thermostat']??null)&&($localCounts[$serial]??0)===1){$cap=$d['thermostat'];$r['thermostats'][$d['id']]=['id'=>$d['id'],'name'=>$d['name'],'provider'=>'shelly','zone_id'=>null,'zone_name'=>'Shelly · Local API','account_id'=>$d['provider_account_id'],'device_key'=>$serial,'component_id'=>$cap['component_id'],'thermostat_output'=>$cap['thermostat_output'],'observed_at'=>$cap['observed_at'],'control_supported'=>count($assigned)===1&&$cap['control_supported']&&$cap['provider_enabled'],'control_reason'=>count($assigned)!==1?'Shared across physical rooms':(!$cap['provider_enabled']?'Provider disabled':(!$cap['control_supported']?'Thermostat error, invalid setpoint or active device schedule':null)),'online'=>!empty($d['fresh'])];}
                 if(!empty($d['hap'])){
                     // Integrated devices must use the conflict-checked Cloud/HAP merge, not a raw bridge winner.
                     $observation=$cloud? (count($cloud)===1?($cloud[0]['hap']??[]):[]) : $d;
@@ -114,11 +115,11 @@ final class Rooms
     public static function project(array $r,array $s,array $sync,int $now,array $history=[]): array {
         $measured=[];foreach(self::FIELDS as $f=>$quantity)$measured[$f]=self::aggregate($r['sources'][$f],$s['sources'][$f],$s['aggregation'][$f],$s['max_age_seconds'],$now,$f);
         $mode=$s['mode'];if($mode==='timer'&&$s['timer_until']<=$now)$mode=$s['setpoint_devices']?'schedule':'off';
-        $target=$s['target_temperature'];$scheduleZone=null;$reported=null;$reportedFrom=null;$demandAt=null;$seen=[];
-        foreach($s['priority'] as $id){$d=$r['thermostats'][$id]??null;$z=$d?$r['zones'][$d['zone_id']]??null:null;if(!$z||isset($seen[$z['id']])||!self::zoneFresh($z,$now,$s['max_age_seconds']))continue;$seen[$z['id']]=true;
+        $target=$s['target_temperature'];$scheduleZone=null;$reported=null;$reportedFrom=null;$demandAt=null;$seen=[];$reportedActive=null;
+        foreach($s['priority'] as $id){$d=$r['thermostats'][$id]??null;if(($d['provider']??null)==='shelly'){if($reportedFrom===null&&!empty($d['online'])&&is_bool($d['thermostat_output'])&&$d['observed_at']>0&&$d['observed_at']<=$now&&$d['observed_at']+$s['max_age_seconds']>$now){$reportedActive=$d['thermostat_output'];$reportedFrom=$id;$demandAt=$d['observed_at'];}continue;}$z=$d?$r['zones'][$d['zone_id']]??null:null;if(!$z||isset($seen[$z['id']])||!self::zoneFresh($z,$now,$s['max_age_seconds']))continue;$seen[$z['id']]=true;
             if($scheduleZone===null&&$d['control_supported']&&($z['overlay_type']??null)===null&&in_array($z['power']??null,['ON','OFF'],true)&&(($z['power']==='OFF')||is_numeric($z['target_temperature']??null)))$scheduleZone=$z;
             $at=self::stamp($z['heating_demand_at']??null);$v=$z['heating_demand']??null;
-            if($reported===null&&$at!==null&&$at<=$now&&$at+$s['max_age_seconds']>$now&&is_numeric($v)&&is_finite((float)$v)&&$v>=0&&$v<=100){$reported=(float)$v;$reportedFrom=$id;$demandAt=$at;}}
+            if($reportedFrom===null&&$at!==null&&$at<=$now&&$at+$s['max_age_seconds']>$now&&is_numeric($v)&&is_finite((float)$v)&&$v>=0&&$v<=100){$reported=(float)$v;$reportedFrom=$id;$demandAt=$at;}}
         $effectiveOff=$mode==='off';$targetExpiry=null;
         if($mode==='schedule'){
             $target=null;if($scheduleZone){$targetExpiry=$scheduleZone['cache_at']+$s['max_age_seconds'];$effectiveOff=$scheduleZone['power']==='OFF';if(!$effectiveOff&&is_numeric($scheduleZone['target_temperature'])){$v=(float)$scheduleZone['target_temperature'];if(is_finite($v)&&$v>=$s['comfort_minimum']&&$v<=$s['maximum_setpoint'])$target=$v;}}
@@ -142,7 +143,7 @@ final class Rooms
         if($reason!==null){foreach(['power_demand','current_demand','predicted_demand'] as $key)$enriched['power_demand_details'][$key]=null;foreach($enriched['temperature_forecast']['hours'] as &$point)$point['power_demand']=null;unset($point);}
         return ['id'=>$r['id'],'name'=>$r['name'],'home'=>$r['home'],'home_id'=>$r['home_id'],'floor'=>$r['floor'],'floor_id'=>$r['floor_id'],
             'temperature'=>$t['value'],'target_temperature'=>$target,'humidity'=>$measured['humidity']['value'],'air_quality'=>$measured['air_quality']['value'],'air_quality_unit'=>'ppm',
-            'mode'=>strtoupper($mode),'power'=>$effectiveOff?'OFF':'ON','heating_demand'=>$reported,'heating_demand_source'=>$reportedFrom,'heating_demand_at'=>$demandAt,
+            'mode'=>strtoupper($mode),'power'=>$effectiveOff?'OFF':'ON','heating_demand'=>$reported,'heating_demand_source'=>$reportedFrom,'heating_demand_at'=>$demandAt,'thermostat_output'=>$reportedActive,
             'power_demand'=>$power,'predicted_power_demand'=>$reason===null?$enriched['power_demand_details']['predicted_demand']:null,'power_demand_details'=>$enriched['power_demand_details'],
             'demand_valid'=>$reason===null,'demand_reason'=>$reason,'online'=>$t['value']!==null,'observed_at'=>$t['observed_at']?gmdate('c',$t['observed_at']):null,'observed_at_unix'=>$t['observed_at'],
             'valid_until'=>$reason===null&&$validUntil!==null?gmdate('c',$validUntil):null,'valid_until_unix'=>$reason===null?$validUntil:null,'calculated_at'=>$now,'measurements'=>$measured,
@@ -164,7 +165,7 @@ final class Rooms
     }
     public static function list(\PDO $db,string $tenant,int $now,?string $id=null): array {
         $rooms=self::context($db,$tenant,$now);$settings=self::readSettings($db,$tenant);$history=$settings?self::samples($db,$tenant,$now-21600,$now,$id):[];$out=[];
-        foreach($rooms as $rid=>$r){if($id!==null&&$rid!==$id)continue;$stored=self::stored($settings,$rid);$value=self::project($r,$stored['settings'],$stored['sync'],$now,$history[$rid]??[]);$value['revision']=$stored['revision'];$value['enabled']=$stored['settings']['enabled'];$value['comfort_minimum']=$stored['settings']['comfort_minimum'];$value['maximum_setpoint']=$stored['settings']['maximum_setpoint'];$value['manual_target']=$stored['settings']['target_temperature'];$value['schedule_available']=self::scheduleAvailable($r,$stored['settings']);$value['timer_until']=$stored['settings']['timer_until'];$out[]=$value;}
+        foreach($rooms as $rid=>$r){if($id!==null&&$rid!==$id)continue;$stored=self::stored($settings,$rid);$value=self::project($r,$stored['settings'],$stored['sync'],$now,$history[$rid]??[]);$value['revision']=$stored['revision'];$value['enabled']=$stored['settings']['enabled'];$value['comfort_minimum']=$stored['settings']['comfort_minimum'];$value['maximum_setpoint']=$stored['settings']['maximum_setpoint'];$value['manual_target']=$stored['settings']['target_temperature'];$value['manual_sync_only']=false;foreach($stored['settings']['setpoint_devices'] as $did)if(($r['thermostats'][$did]['provider']??null)==='shelly')$value['manual_sync_only']=true;$value['schedule_available']=!$value['manual_sync_only']&&self::scheduleAvailable($r,$stored['settings']);$value['timer_until']=$stored['settings']['timer_until'];$out[]=$value;}
         return $out;
     }
     public static function configuration(\PDO $db,string $tenant,string $id,int $now): array {
@@ -173,12 +174,12 @@ final class Rooms
     }
     /** Resolve explicit room control targets once per provider zone. */
     public static function targets(array $r,array $s): array {
-        $targets=[];foreach($s['setpoint_devices'] as $id){$d=$r['thermostats'][$id]??null;if(!$d||!$d['control_supported'])throw new \InvalidArgumentException('Setpoint target is no longer an unambiguous thermostat');$targets[$d['zone_id']]=$d['zone_id'];}return array_values($targets);
+        $targets=[];foreach($s['setpoint_devices'] as $id){$d=$r['thermostats'][$id]??null;if(!$d||!$d['control_supported'])throw new \InvalidArgumentException('Setpoint target is no longer an unambiguous thermostat');$key=($d['provider']??'tado')==='shelly'?'shelly:'.$id:$d['zone_id'];$targets[$key]=$key;}return array_values($targets);
     }
     public static function physicalAllowed(array $config): bool {return Environment::name()==='production'&&($config['physical_control']['enabled']??false)===true&&Control::enabled($config);}
-    public static function scheduleAvailable(array $r,array $s): bool {foreach($s['priority'] as $id){$d=$r['thermostats'][$id]??null;if($d&&$d['control_supported'])return true;}return false;}
+    public static function scheduleAvailable(array $r,array $s): bool {foreach($s['priority'] as $id){$d=$r['thermostats'][$id]??null;if($d&&($d['provider']??'tado')==='tado'&&$d['control_supported'])return true;}return false;}
     public static function lockName(string $tenant): string {return 'climate-room-'.substr(hash('sha256',Environment::name().':'.$tenant),0,40);}
-    /** Room writes are local; authorized physical sync follows the existing Tado command path only. */
+    /** Room writes are local; authorized physical sync follows provider-specific, verified command paths. */
     public static function update(\PDO $db,string $tenant,string $id,string $action,array $body,array $user,array $context,array $config): array {
         $lock=self::lockName($tenant);$q=$db->prepare('SELECT GET_LOCK(?,5)');$q->execute([$lock]);if((int)$q->fetchColumn()!==1)throw new AccountException(409,'Room settings busy; retry');
         try{
@@ -201,6 +202,7 @@ final class Rooms
                 $s['mode']=$mode;$s=self::settings($s);$command=true;
             }
             self::validateSelection($r,$s);$targets=self::targets($r,$s);
+            if($s['mode']!=='manual'&&array_filter($targets,static fn($target)=>str_starts_with($target,'shelly:')))throw new \InvalidArgumentException('Shelly synchronization supports manual setpoints only; remove the Shelly target to use other room modes');
             if($s['mode']==='schedule'&&!self::scheduleAvailable($r,$s))throw new \InvalidArgumentException('Schedule mode requires an assigned Tado thermostat in the priority list');
             if($s['mode']==='timer'&&$targets&&!self::scheduleAvailable($r,$s))throw new \InvalidArgumentException('Timer with synchronized thermostats requires a schedule source');
             $physical=self::physicalAllowed($config);$sync=$old['sync'];
@@ -216,10 +218,11 @@ final class Rooms
                 foreach($targets as $zid){try{
                     // Re-resolve the physical topology immediately before each write.
                     $fresh=self::context($db,$tenant,time());if(!isset($fresh[$id])||!in_array($zid,self::targets($fresh[$id],$s),true))throw new \DomainException('Room assignment changed');
+                    if(str_starts_with($zid,'shelly:')){$d=$fresh[$id]['thermostats'][substr($zid,7)];LocalProviders::setShellyTarget($db,$tenant,$d['account_id'],$d['device_key'],$d['component_id'],$s['target_temperature'],$config);$status='verified';}else{
                     $mode=$s['mode'];$cmd=['zone_id'=>$zid,'mode'=>$mode==='timer'?'manual':$mode];if(in_array($mode,['manual','timer'],true)){$cmd['temperature']=$s['target_temperature'];$cmd['override']=$mode==='timer'?'timer':'permanent';if($mode==='timer')$cmd['minutes']=$minutes;}
-                    $response=(new Tado($db,$tenant,Accounts::route($db,$tenant,$zid)))->control($zid,(string)$user['user_id'],$cmd,$context);$status=$response['status']==='verified'?'verified':'unconfirmed';
+                    $response=(new Tado($db,$tenant,Accounts::route($db,$tenant,$zid)))->control($zid,(string)$user['user_id'],$cmd,$context);$status=$response['status']==='verified'?'verified':'unconfirmed';}
                 }catch(\Throwable $e){$status='unconfirmed';}
-                    $sync['results'][]=['zone_id'=>$zid,'status'=>$status];if($status!=='verified')$sync['status']='unconfirmed';
+                    $sync['results'][]=(str_starts_with($zid,'shelly:')?['device_id'=>substr($zid,7),'provider'=>'shelly']:['zone_id'=>$zid,'provider'=>'tado'])+['status'=>$status];if($status!=='verified')$sync['status']='unconfirmed';
                 }
                 $db->prepare('UPDATE room_control_settings SET sync_json=? WHERE tenant_id=? AND room_id=? AND revision=?')->execute([json_encode($sync,JSON_THROW_ON_ERROR),$tenant,$id,$rev]);
                 Audit::record($db,$tenant,'','room',$id,'room_sync',$sync['status'],$context,null,$sync);
