@@ -1,3 +1,7 @@
+# v0.5.55-dev
+
+- Align Providers and API Explorer with the full shared page width used by Notifications and Audit. Preserve existing responsive layout, card styling and controls. No schema change.
+
 # v0.5.54-dev
 
 - Shorten the device tile heating demand label; preserve provider provenance in tooltips and detail views. Group related notifications by verified provider and device identity, collapse outdated measurement lists, and nest redundant active measurement warnings under offline device alerts without losing their details or filterability. Add direct device popup links for authorized administrators. Retain severity indicators and session-scoped notification history. No schema change.

@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.54-dev",
+  "version": "0.5.55-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.53-dev",
-  "previous_adapted_version": "0.5.53-dev",
+  "application_baseline": "0.5.54-dev",
+  "previous_adapted_version": "0.5.54-dev",
   "schema_revision": 22,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Shorten the device tile heating demand label; preserve provider provenance in tooltips and detail views. Group related notifications by verified provider and device identity, collapse outdated measurement lists, and nest redundant active measurement warnings under offline device alerts without losing their details or filterability. Add direct device popup links for authorized administrators. Retain severity indicators and session-scoped notification history. No schema change.",
-  "source_archive_sha256": "8a4edf0993288ad6cf3f4e1ad7dc42093831b1024be6eaaf28f877097e5dcb3d"
+  "notes": "Align Providers and API Explorer with the full shared page width used by Notifications and Audit. Preserve existing responsive layout, card styling and controls. No schema change.",
+  "source_archive_sha256": "a4d1c0130bda07510976456ce02cb46f337cd0e49a6ad60b27052f1dd7384806"
 }
