@@ -22,6 +22,7 @@ require __DIR__ . '/../src/HapInventory.php';
 require_once __DIR__ . '/../src/HapConnections.php';
 require __DIR__ . '/../src/Measurements.php';
 require_once __DIR__ . '/../src/LocalProviders.php';
+require_once __DIR__ . '/../src/DeviceTiles.php';
 require __DIR__ . '/../src/Topology.php';
 use Climate\BrowserSession;
 use Climate\Core;
@@ -171,7 +172,7 @@ try {
             $doc=Climate\Topology::read($db,$tenant);
             if(isset($_GET['entity'])) { if(!is_string($_GET['entity'])) fail(422,'Invalid entity'); reply(['sources'=>Climate\Topology::sources($doc,$_GET['entity'],$channels,time()),'observations'=>Climate\Topology::observations($doc,$_GET['entity'],$inventory['homes'],$hap,time())]); }
             $discovery=array_merge(Climate\Topology::discovery($inventory['homes'],$hap),Climate\LocalProviders::devices($db,$tenant));
-            if(($_GET['layout']??'')==='physical')reply(Climate\TopologyLayout::view($doc,$discovery,$channels)+['provider_homes'=>array_values(array_map(static fn($h)=>['id'=>(string)$h['id'],'name'=>$h['name']],array_filter($inventory['homes'],static fn($h)=>($h['provider_enabled']??true)&&!empty($h['zones']))))]);
+            if(($_GET['layout']??'')==='physical')reply(Climate\TopologyLayout::view($doc,$discovery,$channels)+['device_tile_preferences'=>Climate\DeviceTiles::read($db,$tenant),'provider_homes'=>array_values(array_map(static fn($h)=>['id'=>(string)$h['id'],'name'=>$h['name']],array_filter($inventory['homes'],static fn($h)=>($h['provider_enabled']??true)&&!empty($h['zones']))))]);
             reply($doc+['channels'=>$channels,'discovery'=>$discovery]);
         }
         if ($method!=='POST') fail(405,'Method not allowed');
@@ -286,6 +287,11 @@ try {
             }
         } elseif ($method !== 'GET') fail(405,'Method not allowed');
         reply(['hidden_homes'=>Climate\Accounts::hidden($db,(string)$user['user_id']), 'providers'=>Climate\Accounts::summaries(Climate\Accounts::rows($db,(string)$tenant),Climate\ProviderConfig::load(require Climate\Environment::configFile()))]);
+    }
+    if($path==='/api/v1/devices/tile'){
+        if($user['role']!=='admin'||$bearer!=='')fail(403,'Administrator browser session required');
+        if($method!=='PUT')fail(405,'Method not allowed');
+        reply(Climate\DeviceTiles::save($db,(string)$tenant,accountBody(16384)));
     }
     if($path==='/api/v1/devices/raw'){
         if($user['role']!=='admin'||$bearer!=='')fail(403,'Administrator browser session required');
@@ -580,6 +586,7 @@ try {
                 $local=array_values(array_filter($layout['devices'],static fn($d)=>(!empty($d['hap'])||!empty($d['local_provider']))&&empty($d['cloud'])));
                 foreach($local as &$d)$d['location']=array_map(static fn($id)=>$names[$id]??$id,$d['assignments']);unset($d);
                 $inventory['local_devices']=$local;
+                $inventory['device_tile_preferences']=Climate\DeviceTiles::read($db,(string)$tenant);
             }
             reply($inventory);
         }
@@ -599,7 +606,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.42-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.43-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\AccountException $e) {

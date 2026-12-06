@@ -16,6 +16,7 @@ final class Measurements
         'gas_volume'=>['unit'=>'m³','min'=>0,'max'=>1000000000000],
         'flow'=>['unit'=>'L/min','min'=>0,'max'=>100000],
         'illuminance'=>['unit'=>'lx','min'=>0,'max'=>1000000],
+        'solar_irradiance'=>['unit'=>'W/m²','min'=>0,'max'=>2000],
         'pressure'=>['unit'=>'hPa','min'=>0,'max'=>2000],
         'wind_speed'=>['unit'=>'km/h','min'=>0,'max'=>500],
         'precipitation'=>['unit'=>'mm','min'=>0,'max'=>100000],
@@ -27,7 +28,7 @@ final class Measurements
     public const ROLES = [
         'room_temperature'=>'temperature','room_humidity'=>'humidity','floor_temperature'=>'temperature',
         'water_supply_temperature'=>'temperature','water_return_temperature'=>'temperature',
-        'outside_temperature'=>'temperature','outside_humidity'=>'humidity','wind_speed'=>'wind_speed','air_pressure'=>'pressure','precipitation'=>'precipitation','cloud_cover'=>'percentage','electrical_power'=>'power','electrical_energy'=>'energy',
+        'solar_irradiance'=>'solar_irradiance','outside_temperature'=>'temperature','outside_humidity'=>'humidity','wind_speed'=>'wind_speed','air_pressure'=>'pressure','precipitation'=>'precipitation','cloud_cover'=>'percentage','electrical_power'=>'power','electrical_energy'=>'energy',
         'gas_volume'=>'gas_volume','water_flow'=>'flow','light_intensity'=>'illuminance','air_co2'=>'co2',
     ];
     private static function key(mixed $value,int $max): string

@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.42-dev",
+  "version": "0.5.43-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.41-dev",
-  "previous_adapted_version": "0.5.41-dev",
-  "source_archive_sha256": "62637327cd6dc5709dce29d7e03a48ca5568ddef81148946f09492f80b7de518",
-  "schema_revision": 19,
+  "application_baseline": "0.5.42-dev",
+  "previous_adapted_version": "0.5.42-dev",
+  "source_archive_sha256": "ac0e88ddd2853bdc9058fb9200bdd6d1559f4ca1b599517c97916664ad2f573c",
+  "schema_revision": 20,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Generic HTTP JSON/XML provider, response field mapping, forecast snapshots, provider grouping, type filters, device thumbnails and cached raw data; additive schema 019. Normal target-only upgrades preserve existing data."
+  "notes": "Capability-based primary readings, persistent device tile configuration, product-style illustrations, consistent device overview and bounded periodic P1 polling; additive schema 020."
 }

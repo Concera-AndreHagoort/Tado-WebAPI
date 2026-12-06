@@ -1,3 +1,12 @@
+# v0.5.43-dev
+
+- Capability-based primary device readings, user-selected order and persistent tenant-scoped configuration.
+- Generic HTTP tile selection and solar irradiance quantity.
+- Larger original product-style artwork and consistent device popup Overview.
+- Homey P1 bounded polling, delayed/fragmented telegram handling, failure tracking and daily estimates where a suitable baseline exists.
+- Read-only Shelly thermostat target detection.
+- Additive migration 020; no reset or launcher update.
+
 # v0.5.42-dev
 
 - Generic HTTP API provider with GET/explicitly acknowledged POST, JSON/XML field mapping, numeric transformations, timestamps, forecast arrays and cached raw data.

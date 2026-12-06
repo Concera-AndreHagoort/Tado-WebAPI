@@ -1,3 +1,3 @@
-# Climate Gateway 0.5.42-dev
+# Climate Gateway 0.5.43-dev
 
-Generic HTTP API provider (GET/POST, JSON/XML, response field mapping and forecast snapshots), collapsible device groups, device-type filters, device illustrations and cached raw responses. Additive migration 019. Use the existing data-preserving launcher; see [upgrade guide](docs/UPGRADE-0.5.42.md) and VALIDATION.md.
+Capability-based device readings, customizable tiles, product-style illustrations, consistent Overview and periodic P1 polling improvements. Additive migration 020. See [upgrade guide](docs/UPGRADE-0.5.43.md) and VALIDATION.md.

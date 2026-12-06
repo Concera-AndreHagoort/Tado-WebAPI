@@ -1,3 +1,7 @@
+## v0.5.43-dev
+
+Normal upgrades apply additive migration 020 (tile preferences and local failure counter). Existing target-only monitoring repair and launcher behavior are unchanged. See START-HERE.md.
+
 ## v0.5.42-dev
 
 Normal upgrades apply additive migration 019 for cached raw provider responses and forecast snapshots. Existing monitoring and launcher behavior are unchanged. See START-HERE.md.

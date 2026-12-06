@@ -177,7 +177,21 @@ try {
     }
     $columns=array_column($db->query('SHOW COLUMNS FROM provider_raw_snapshots')->fetchAll(PDO::FETCH_ASSOC),'Field');
     if(array_diff(['tenant_id','account_id','observed_at','payload','forecasts_json'],$columns))throw new RuntimeException('Invalid provider raw snapshot schema');
-    echo "Required schema present for 0.5.42-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
+    $stage='inspecting migration 020';
+    $exists=(int)$db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='device_tile_preferences'")->fetchColumn();
+    if(!$exists){
+        if($mode!=='--upgrade'){echo "Migration 020 required: device tile preferences. Back up before upgrading.\n";exit(in_array($mode,['--dry-run','--status'],true)?0:1);}
+        $stage='applying migration 020';$db->exec(file_get_contents(__DIR__.'/../migrations/020.sql'));echo "Migration 020 applied.\n";
+    }
+    $columns=$db->query('SHOW COLUMNS FROM device_tile_preferences')->fetchAll(PDO::FETCH_COLUMN);
+    if(array_diff(['tenant_id','device_key','measurement_keys'],$columns))throw new RuntimeException('Invalid device tile preferences schema');
+    $stage='inspecting local provider failure count (020)';
+    $columns=$db->query('SHOW COLUMNS FROM local_provider_settings')->fetchAll(PDO::FETCH_COLUMN);
+    if(!in_array('consecutive_failures',$columns,true)){
+        if($mode!=='--upgrade'){echo "Migration 020 required: local provider failure count.\n";exit(in_array($mode,['--dry-run','--status'],true)?0:1);}
+        $db->exec('ALTER TABLE local_provider_settings ADD COLUMN consecutive_failures INT UNSIGNED NOT NULL DEFAULT 0');
+    }
+    echo "Required schema present for 0.5.43-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException
