@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.45.2-dev",
+  "version": "0.5.45.3-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.45.1-dev",
-  "previous_adapted_version": "0.5.45.1-dev",
+  "application_baseline": "0.5.45.2-dev",
+  "previous_adapted_version": "0.5.45.2-dev",
   "schema_revision": 21,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Share the existing Heating Zones CSS between physical room and zone tiles, including panel backgrounds, status colours and bars, spacing, typography and responsive layout. Add browser regression coverage comparing computed styles for all five states. Room demand and control behavior unchanged; schema remains 021.",
-  "source_archive_sha256": "82573dfd0d4443118f2531251b3c14135a9c9e76b075c7d11f5412417fe5c168"
+  "notes": "Room configuration: explicit saving, saved and failed feedback, retained edits on failure, unsaved-change confirmation, duplicate-submit protection and immediate room refresh. Keep physical synchronization status separate from local save confirmation. No API, schema or control changes.",
+  "source_archive_sha256": "ada51106f669f7ec7f4f0bbad4fd9c15809cecba4c0c0f5c259e4f8fd1b2e421"
 }

@@ -1,3 +1,7 @@
+# v0.5.45.3-dev
+
+Room configuration: explicit saving, saved and failed feedback, retained edits on failure, unsaved-change confirmation, duplicate-submit protection and immediate room refresh. Keep physical synchronization status separate from local save confirmation. No API, schema or control changes.
+
 # v0.5.45.2-dev
 
 Share the existing Heating Zones CSS between physical room and zone tiles, including panel backgrounds, status colours and bars, spacing, typography and responsive layout. Add browser regression coverage comparing computed styles for all five states. Room demand and control behavior unchanged; schema remains 021.

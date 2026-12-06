@@ -977,3 +977,15 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .room-source-option input{width:auto;flex:none;margin-top:3px}
 .room-priority-list{display:grid;gap:8px}
 #rooms{margin-bottom:20px}
+
+/* Shared inline save feedback and a visible room configuration action footer. */
+.room-save-footer{position:sticky;bottom:0;z-index:2;display:grid;gap:8px;padding:12px 0 2px;background:var(--bg);border-top:1px solid var(--line)}
+.save-feedback{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid transparent;border-radius:8px;overflow-wrap:anywhere;min-width:0;font-size:.85rem}
+.save-feedback>div{display:grid;gap:3px;min-width:0}.save-feedback small{color:var(--muted)}
+.save-feedback[data-state=idle],.save-feedback[data-state=saved]{color:var(--muted);padding:4px 0}
+.save-feedback[data-state=success]{color:var(--accent);border-color:var(--accent);background:var(--panel)}
+.save-feedback[data-state=error],.save-feedback[data-state=warning]{border-color:var(--line);background:var(--panel)}
+.save-feedback[data-state=error] strong{color:var(--save-error,#df8985)}.save-feedback[data-state=warning] strong{color:var(--save-warning,#d4a25f)}
+:root[data-theme=light]{--save-error:#a82432;--save-warning:#805400}
+.save-feedback[data-state=pending] .status-icon{animation:save-spin 1s linear infinite}
+@keyframes save-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.save-feedback[data-state=pending] .status-icon{animation:none}}
