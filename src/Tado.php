@@ -334,7 +334,11 @@ final class Tado
         require_once __DIR__ . '/Inventory.php';
         Inventory::assertNonDestructiveDiscovery($homes,$previous);
         foreach ($homes as &$home) {
-            if (isset($observed[(string)$home['id']])) $home=Inventory::retainInventory([$home],$previous)[0];
+            if (isset($observed[(string)$home['id']])) {
+                foreach($home['zone_states'] as &$state)if(is_array($state))$state=Inventory::observeDemand($state,(int)$home['_observed_at']);
+                unset($state);
+                $home=Inventory::retainInventory([$home],$previous)[0];
+            }
         }
         unset($home);
         $at = time();
@@ -431,7 +435,7 @@ final class Tado
                 foreach ($homes as &$home) {
                     if ((string)$home['id'] === $m[1]) {
                         require_once __DIR__ . '/Inventory.php';
-                        $home['zone_states'][$m[2]] = Inventory::retainSensors($state, $home['zone_states'][$m[2]] ?? []);
+                        $home['zone_states'][$m[2]] = Inventory::retainSensors(Inventory::observeDemand($state,time()), $home['zone_states'][$m[2]] ?? []);
                     }
                 }
                 unset($home);

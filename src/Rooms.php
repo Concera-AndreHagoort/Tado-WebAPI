@@ -126,7 +126,7 @@ final class Rooms
             if(($d['provider']??'tado')!=='tado'||empty($d['control_supported']))continue;
             $id=$d['zone_id']??null;$z=$id!==null?($r['zones'][$id]??null):null;
             if(!$z||isset($values[$id])||!self::zoneFresh($z,$now,$age)||!empty($z['data_stale']))continue;
-            $at=self::stamp($z['heating_demand_at']??null);$v=$z['heating_demand']??null;
+            $at=Inventory::demandObservation($z,$now,$age);$v=$z['heating_demand']??null;
             if($at===null||$at>$now||$at+$age<=$now||!is_numeric($v)||!is_finite((float)$v)||$v<0||$v>100)continue;
             $values[$id]=(float)$v;$observations[]=$at;$expiries[]=min($at+$age,$z['cache_at']+$age);
         }
@@ -150,7 +150,7 @@ final class Rooms
         $target=$s['target_temperature'];$scheduleZone=null;$reported=null;$reportedFrom=null;$demandAt=null;$seen=[];$reportedActive=null;
         foreach($s['priority'] as $id){$d=$r['thermostats'][$id]??null;if(($d['provider']??null)==='shelly'){if($reportedFrom===null&&!empty($d['online'])&&is_bool($d['thermostat_output'])&&$d['observed_at']>0&&$d['observed_at']<=$now&&$d['observed_at']+$s['max_age_seconds']>$now){$reportedActive=$d['thermostat_output'];$reportedFrom=$id;$demandAt=$d['observed_at'];}continue;}$z=$d?$r['zones'][$d['zone_id']]??null:null;if(!$z||isset($seen[$z['id']])||!self::zoneFresh($z,$now,$s['max_age_seconds']))continue;$seen[$z['id']]=true;
             if($scheduleZone===null&&$d['control_supported']&&($z['overlay_type']??null)===null&&in_array($z['power']??null,['ON','OFF'],true)&&(($z['power']==='OFF')||is_numeric($z['target_temperature']??null)))$scheduleZone=$z;
-            $at=self::stamp($z['heating_demand_at']??null);$v=$z['heating_demand']??null;
+            $at=Inventory::demandObservation($z,$now,$s['max_age_seconds']);$v=$z['heating_demand']??null;
             if($reportedFrom===null&&$at!==null&&$at<=$now&&$at+$s['max_age_seconds']>$now&&is_numeric($v)&&is_finite((float)$v)&&$v>=0&&$v<=100){$reported=(float)$v;$reportedFrom=$id;$demandAt=$at;}}
         $effectiveOff=$mode==='off';$targetExpiry=null;
         if($mode==='schedule'){

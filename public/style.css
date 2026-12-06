@@ -1121,3 +1121,5 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .device-card-status>.device-climate-satisfied,.device-card-status>.device-climate-measurement{color:var(--accent);}
 .device-card-status>.device-climate-offline{color:#df8985;}
 :root[data-theme=light] .device-card-status>.device-climate-offline{color:#a82432;}
+
+.device-card-status>.device-climate-local-heating{color:#d79145;}

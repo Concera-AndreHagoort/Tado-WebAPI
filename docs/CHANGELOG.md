@@ -1,3 +1,8 @@
+# v0.5.52-dev
+
+- Separate cloud heating demand provider timestamps from successful per-zone observations, including unchanged values; retain strict freshness and invalid-data guards.
+- Reuse local HAP heating state for device status when fresh percentage demand is unavailable; never infer a percentage. Show age of last known readings and both timestamps in tooltips. Expose unmapped readable percentage characteristic metadata in restricted HAP raw diagnostics for physical bridge investigation.
+
 # v0.5.51-dev
 
 - Remove legacy provider heating zones and their overview counters from the Dashboard. Physical rooms remain the only climate tiles; provider inventory, diagnostics, device management and APIs remain available. No database changes.

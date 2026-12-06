@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.51-dev",
+  "version": "0.5.52-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.50-dev",
-  "previous_adapted_version": "0.5.50-dev",
+  "application_baseline": "0.5.51-dev",
+  "previous_adapted_version": "0.5.51-dev",
   "schema_revision": 22,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Remove legacy provider heating zones and their overview counters from the Dashboard. Physical rooms remain the only climate tiles; provider inventory, diagnostics, device management and APIs remain available. No database changes.",
-  "source_archive_sha256": "ef0372d0f9e1129f9a44c4a2e292793dc2a8139596a66fa55d0495b9389633b4"
+  "notes": "Separate cloud heating demand provider timestamps from successful per-zone observations, including unchanged values; retain strict freshness and invalid-data guards. Reuse local HAP heating state for device status when fresh percentage demand is unavailable; never infer a percentage. Show age of last known readings and both timestamps in tooltips. Expose unmapped readable percentage characteristic metadata in restricted HAP raw diagnostics for physical bridge investigation.",
+  "source_archive_sha256": "278f3dca863e5b14bbc005b7295bdc06a7af8b747fe32a8f186d2b8f27404149"
 }

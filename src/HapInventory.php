@@ -32,7 +32,7 @@ final class HapInventory
                 $a['manufacturer']=$a['manufacturer']??HapConnections::identity($data,(int)($a['aid']??0))['manufacturer']??null;
                 $a['bridge_manufacturer']=$bridgeIdentity['manufacturer']??null;
                 if(($row['linked_hap_bridge_id']??null)===$bridge){$a['cloud_account_id']=$row['cloud_account_id']??null;$a['cloud_bridge_serial']=$row['cloud_bridge_serial']??null;}
-                if($includeRaw){foreach($data['diagnostics']['original_accessories']??[] as $original)if(isset($original['aid'],$a['aid'])&&$original['aid']===$a['aid']){$a['raw_accessory']=$original;break;}}
+                if($includeRaw){foreach($data['diagnostics']['original_accessories']??[] as $original)if(isset($original['aid'],$a['aid'])&&$original['aid']===$a['aid']){$a['raw_accessory']=$original;$a['raw_accessory']['unmapped_percentage_characteristics']=array_values(array_filter($data['diagnostics']['unmapped_percentage_characteristics']??[],static fn($c)=>($c['aid']??null)===$a['aid']));break;}}
                 $result[]=$a;
             }
         }
@@ -80,7 +80,7 @@ final class HapInventory
                 'serial'=>$serial,'physical_serial'=>$a['physical_serial']??$serial,'standalone_hap'=>isset($a['integrated'])&&!$a['integrated'],'name'=>is_string($a['name']??null)?$a['name']:$serial,
                 'device_type'=>$a['model']??null,'cloud'=>false,'hap'=>true,
                 'bridge_id'=>$source['bridge_id'],'bridge_name'=>$source['bridge_name'],'bridge_serial'=>$source['bridge_serial'],
-                'observed_at'=>$source['observed_at'],'fresh'=>$fresh,'missing'=>$missing,
+                'observed_at'=>$source['observed_at'],'field_observed_at'=>$a['field_observed_at']??[],'fresh'=>$fresh,'missing'=>$missing,
                 'temperature'=>null,'humidity'=>null,'control_enabled'=>false,
             ];
             if($valid&&!$missing)foreach(['temperature','humidity','target_temperature','target_state','heating_state','heating_demand'] as $field){

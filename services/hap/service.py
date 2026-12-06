@@ -232,7 +232,10 @@ async def main():
                       'F':'heating_state','33':'target_state','23':'name','30':'serial',
                       '21':'model','20':'manufacturer','52':'firmware','68':'battery','79':'low_battery'}
             def field(c):
-                return fields.get(c['type'].split('-')[0].lstrip('0').upper())
+                kind = c['type'].upper()
+                if '-' in kind and not kind.endswith('-0000-1000-8000-0026BB765291'):
+                    return None  # Vendor UUIDs must never alias a standard characteristic.
+                return fields.get(kind.split('-')[0].lstrip('0'))
             ids = [(a['aid'], c['iid']) for a in accessories for s in a.get('services', [])
                    for c in s.get('characteristics', []) if field(c) and 'pr' in c.get('perms', [])]
             readings = await pairing.get_characteristics(ids) if ids else {}
@@ -268,7 +271,11 @@ async def main():
             bridge_name = next((c.get('value') for a in accessories if a.get('aid') == 1 for svc in a.get('services', []) if svc['type'].split('-')[0].lstrip('0').upper() == '3E' for c in svc.get('characteristics', []) if field(c) == 'name'), None)
             value = {'observed_at': now, 'bridge_name': bridge_name, 'accessories': list(merged.values()),
                      'diagnostics': {'returned_accessories': len(accessories), 'recognized_services': len(result),
-                                     'original_accessories': accessories}}
+                                     'original_accessories': accessories,
+                                     'unmapped_percentage_characteristics': [
+                                         {'aid': a['aid'], 'iid': c['iid'], 'service_type': s['type'], 'type': c['type'], 'unit': c.get('unit'), 'description': c.get('description')}
+                                         for a in accessories for s in a.get('services', []) for c in s.get('characteristics', [])
+                                         if not field(c) and 'pr' in c.get('perms', []) and c.get('unit') == 'percentage'][:128]}}
             save_snapshot(alias, value)
             return value
         raise ValueError('Unknown action')

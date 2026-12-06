@@ -92,3 +92,8 @@ ok(R::floorAverages([$neg],$now)[0]['temperature']===19.4,'Floor uses corrected 
 reject(fn()=>R::settings(['demand_strategy'=>'unknown']),'Invalid strategy accepted');reject(fn()=>R::settings(['temperature_correction'=>0.05]),'Invalid correction precision accepted');reject(fn()=>R::settings(['temperature_correction'=>6]),'Invalid correction range accepted');
 ok(R::effectiveDemand('average',0.0,10.0)===5.0&&R::effectiveDemand('lowest',0.0,10.0)===0.0,'Valid zero is preserved');
 echo "Phase 3 room enablement, demand strategies and correction passed\n";
+
+// Confirmed unchanged cloud percentages participate in the device strategy, but still expire.
+$confirmed=$staleDevice;foreach($confirmed['zones'] as &$z)$z['heating_demand_observed_at']=$now-20;unset($z);
+$settings=$base;$settings['demand_strategy']='devices';$p=R::project($confirmed,$settings,[],$now);
+ok($p['demand_valid']&&$p['device_demand']===85.0&&$p['power_demand']===85&&$p['valid_until_unix']===$now+280,'Successful observation of unchanged provider demand');

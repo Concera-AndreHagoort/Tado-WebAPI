@@ -110,3 +110,12 @@ $fixture=['homes'=>[['id'=>1,'name'=>'Home','devices'=>[['serialNo'=>'IB1','devi
 $ds=Climate\Inventory::project($fixture,123)['homes'][0]['devices'];
 if($ds[0]['battery_powered']||$ds[1]['battery_powered']||$ds[0]['battery']!==null||$ds[1]['battery']!==null||!$ds[2]['battery_powered'])throw new RuntimeException('Battery projection failed');
 echo "Battery capability tests passed\n";
+
+// A fresh successful read confirms a numeric demand even when the provider timestamp has not changed.
+$now=2000000000;$state=['activityDataPoints'=>['heatingPower'=>['percentage'=>0,'timestamp'=>gmdate('c',$now-3600)]],'link'=>['state'=>'ONLINE']];
+$read=Climate\Inventory::observeDemand($state,$now-10);
+$fixture=['homes'=>[['id'=>1,'name'=>'H','zones'=>[['id'=>2,'name'=>'R']],'zone_states'=>[2=>$read]]]];
+$z=Climate\Inventory::project($fixture,$now-10)['homes'][0]['zones'][0];
+if($z['heating_demand']!==0||$z['heating_demand_at']!==$state['activityDataPoints']['heatingPower']['timestamp']||Climate\Inventory::demandObservation($z,$now,300)!==$now-10)throw new RuntimeException('Unchanged confirmed zero');
+foreach([['heating_demand_observed_at'=>$now-301],['heating_demand_at'=>gmdate('c',$now+10)],['heating_demand_at'=>null],['connectivity'=>'OFFLINE'],['provider_enabled'=>false],['heating_demand'=>null],['heating_demand_retained'=>true],['data_stale'=>true],['heating_demand_observed_at'=>null]] as $change)if(Climate\Inventory::demandObservation(array_replace($z,$change),$now,300)!==null)throw new RuntimeException('Invalid observation accepted: '.json_encode($change));
+if(isset(Climate\Inventory::observeDemand(['_heating_demand_observed_at'=>$now-1],$now)['_heating_demand_observed_at']))throw new RuntimeException('Missing demand was restamped');

@@ -53,6 +53,7 @@ final class Inventory
                     'heating_demand_level' => $level,
                     'heating_demand_label' => match ($level) { 0 => 'NONE', 1 => 'LOW', 2 => 'MEDIUM', 3 => 'HIGH', default => null },
                     'heating_demand_at' => $state['activityDataPoints']['heatingPower']['timestamp'] ?? null,
+                    'heating_demand_observed_at' => $demand !== null ? ($state['_heating_demand_observed_at'] ?? null) : null,
                     'connectivity' => $state['link']['state'] ?? null,
                     'capabilities' => ['temperature.read'],
                 ];
@@ -125,6 +126,26 @@ final class Inventory
             $state['_retained_sensors'][$sensor] = true;
         }
         return $state;
+    }
+
+    /** Observation time is distinct from the provider's value timestamp. */
+    public static function observeDemand(array $state,int $now): array
+    {
+        unset($state['_heating_demand_observed_at']);
+        if(self::demandLevel($state['activityDataPoints']['heatingPower']['percentage']??null)!==null)
+            $state['_heating_demand_observed_at']=$now;
+        return $state;
+    }
+
+    /** Freshly read numeric demand may be unchanged; legacy caches use the provider timestamp. */
+    public static function demandObservation(array $zone,int $now,int $age): ?int
+    {
+        if(($zone['provider_enabled']??true)===false||!empty($zone['data_stale'])||!empty($zone['heating_demand_retained'])||($zone['connectivity']??null)!=='ONLINE'||self::demandLevel($zone['heating_demand']??null)===null)return null;
+        $raw=$zone['heating_demand_at']??null;
+        $provider=is_int($raw)?$raw:(is_string($raw)&&$raw!==''?strtotime($raw):false);
+        if($provider===false||$provider<=0||$provider>$now)return null;
+        $at=$zone['heating_demand_observed_at']??$provider;
+        return is_int($at)&&$at>0&&$at<=$now&&$at+$age>$now?$at:null;
     }
 
     /** Never carry forward control settings, connectivity or removed inventory. */
