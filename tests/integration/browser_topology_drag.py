@@ -24,13 +24,20 @@ with sync_playwright() as p:
         expect(tree.locator('.topo-tree-label').first).to_have_text('Building');expect(tree).to_contain_text('Unassigned devices (3)');expect(editor).to_contain_text('Tado-Cloud-API / Building ET0 / Kitchen / Smart Thermostat SU1')
         # Same base card metrics and colors as the real Devices tab, both themes.
         styles=page.evaluate('''()=>{const d=topologyDoc.devices[0],home={name:'Building ET0',id:'1'};const a=renderDeviceTile({...d,type:d.device_type},home);document.getElementById('device-list').append(a);const b=document.querySelector('#topology-editor .device-card');const fields=['backgroundColor','color','borderRadius','padding','gap','display','borderTopColor'];const style=e=>fields.map(k=>getComputedStyle(e)[k]);return [style(a),style(b)];}''');assert styles[0]==styles[1],styles
+        # Compare with the real design reference, not merely two equal device cards.
+        palette=page.evaluate('''()=>{const a=document.querySelector('#device-list .device-card'),b=document.querySelector('#topology-editor .device-card');const ref=document.createElement('article');ref.className='overview-item';document.getElementById('device-list').append(ref);const css=e=>getComputedStyle(e);const fields=['--bg','--panel','--ink','--muted','--line','--accent','--input'];const vars=e=>fields.map(k=>css(e).getPropertyValue(k).trim());const offline=renderDeviceTile({serial:'OFF1',type:'SU02',online:false},{name:'Reference home',id:'1'});document.getElementById('device-list').append(offline);const dashboard=document.createElement('article');dashboard.className='entity-tile zone-tile zone-satisfied';document.getElementById('inventory').append(dashboard);const provider=document.createElement('article');provider.className='provider-card';document.getElementById('provider-cards').append(provider);const audit=document.createElement('article');audit.className='audit-card';document.getElementById('audit').append(audit);const api=document.querySelector('#api .panel');return {root:vars(document.documentElement),a:vars(a),b:vars(b),bg:[a,b,offline,ref,dashboard,provider,audit,api].map(e=>css(e).backgroundColor),ink:[a,b,offline,ref,dashboard,provider,audit,api].map(e=>css(e).color),emblems:[a,b].map(e=>css(e.querySelector('.device-emblem')).backgroundColor),chips:[a,b].map(e=>css(e.querySelector('.device-card-status > span')).backgroundColor),status:css(offline.querySelector('.device-card-status > span')).color};}''');assert palette['a']==palette['b']==palette['root'],palette
+        assert len(set(palette['bg']))==len(set(palette['ink']))==1,palette
+        assert palette['bg'][0]==('rgb(255, 255, 255)' if theme=='light' else 'rgb(32, 41, 45)'),palette
+        assert len(set(palette['emblems']+palette['chips']))==1,palette
+        assert palette['status']!=palette['ink'][0],palette
+
         def label(text):return tree.locator('.topo-tree-label').filter(has_text=text)
         def exact(text):return tree.get_by_role('button',name=text,exact=True)
         def drag(src,dst):
             src.scroll_into_view_if_needed();dst.scroll_into_view_if_needed();src.scroll_into_view_if_needed()
             a=src.bounding_box();b=dst.bounding_box();assert a and b
             x=a['x']+a['width']/2;y=a['y']+a['height']/2;tx=b['x']+b['width']/2;ty=b['y']+b['height']/2
-            page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+8,y,steps=2);page.mouse.move(tx,ty,steps=10);page.mouse.up()
+            page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+8,y,steps=2);page.mouse.move(tx,ty,steps=10);page.mouse.up();page.wait_for_function('!topologyBusy')
         tile=editor.locator('.device-card').filter(has_text='Kitchen sensor')
         # Right tile heading -> actual tree label, not a synthetic drop event.
         drag(tile.locator('.topo-grip'),exact('Building'));expect(tree).to_contain_text('Unassigned devices (2)');assert writes[-1]['to']=='h'

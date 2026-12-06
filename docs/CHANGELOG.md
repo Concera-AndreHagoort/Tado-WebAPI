@@ -1,3 +1,9 @@
+# v0.5.33-dev
+
+- Restore the global theme palette for Devices and Topology cards in light and dark mode. Remove legacy fixed card colors and card-local theme overrides. Offline and low-battery states remain visible through status colors.
+- Add regression checks comparing actual computed device card colors with the Dashboard, Providers, Audit and API Explorer. Retain all v0.5.32 functionality.
+- No new database migration or launcher change.
+
 # v0.5.32-dev
 
 - Use pointer-based dragging with dedicated grips, hit-tested destinations, valid-target highlighting and viewport edge scrolling. Supports drag from device tiles and unassigned/assigned tree entries. Preserve keyboard and touch assignment selectors.

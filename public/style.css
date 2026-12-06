@@ -293,10 +293,10 @@ footer {
 .performance-kpi strong { font-size:1.1rem; overflow-wrap:anywhere; }
 .performance-warning { border-left:4px solid #d99b36; padding:10px; }
 /* Entity details and high-contrast offline status in both themes. */
-.zone-tile.zone-offline, [data-theme=light] .zone-tile.zone-offline, .device-card.device-offline {
+.zone-tile.zone-offline, [data-theme=light] .zone-tile.zone-offline {
     background: #a82432; color: #fff; border-color: #a82432;
 }
-.zone-offline .issue-text, .device-offline .issue-text { color: #fff; }
+.zone-offline .issue-text { color: #fff; }
 .entity-tile { cursor: pointer; }
 .entity-tile:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 #entity-dialog { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; width: min(900px, 94vw); max-height: 90dvh; overflow: auto; padding: 20px; }
@@ -323,8 +323,7 @@ nav { padding: 6px 0; margin-bottom: 12px; gap: 5px; }
 .zone-tile.zone-satisfied { background: #39716d; }
 .zone-tile.zone-off { background: #535b63; }
 .zone-tile.zone-unknown { background: #45535e; }
-.zone-tile.zone-offline, [data-theme=light] .zone-tile.zone-offline, .device-card.device-offline { background: #a82432; }
-.device-card:not(.device-offline) { background: #45535e; }
+.zone-tile.zone-offline, [data-theme=light] .zone-tile.zone-offline { background: #a82432; }
 .tile-heading, .tile-bottom, .tile-indicator { display: flex; align-items: center; gap: 5px; }
 .tile-heading, .tile-bottom { justify-content: space-between; }
 .tile-heading h3 { font-size: .85rem; margin: 0; overflow-wrap: anywhere; }
@@ -704,7 +703,7 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 #trend-legend .trend-trend_power_demand { color:#319d83; }
 
 /* Compact device cards: consistent spacing, readable bridge metadata and quiet status indicators. */
-.device-card, #device-list .device-card, #topology-editor .device-card { display:flex; flex-direction:column; gap:12px; border:1px solid var(--line); border-radius:14px; padding:16px; min-width:0; margin:0; color:#fff; }
+.device-card, #device-list .device-card, #topology-editor .device-card { display:flex; flex-direction:column; gap:12px; border:1px solid var(--line); border-radius:14px; padding:16px; min-width:0; margin:0; background:var(--panel); color:var(--ink); }
 .device-card-heading { align-items:center; gap:12px; }
 .device-emblem { display:grid; place-items:center; flex:0 0 42px; height:42px; border-radius:10px; background:var(--bg); color:var(--accent); }
 .device-emblem .status-icon { width:25px; height:25px; }
@@ -791,6 +790,5 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .topo-device-card{margin:0;}
 .topo-device-actions{border-top:1px solid var(--line);padding-top:8px;}
 
-.device-card {--ink:#f4f6f7;--muted:#d3dce0;--bg:#343f49;--line:#6a7881;--accent:#b4d5ca;--panel:#45535e;}
 .topo-device-tree-text{display:grid;min-width:0;flex:1;gap:.15rem;overflow-wrap:anywhere;}
 .topo-device-tree-text small{color:var(--muted);font-size:.68rem;}

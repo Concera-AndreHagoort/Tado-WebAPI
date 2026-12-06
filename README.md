@@ -1,3 +1,3 @@
-# Climate Gateway 0.5.32-dev
+# Climate Gateway 0.5.33-dev
 
-Full production/beta application release based on v0.5.31-dev. Pointer-based topology drag-and-drop, homes-first tree, full provider paths, shared device tiles, device type icons and verified Internet Bridge floor assignments. No new database migration. Optional GitHub publication launcher 1.2.0. See [upgrade guide](docs/UPGRADE-0.5.32.md) and VALIDATION.md. The Dashboard and CoCoS API continue to use provider inventory.
+Full production/beta application release based on v0.5.32-dev. Restore shared theme colors to Devices and Topology without changing the reference tabs or application behavior. No new database migration or launcher change. See [upgrade guide](docs/UPGRADE-0.5.33.md) and VALIDATION.md.
