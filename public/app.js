@@ -9,10 +9,10 @@ function climateApiPath(path) {
     return climateBasePath() + path;
 }
 const deploymentLabel = $('deployment-label');
-if (deploymentLabel) deploymentLabel.textContent = climateEnvironment() === 'beta' ? 'Beta · physical control disabled' : 'Production';
+if (deploymentLabel) deploymentLabel.textContent = climateEnvironment() === 'beta' ? 'Beta · CoCoS equipment control disabled' : 'Production';
 let topologyDoc=null, topologySelected=null, topologyBusy=false, topologySequence=0, topologyEffectiveSequence=0;
 let popupDevice=null;
-let popupRoom=null,roomList=[],roomListSequence=0,roomActionMessage='',roomConfigEditor=null;
+let popupRoom=null,roomList=[],roomListSequence=0,roomActionMessage='',roomConfigEditor=null,roomAdvancedHistory=false;
 let popupTopologyExpanded=false;
 const popupTopologyClosed=new Set();
 let topologyFilter='all',topologyClosed=new Set(),topologyDrag=null,topologyFullWidth=false;
@@ -651,7 +651,7 @@ function renderThermostat(panel, zone) {
             cancelTemperature('Enter a temperature from '+min+' to '+max+'°C in 0.1°C steps');
             return;
         }
-        mode='manual'; hasTemperature=true; temperature=Math.round(value*10)/10; change();
+        mode='manual'; if(room&&zone.manual_sync_only)override='permanent'; hasTemperature=true; temperature=Math.round(value*10)/10; change();
     }
     targetInput.onblur=commitTemperature;
     targetInput.onkeydown=event=>{
@@ -680,12 +680,12 @@ function renderThermostat(panel, zone) {
                 if(data.status!=='verified') {buttons.forEach(b=>b.disabled=true);targetInput.disabled=true;panel.dataset.controlLocked='true';return;}
                 delete panel.dataset.snapshot;
                 busy=false; draw();
-            } catch(e) {status.textContent=e.message+' — reopen room to check'; buttons.forEach(b=>b.disabled=true);targetInput.disabled=true;if(panel.contains(dial))panel.dataset.controlLocked='true';}
+            } catch(e) {if(room){roomActionMessage=e.message+' — setpoint not confirmed';busy=false;if(panel.contains(dial)){delete panel.dataset.editPending;delete panel.dataset.controlLocked;await loadRoomList(true);if(panel.contains(dial)){draw();status.textContent=roomActionMessage;}}}else{status.textContent=e.message+' — reopen room to check';buttons.forEach(b=>b.disabled=true);targetInput.disabled=true;if(panel.contains(dial))panel.dataset.controlLocked='true';}}
             finally { if (panel.contains(dial)) delete panel.dataset.editPending; }
         },1000);
     }
     panel.prepend(modes); panel.append(editHint,controls,overrides,timer,status);
-    status.textContent=room?(roomActionMessage||(!zone.enabled?'Configure and enable the room first':(!zone.physical_control_enabled?'Local room control · physical synchronization disabled':roomSyncMessage(zone.sync)))):(enabled?'Ready':'Read-only · Control not enabled or zone offline'); draw();
+    status.textContent=room?(roomActionMessage||(!zone.enabled?'Room demand disabled · setpoint can still be changed':(!(zone.thermostat_sync_enabled??zone.physical_control_enabled)?'Local room control · physical synchronization disabled':roomSyncMessage(zone.sync)))):(enabled?'Ready':'Read-only · Control not enabled or zone offline'); draw();
     const stats = node('div', '', 'dial-stats');
     for (const [name, label, value] of [['droplet','Humidity',reading(zone,'humidity','%')], ['demand','Demand',formatValue(zoneDemand(zone),'%')], [state === 'offline' ? 'wifi-off' : state === 'unknown' ? 'unknown' : 'wifi','Connection',zone.connectivity ?? 'Unknown']]) {
         const item = node('div'); item.append(name==='demand'?demandIcon(zoneDemand(zone)):icon(name,label), (label === 'Humidity' ? sensorReading(zone,'humidity','%','sensor-stat') : node('strong',value)), node('small',label)); stats.append(item);
@@ -1117,7 +1117,7 @@ let trendReport = null, trendKind = '', reportSequence = 0, reportPending = fals
 const trendVisible = {trend_temperature:true, trend_target:true, humidity:true, trend_demand:true, trend_power_demand:true, historical:true, band:true, audit:true, forecast:true};
 function drawTrendAudit(report,ctx,x,top,bottom,legend) {
     const list=$('trend-audit-events'); list.replaceChildren();
-    if (!canAudit() || !report.audit) return;
+    if (!canAudit() || !report.audit || (popupRoom&&!roomAdvancedHistory)) return;
     const button=node('button','Audit events','trend-audit'); button.title='Markers indicate observation time'; button.type='button';
     button.setAttribute('aria-pressed',String(trendVisible.audit));
     button.onclick=()=>{trendVisible.audit=!trendVisible.audit;drawPerformance(report,trendKind);}; legend.append(button);
@@ -1134,7 +1134,7 @@ const trendSeries = [['trend_temperature','Temperature','#7cb8e8'],['trend_targe
 let forecastHorizon=4;
 function drawPerformance(report, kind) {
     trendReport = report; trendKind = kind;
-    if (detailTab !== 'graphs') return;
+    if (detailTab !== 'graphs'&&!roomAdvancedHistory) return;
     const canvas = $('performance-chart'), ctx = canvas.getContext('2d');
     const width = Math.max(240, canvas.clientWidth), height = Math.max(240, canvas.clientHeight);
     const ratio = window.devicePixelRatio || 1;
@@ -1218,11 +1218,11 @@ function setTrendFull(on) {
     if(trendReport) requestAnimationFrame(()=>{if(trendReport)drawPerformance(trendReport,trendKind);});
 }
 $('trend-full').onclick=()=>setTrendFull(!$('entity-dialog').classList.contains('trend-fullscreen'));
-window.addEventListener('resize',()=>{if(trendReport&&$('entity-dialog').open&&detailTab==='graphs')drawPerformance(trendReport,trendKind);});
+window.addEventListener('resize',()=>{if(trendReport&&$('entity-dialog').open&&(detailTab==='graphs'||roomAdvancedHistory))drawPerformance(trendReport,trendKind);});
 function updateTrendPeriods(){for(const b of $('trend-periods').children)b.setAttribute('aria-pressed',String(b.dataset.minutes===$('performance-days').value));}
 for(const option of $('performance-days').options){const b=node('button',({15:'15m',30:'30m',60:'1h',360:'6h',720:'12h',1440:'24h',10080:'7d',43200:'30d'})[option.value]);b.type='button';b.dataset.minutes=option.value;b.onclick=()=>{$('performance-days').value=option.value;updateTrendPeriods();loadPerformance();};$('trend-periods').append(b);}
 updateTrendPeriods();
-setInterval(()=>{if(sessionActive&&!document.hidden&&$('entity-dialog').open&&detailTab==='graphs'&&!reportPending)loadPerformance();},60000);
+setInterval(()=>{if(sessionActive&&!document.hidden&&$('entity-dialog').open&&(detailTab==='graphs'||roomAdvancedHistory)&&!reportPending)loadPerformance();},60000);
 /** Fetch a tenant-scoped report with independently adjustable tolerances. */
 async function loadPerformance() {
     const current = generation;
@@ -1492,8 +1492,11 @@ function renderLinkedTopology(){
     const footer=node('div','','popup-topology-footer');const status=node('span','','linked-topology-status');status.setAttribute('role','status');footer.append(status,node('span','Live · 60s','muted'));panel.append(footer);
     list.scrollTop=listTop;const tree=available.querySelector('.popup-location-scroll');if(tree)tree.scrollTop=treeTop;
 }
+function restoreRoomWorkspace(){
+    roomAdvancedHistory=false;const dialog=$('entity-dialog'),report=$('performance');if(report.parentElement!==dialog)dialog.insertBefore(report,$('entity-audit'));dialog.classList.remove('room-advanced-workspace');$('entity-tabs').hidden=false;
+}
 function closeEntity() {
-    roomConfigEditor=null;
+    restoreRoomWorkspace();roomConfigEditor=null;
     popupRoom=null;roomActionMessage='';$('entity-room-config').hidden=true;$('entity-room-config').replaceChildren();
     popupDevice=null;$('entity-tile').hidden=true;$('entity-tile').replaceChildren();$('entity-device-picture').hidden=true;$('entity-device-picture').replaceChildren();$('entity-raw').hidden=true;$('entity-raw').replaceChildren();popupTopologyExpanded=false;popupTopologyClosed.clear();$('entity-connections').hidden=true;$('entity-connections').replaceChildren();$('entity-topology').hidden=true;$('entity-topology').replaceChildren();$('entity-device-name').hidden=true;$('entity-device-name').replaceChildren();
     detailRevision++;
@@ -2318,6 +2321,7 @@ async function finishBridgePairing(account,target){
 
 // Physical rooms are independent of provider zones. The existing dial, report renderer and dialog are reused.
 
+function roomSyncResults(sync,thermostats=[]){const box=node('div','','room-sync-results');for(const r of sync?.results||[]){const d=thermostats.find(x=>x.id===r.device_id||x.zone_id===r.zone_id);box.append(node('p',(d?.name||r.name||r.zone_id||r.device_id||'Thermostat')+' · '+(r.status==='verified'?'Synchronized':r.reason||'Not confirmed'),r.status==='verified'?'room-sync-ok':'field-help'));}return box;}
 function roomSyncMessage(sync){return ({verified:'Setpoint synchronized',not_required:'Room setpoint saved · no physical targets',not_requested:'Ready',physical_control_disabled:'Room setpoint saved · physical synchronization disabled',pending:'Physical synchronization pending',unconfirmed:'Setpoint saved · synchronization unconfirmed; demand withheld'})[sync?.status]||'Room configuration saved';}
 function roomModel(r){return {...r,room_control:true,connectivity:r.online?'ONLINE':'OFFLINE',temperature_at:r.observed_at,humidity_at:r.measurements?.humidity?.observed_at?new Date(r.measurements.humidity.observed_at*1000).toISOString():null,overlay_duration_seconds:r.timer_until?Math.max(0,r.timer_until-Date.now()/1000):null,overlay_type:r.mode==='TIMER'?'TIMER':r.mode==='MANUAL'?'MANUAL':null};}
 function renderRoomCards(){
@@ -2333,8 +2337,8 @@ function renderRoomCards(){
 }
 async function loadRoomList(force=false){
     const seq=++roomListSequence,current=generation;try{const {data}=await rawRequest('/api/v1/rooms');if(current!==generation||seq!==roomListSequence||!sessionActive)return false;
-        if(!Array.isArray(data.rooms))throw Error('Room inventory unavailable');roomList=data.rooms;renderRoomCards();$('room-status').textContent=data.environment==='beta'?'Beta · room demand for validation only; physical control disabled':'';
-        if(popupRoom){const r=roomList.find(x=>x.id===popupRoom.id);if(!r){closeEntity();return true;}popupRoom=r;if(detailTab==='control'&&(force||(!$('entity-control').dataset.editPending&&!$('entity-control').dataset.controlLocked))){if(force)$('entity-control').dataset.roomSignature='';renderPhysicalRoomControl(r);}}
+        if(!Array.isArray(data.rooms))throw Error('Room inventory unavailable');roomList=data.rooms;renderRoomCards();$('room-status').textContent=data.environment==='beta'?(data.thermostat_sync_enabled?'Beta · thermostat setpoint testing enabled; CoCoS equipment control disabled':'Beta · room demand for validation only; physical control disabled'):'';
+        if(popupRoom){const r=roomList.find(x=>x.id===popupRoom.id);if(!r){closeEntity();return true;}popupRoom=r;if(roomConfigEditor?.refresh)roomConfigEditor.refresh(r);if(detailTab==='control'&&(force||(!$('entity-control').dataset.editPending&&!$('entity-control').dataset.controlLocked))){if(force)$('entity-control').dataset.roomSignature='';renderPhysicalRoomControl(r);}}
         return true;
     }catch(e){if(current===generation&&seq===roomListSequence){$('room-status').textContent='Rooms unavailable: '+e.message;roomList=[];renderRoomCards();}return false;}
 }
@@ -2344,60 +2348,77 @@ function renderPhysicalRoomControl(r){
     if(r.air_quality!=null)panel.append(node('p','CO₂: '+r.air_quality+' ppm'));
     panel.append(node('p',r.demand_valid?'Calculated power demand: '+r.power_demand+'%':'Demand unavailable · '+(r.demand_reason||'unknown').replaceAll('_',' '),'field-help'));
     if(r.manual_sync_only)panel.append(node('p','Shelly targets support manual setpoints only. Remove the Shelly synchronization target to use Schedule, Timer or OFF; this does not change the local thermostat.','field-help'));
-    if(!r.physical_control_enabled)panel.append(node('p','Physical control disabled. Do not use this environment to drive live equipment.','field-help'));
+    if(!r.physical_control_enabled)panel.append(node('p',r.thermostat_sync_enabled?'Thermostat setpoint testing enabled. CoCoS equipment control remains disabled.':'Physical control disabled. Do not use this environment to drive live equipment.','field-help'));
+    if(r.sync?.results?.length)panel.append(roomSyncResults(r.sync));
+    if(r.thermostat_sync_enabled&&['unconfirmed','pending','physical_control_disabled'].includes(r.sync?.status)&&r.control_enabled&&r.mode==='MANUAL'){const retry=node('button','Retry synchronization','page-secondary');retry.onclick=async()=>{retry.disabled=true;panel.dataset.editPending='true';pendingWrites++;try{const {data}=await rawRequest('/api/v1/rooms/'+encodeURIComponent(r.id)+'/setpoint','PUT',{revision:r.revision,temperature:r.manual_target});roomActionMessage=roomSyncMessage(data.sync);await loadRoomList(true);}catch(e){if(retry.isConnected)retry.after(node('p',e.message,'field-help'));}finally{pendingWrites--;delete panel.dataset.editPending;retry.disabled=false;}};panel.append(retry);}
 }
 function openRoomPopup(r){
     if($('entity-dialog').open)closeEntity();popupRoom=r;roomActionMessage='';popupDevice=null;detailRevision++;$('performance-entity').value='';$('entity-title').textContent=r.name;$('entity-device-picture').hidden=true;$('entity-control').dataset.roomSignature='';$('entity-dialog').classList.add('zone-detail');$('entity-dialog').showModal();showRoomDetail('control');
 }
 function showRoomDetail(tab){
-    roomConfigEditor=null;
-    if(!['control','graphs','metrics','configuration'].includes(tab)||tab==='configuration'&&userRole!=='admin')tab='control';detailTab=tab;detailRevision++;$('entity-dialog').dataset.view=tab;$('entity-dialog').classList.toggle('control-view',tab==='control');
-    for(const b of document.querySelectorAll('[data-detail]')){b.hidden=!['control','graphs','metrics','configuration'].includes(b.dataset.detail)||b.dataset.detail==='configuration'&&userRole!=='admin';b.setAttribute('aria-pressed',String(b.dataset.detail===tab));if(b.dataset.detail==='control')b.textContent='Control';}
+    restoreRoomWorkspace();roomConfigEditor=null;
+    if(!['control','graphs','metrics','configuration'].includes(tab)||tab==='configuration'&&(!advanced||userRole!=='admin'))tab='control';detailTab=tab;detailRevision++;$('entity-dialog').dataset.view=tab;$('entity-dialog').classList.toggle('control-view',tab==='control');
+    for(const b of document.querySelectorAll('[data-detail]')){b.hidden=!['control','graphs','metrics','configuration'].includes(b.dataset.detail)||b.dataset.detail==='configuration'&&(!advanced||userRole!=='admin');b.setAttribute('aria-pressed',String(b.dataset.detail===tab));if(b.dataset.detail==='control')b.textContent='Control';}
     for(const id of ['entity-control','entity-room-config','entity-device-name','entity-topology','entity-connections','entity-tile','entity-raw','entity-audit','performance'])$(id).hidden=true;
     $('entity-config').hidden=true;$('report-note').hidden=true;$('performance-result').hidden=tab!=='metrics';$('trend-view').hidden=tab!=='graphs';$('trend-toolbar').hidden=!['graphs','metrics'].includes(tab);$('trend-full').hidden=tab!=='graphs';
     if(tab!=='graphs')setTrendFull(false);if(tab==='control'){$('entity-control').hidden=false;$('entity-control').dataset.roomSignature='';renderPhysicalRoomControl(popupRoom);}
-    if(tab==='configuration'){$('entity-room-config').hidden=false;void renderRoomConfiguration();}
+    if(tab==='configuration'){$('entity-dialog').classList.add('room-advanced-workspace');$('entity-tabs').hidden=true;$('entity-room-config').hidden=false;void renderRoomConfiguration();}
     if(['graphs','metrics'].includes(tab)){$('performance').hidden=false;trendReport=null;clearPerformanceChart();$('trend-legend').replaceChildren();$('trend-values').replaceChildren();$('trend-forecast-summary').hidden=true;$('performance-result').textContent='Loading…';void loadPerformance();}
 }
 async function renderRoomConfiguration(){
     const ref=popupRoom?.id,rev=detailRevision,current=generation,panel=$('entity-room-config');panel.replaceChildren(node('p','Loading configuration…','muted'));
     try{const {data}=await rawRequest('/api/v1/rooms/'+encodeURIComponent(ref)+'/configuration');if(current!==generation||rev!==detailRevision||popupRoom?.id!==ref)return;
         const s=JSON.parse(JSON.stringify(data.settings)),form=node('form','','room-settings-form');panel.replaceChildren(form);
-        const title=text=>form.append(node('h3',text,'detail-section-title separated'));
+        const heading=node('div','','room-workspace-heading'),headingText=node('div');headingText.append(node('h2','Room settings'),node('p','Configure room behavior, devices, and measurements.','muted'));heading.append(headingText);form.append(heading);
+        const layout=node('div','','room-workspace-layout'),locations=node('aside','','room-workspace-locations'),main=node('div','','room-workspace-main'),summary=node('aside','','room-workspace-summary');layout.append(locations,main,summary);form.append(layout);
+        locations.append(node('h3','Locations'));const tree=node('div','','room-workspace-tree');locations.append(tree);const groups=new Map();for(const r of [...roomList.filter(x=>x.id!==ref),popupRoom].filter(Boolean)){const hk=r.home_id||r.home||'',fk=r.floor_id||r.floor||'';if(!groups.has(hk))groups.set(hk,{name:r.home||'Home',floors:new Map()});const floors=groups.get(hk).floors;if(!floors.has(fk))floors.set(fk,{name:r.floor||'Floor',rooms:[]});floors.get(fk).rooms.push(r);}
+        for(const h of groups.values()){const home=node('details');home.open=true;home.append(node('summary',h.name));for(const f of h.floors.values()){const floor=node('details');floor.open=f.rooms.some(r=>r.id===ref);floor.append(node('summary',f.name));for(const r of f.rooms){const b=node('button',r.name,'page-secondary room-location');b.type='button';b.prepend(icon('door',''));b.setAttribute('aria-current',r.id===ref?'true':'false');b.onclick=()=>{if(r.id!==ref)void guardRoomConfiguration(()=>{popupRoom=r;$('entity-title').textContent=r.name;showRoomDetail('configuration');});};floor.append(b);}home.append(floor);}tree.append(home);}
+        const roomHead=node('div','','room-workspace-roomhead');roomHead.append(node('h2',popupRoom.name),node('p',[popupRoom.home,popupRoom.floor].filter(Boolean).join(' / '),'muted'));main.append(roomHead);
+        const metrics=node('div','','room-workspace-metrics');main.append(metrics);const nav=node('nav','','room-workspace-tabs');nav.setAttribute('aria-label','Room setup sections');main.append(nav);const cards=node('div','','room-workspace-cards');main.append(cards);const tabs=['Overview','Devices & sensors','Heating control','History','Advanced'];const sections=[];
+        const section=(title,desc,views)=>{const el=node('section','','room-workspace-card');const h=node('h3',title);h.prepend(icon(({'Quick settings':'settings','Demand calculation':'flame','Measurements':'thermometer','Synchronize room settings with':'link','Thermostat demand priority':'layers','Prediction and calculated demand':'gauge','History':'chart'})[title]||'settings',''));el.append(h);if(desc)el.append(node('p',desc,'field-help'));sections.push({el,views});cards.append(el);return el;};
+        const quick=section('Quick settings','Basic room settings and comfort limits.',['Overview','Heating control']);const demand=section('Demand calculation','How heating demand is determined.',['Overview','Heating control']);const sourcesCard=section('Measurements','Choose sources and how to combine their values.',['Overview','Devices & sensors']);const syncCard=section('Synchronize room settings with','Choose which thermostats receive this room’s setpoint.',['Overview','Devices & sensors']);const priorityCard=section('Thermostat demand priority','The first fresh reported demand wins. Calculated room demand stays independent.',['Heating control','Devices & sensors']);const predictionCard=section('Prediction and calculated demand','Advanced calculation and freshness settings.',['Advanced']);const historyCard=section('History','Detailed measurements, forecast and audit events.',['History']);historyCard.classList.add('room-workspace-history');
+        function selectTab(tab){for(const {el,views} of sections)el.hidden=!views.includes(tab);for(const b of nav.children)b.setAttribute('aria-pressed',String(b.textContent===tab));roomAdvancedHistory=tab==='History';const report=$('performance');if(roomAdvancedHistory){historyCard.append(report);report.hidden=false;$('trend-toolbar').hidden=false;$('trend-full').hidden=true;$('trend-view').hidden=false;$('performance-result').hidden=true;trendReport=null;clearPerformanceChart();void loadPerformance();}else{report.hidden=true;if(report.parentElement!==$('entity-dialog'))$('entity-dialog').insertBefore(report,$('entity-audit'));}}
+        for(const tab of tabs){const b=node('button',tab,'page-secondary');b.type='button';b.prepend(icon(({'Overview':'house','Devices & sensors':'monitor','Heating control':'flame','History':'chart','Advanced':'settings'})[tab],''));b.onclick=()=>selectTab(tab);nav.append(b);}
+        const meta=node('div','','room-setting-grid room-quick-meta');for(const [label,value] of [['Room name',popupRoom.name],['Floor',popupRoom.floor||'—']]){const l=node('div');l.append(node('small',label,'muted'),node('strong',value));meta.append(l);}quick.append(meta);const manage=node('button','Edit name or floor in Device Management','page-secondary');manage.type='button';manage.onclick=()=>void guardRoomConfiguration(async()=>{closeEntity();showPage('topology');if(!topologyDoc)await loadTopology();if(topologyDoc)topoSelect(ref);});quick.append(manage);
+        const preview=node('div','','room-workspace-preview'),thermostatSummary=node('div','','room-workspace-summary-list'),sensorSummary=node('div','','room-workspace-summary-list'),mini=node('div','','room-workspace-mini');summary.append(preview,node('h3','Assigned thermostats'),thermostatSummary,node('h3','Primary sensors'),sensorSummary,node('h3','Temperature (24h)'),mini);const syncResults=node('div');summary.append(syncResults);
+        function refreshSummary(r=popupRoom){for(const h of sourcesCard.querySelectorAll('summary[data-source-field]')){const f=h.dataset.sourceField;const selected=(data.available_sources[f]||[]).filter(c=>s.sources[f].includes(c.id));h.textContent=h.dataset.label+' · '+(selected.length===1?selected[0].name:s.sources[f].length+' selected')+' · '+s.aggregation[f];}metrics.replaceChildren();for(const [label,value,unit,glyph] of [['Temperature',r.temperature,'°C','thermometer'],[s.target_temperature!==r.manual_target?'Setpoint (draft)':'Setpoint',s.target_temperature,'°C','target'],['Humidity',r.humidity,'%','droplet'],[s.target_temperature!==r.manual_target?'Saved demand':'Demand',r.demand_valid?r.power_demand:null,'%','flame']]){const item=node('div','','room-workspace-metric');item.append(icon(glyph,''),node('small',label),node('strong',value==null?'—':Number(value).toFixed(unit==='°C'?1:0)+unit));metrics.append(item);}preview.replaceChildren(icon('door',''),node('h3',r.name),node('p',(r.floor||'')+' · '+Number(s.target_temperature).toFixed(1)+'°C','muted'));thermostatSummary.replaceChildren();for(const d of data.thermostats){const row=node('div','','room-summary-row');row.append(node('span',d.name),node('small',d.online===true?'Online':d.online===false?'Offline':'Unknown','muted'));thermostatSummary.append(row);}if(!data.thermostats.length)thermostatSummary.append(node('p','No thermostats assigned.','muted'));sensorSummary.replaceChildren();for(const [f,label] of [['temperature','Temperature'],['humidity','Humidity'],['air_quality','Air quality']]){const selected=(data.available_sources[f]||[]).filter(c=>s.sources[f].includes(c.id));const row=node('div','','room-summary-row');row.append(node('span',label),node('small',selected.map(c=>c.name).join(', ')||'Not selected','muted'));sensorSummary.append(row);}syncResults.replaceChildren(roomSyncResults(r.sync,data.thermostats));}
+        function miniChart(report){mini.replaceChildren();const pts=(report.points||[]).filter(p=>Number.isFinite(p.trend_temperature)&&Number.isFinite(p.at));if(pts.length<2){mini.append(node('p','Not enough temperature history yet.','muted'));return;}const lo=Math.floor(Math.min(...pts.map(p=>p.trend_temperature))-1),hi=Math.ceil(Math.max(...pts.map(p=>p.trend_temperature))+1),start=report.start,end=report.end;const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 250 120');svg.setAttribute('role','img');svg.setAttribute('aria-label','Actual temperature over the last 24 hours');for(let i=0;i<4;i++){const y=10+i*30,l=document.createElementNS(ns,'line');l.setAttribute('x1','26');l.setAttribute('x2','245');l.setAttribute('y1',y);l.setAttribute('y2',y);l.setAttribute('stroke','var(--line)');svg.append(l);const text=document.createElementNS(ns,'text');text.setAttribute('x','0');text.setAttribute('y',y+4);text.setAttribute('fill','var(--muted)');text.setAttribute('font-size','10');text.textContent=(hi-i*(hi-lo)/3).toFixed(1)+'°';svg.append(text);}let segment=[];const flush=()=>{if(segment.length<2){segment=[];return;}const line=document.createElementNS(ns,'polyline');line.setAttribute('points',segment.join(' '));line.setAttribute('fill','none');line.setAttribute('stroke','var(--accent)');line.setAttribute('stroke-width','2');svg.append(line);segment=[];};let previous=null;for(const p of pts){if(previous!==null&&p.at-previous>180)flush();segment.push((26+219*(p.at-start)/Math.max(1,end-start))+','+(10+90*(hi-p.trend_temperature)/(hi-lo)));previous=p.at;}flush();mini.append(svg,node('small','Last 24 hours · observed data','muted'));}
+        mini.append(node('p','Loading history…','muted'));void rawRequest('/api/v1/rooms/'+encodeURIComponent(ref)+'/history?minutes=1440').then(({data:report})=>{if(form.isConnected&&popupRoom?.id===ref)miniChart(report);}).catch(()=>{if(form.isConnected)mini.replaceChildren(node('p','History unavailable.','muted'));});
         const field=(parent,label,el)=>{const l=node('label',label);l.append(el);parent.append(l);return el;};
         const number=(parent,label,key,min,max,step=0.1)=>{const input=node('input');input.type='number';input.min=String(min);input.max=String(max);input.step=String(step);input.required=true;input.value=s[key];input.oninput=()=>{s[key]=input.valueAsNumber;};return field(parent,label,input);};
         const check=(parent,label,checked,change,disabled=false)=>{const l=node('label','','room-source-option'),input=node('input');input.type='checkbox';input.checked=checked;input.disabled=disabled;input.onchange=()=>change(input.checked);l.append(input,node('span',label));parent.append(l);};
-        title('Temperature control');check(form,'Enable calculated room demand',s.enabled,v=>s.enabled=v);
-        const grid=node('div','','room-setting-grid');form.append(grid);number(grid,'Temperature setpoint (°C)','target_temperature',5,25);number(grid,'Minimum comfort setpoint (°C)','comfort_minimum',5,25);number(grid,'Maximum setpoint (°C)','maximum_setpoint',5,25);number(grid,'Lower tolerance (°C)','lower_tolerance',0,5);number(grid,'Upper tolerance (°C)','upper_tolerance',0,5);number(grid,'Settling exclusion (minutes)','settling_minutes',0,1440,1);number(grid,'Maximum measurement age (seconds)','max_age_seconds',30,3600,1);
-        title('Synchronize room settings with');form.append(node('p','Select which assigned thermostats receive changes to this room setpoint. Selection is independent of measurement sources and demand priority. Tado thermostats in one zone share a command; Shelly supports manual setpoints only. Physical writes remain disabled in beta.','field-help'));
-        if(!data.thermostats.length)form.append(node('p','No eligible thermostat detected. Assign a thermostat to this physical room in Topology, then refresh its provider.','muted'));
-        for(const d of data.thermostats)check(form,d.name+' · '+d.zone_name+(d.control_supported?'':(' (unavailable for synchronization'+(d.control_reason?' — '+d.control_reason:'')+')')),s.setpoint_devices.includes(d.id),v=>s.setpoint_devices=v?[...s.setpoint_devices,d.id]:s.setpoint_devices.filter(x=>x!==d.id),!d.control_supported&&!s.setpoint_devices.includes(d.id));
-        for(const id of s.setpoint_devices.filter(id=>!data.thermostats.some(d=>d.id===id)))check(form,'Unavailable target · '+id,true,v=>{if(!v)s.setpoint_devices=s.setpoint_devices.filter(x=>x!==id);});
-        title('Measurement sources');for(const [f,label] of [['temperature','Temperature'],['humidity','Humidity'],['air_quality','Air quality (CO₂)']]){
-            const group=node('div','','room-setting-group');form.append(group);group.append(node('h4',label));const sources=data.available_sources[f]||[];
+        check(quick,'Enable calculated room demand',s.enabled,v=>s.enabled=v);
+        const grid=node('div','','room-inline-fields');quick.append(grid);number(grid,'Temperature setpoint (°C)','target_temperature',5,25);number(grid,'Minimum comfort setpoint (°C)','comfort_minimum',5,25);number(grid,'Maximum setpoint (°C)','maximum_setpoint',5,25);const tolerance=node('div','','room-inline-fields');demand.append(tolerance);number(tolerance,'Lower tolerance (°C)','lower_tolerance',0,5);number(tolerance,'Upper tolerance (°C)','upper_tolerance',0,5);number(tolerance,'Settling exclusion (minutes)','settling_minutes',0,1440,1);number(predictionCard,'Maximum measurement age (seconds)','max_age_seconds',30,3600,1);
+        syncCard.append(node('p',data.thermostat_sync_enabled?'Physical setpoint synchronization enabled.':'Physical synchronization disabled in this environment.','field-help'));syncCard.append(node('p','Tado zones share one command; Shelly supports manual setpoints only.','field-help'));
+        if(!data.thermostats.length)syncCard.append(node('p','No eligible thermostat detected. Assign a thermostat in Device Management.','muted'));
+        for(const d of data.thermostats)check(syncCard,d.name+' · '+d.zone_name+(d.control_supported?'':(' (unavailable for synchronization'+(d.control_reason?' — '+d.control_reason:'')+')')),s.setpoint_devices.includes(d.id),v=>s.setpoint_devices=v?[...s.setpoint_devices,d.id]:s.setpoint_devices.filter(x=>x!==d.id),!d.control_supported&&!s.setpoint_devices.includes(d.id));
+        for(const id of s.setpoint_devices.filter(id=>!data.thermostats.some(d=>d.id===id)))check(syncCard,'Unavailable target · '+id,true,v=>{if(!v)s.setpoint_devices=s.setpoint_devices.filter(x=>x!==id);});
+        for(const [f,label] of [['temperature','Temperature'],['humidity','Humidity'],['air_quality','Air quality (CO₂)']]){
+            const group=node('details','','room-setting-group room-source-group');sourcesCard.append(group);const groupHeading=node('summary',label);groupHeading.dataset.sourceField=f;groupHeading.dataset.label=label;group.append(groupHeading);const sources=data.available_sources[f]||[];
             for(const c of sources){const suffix=c.value==null?' · unavailable':' · '+c.value+(c.available?'':' (unavailable)');check(group,c.name+suffix,s.sources[f].includes(c.id),v=>{s.sources[f]=v?[...s.sources[f],c.id]:s.sources[f].filter(x=>x!==c.id);});}
             for(const id of s.sources[f].filter(id=>!sources.some(c=>c.id===id)))check(group,'Previously selected · unavailable ('+id+')',true,v=>{if(!v)s.sources[f]=s.sources[f].filter(x=>x!==id);});
             if(!sources.length&&!s.sources[f].length)group.append(node('p','No matching room sensors assigned.','muted'));
             const sel=node('select');sel.append(new Option('Average','average'),new Option('Highest','highest'),new Option('Latest measurement','latest'));sel.value=s.aggregation[f];sel.onchange=()=>s.aggregation[f]=sel.value;field(group,'Calculation method',sel);
         }
-        title('Thermostat demand priority');form.append(node('p','First fresh thermostat report wins. A valid 0% is not skipped. A Shelly on/off report is not a percentage. Calculated room demand remains independent.','field-help'));
-        const list=node('div','','room-priority-list');form.append(list);
+        priorityCard.append(node('p','A valid 0% is not skipped. A Shelly on/off report is not a percentage.','field-help'));
+        const list=node('div','','room-priority-list');priorityCard.append(list);
         function order(){list.replaceChildren();for(const [i,id] of s.priority.entries()){const row=node('div','','tile-order-row'),d=data.thermostats.find(x=>x.id===id);row.append(node('span',(i+1)+'. '+(d?d.name+' · '+d.zone_name:'Unavailable · '+id)));for(const [label,delta] of [['↑',-1],['↓',1]]){const b=node('button',label,'page-secondary');b.type='button';b.disabled=i+delta<0||i+delta>=s.priority.length;b.setAttribute('aria-label','Move '+(d?.name||id)+(delta<0?' up':' down'));b.onclick=()=>{[s.priority[i],s.priority[i+delta]]=[s.priority[i+delta],s.priority[i]];order();updateSaveState();};row.append(b);}const remove=node('button','×','page-secondary');remove.type='button';remove.setAttribute('aria-label','Remove '+(d?.name||id));remove.onclick=()=>{s.priority=s.priority.filter(x=>x!==id);order();updateSaveState();};row.append(remove);row.draggable=true;row.ondragstart=e=>e.dataTransfer.setData('text/plain',id);row.ondragover=e=>e.preventDefault();row.ondrop=e=>{e.preventDefault();if(roomConfigEditor?.saving())return;const from=s.priority.indexOf(e.dataTransfer.getData('text/plain'));if(from>=0){const moved=s.priority.splice(from,1)[0];s.priority.splice(i,0,moved);order();updateSaveState();}};list.append(row);}const add=node('select');add.append(new Option('Add thermostat…',''),...data.thermostats.filter(d=>!s.priority.includes(d.id)).map(d=>new Option(d.name+' · '+d.zone_name,d.id)));add.onchange=()=>{if(add.value){s.priority.push(add.value);order();updateSaveState();}};field(list,'Add to priority list',add);}
         order();
-        title('Prediction and calculated demand');const pred=s.prediction;check(form,'Enable forecasts',pred.enabled,v=>pred.enabled=v);check(form,'Enable calculated power demand',pred.demand_enabled,v=>pred.demand_enabled=v);check(form,'Use prediction in demand',pred.use_prediction,v=>pred.use_prediction=v);
-        const predGrid=node('div','','room-setting-grid');form.append(predGrid);for(const [key,label,min,max,step] of [['demand_band','Demand band (°C)',0.1,10,0.1],['prediction_horizon','Prediction horizon (hours)',1,4,1],['prediction_influence','Prediction influence (%)',0,100,1],['minimum_minutes','Minimum history (minutes)',5,360,1],['minimum_samples','Minimum samples',3,100,1],['window_minutes','Maximum history window (minutes)',15,360,1],['gap_minutes','Maximum gap (minutes)',1,120,1]]){const el=node('input');el.type='number';el.min=min;el.max=max;el.step=step;el.required=true;el.value=pred[key];el.oninput=()=>pred[key]=el.valueAsNumber;field(predGrid,label,el);}
+        const pred=s.prediction;check(predictionCard,'Enable forecasts',pred.enabled,v=>pred.enabled=v);check(predictionCard,'Enable calculated power demand',pred.demand_enabled,v=>pred.demand_enabled=v);check(predictionCard,'Use prediction in demand',pred.use_prediction,v=>pred.use_prediction=v);
+        const predGrid=node('div','','room-setting-grid');predictionCard.append(predGrid);for(const [key,label,min,max,step] of [['demand_band','Demand band (°C)',0.1,10,0.1],['prediction_horizon','Prediction horizon (hours)',1,4,1],['prediction_influence','Prediction influence (%)',0,100,1],['minimum_minutes','Minimum history (minutes)',5,360,1],['minimum_samples','Minimum samples',3,100,1],['window_minutes','Maximum history window (minutes)',15,360,1],['gap_minutes','Maximum gap (minutes)',1,120,1]]){const el=node('input');el.type='number';el.min=min;el.max=max;el.step=step;el.required=true;el.value=pred[key];el.oninput=()=>pred[key]=el.valueAsNumber;field(predGrid,label,el);}
         const footer=node('div','','room-save-footer'),feedback=createSaveFeedback(),save=node('button','Save room configuration','primary');save.type='submit';
-        footer.append(feedback.element,save);form.append(footer);
+        const cancel=node('button','Cancel','page-secondary');cancel.type='button';cancel.onclick=()=>void guardRoomConfiguration(()=>showRoomDetail('control'));footer.append(feedback.element,cancel,save);heading.append(footer);selectTab('Overview');refreshSummary();
         let saved=JSON.stringify(s),saving=false;
         const dirty=()=>JSON.stringify(s)!==saved;
         const active=()=>current===generation&&rev===detailRevision&&popupRoom?.id===ref&&form.isConnected;
-        roomConfigEditor={dirty,saving:()=>saving};
+        roomConfigEditor={dirty,saving:()=>saving,refresh:refreshSummary};
         function updateSaveState(){
             if(saving)return;
+            refreshSummary();
             save.disabled=!dirty();
             if(dirty())feedback.show('idle','Unsaved changes');else feedback.show('idle','No unsaved changes');
         }
-        form.addEventListener('input',updateSaveState);form.addEventListener('change',updateSaveState);updateSaveState();
+        form.addEventListener('invalid',e=>{const section=sections.find(x=>x.el.contains(e.target));if(section?.el.hidden)selectTab(section.views[0]);const details=e.target.closest('details');if(details)details.open=true;},true);form.addEventListener('input',updateSaveState);form.addEventListener('change',updateSaveState);updateSaveState();
         form.onsubmit=async e=>{
             e.preventDefault();if(saving||!dirty())return;
             saving=true;pendingWrites++;save.textContent='Saving…';form.setAttribute('aria-busy','true');
@@ -2409,10 +2430,10 @@ async function renderRoomConfiguration(){
                 const result=await rawRequest('/api/v1/rooms/'+encodeURIComponent(ref)+'/configuration','PUT',{...configuration,revision:data.revision});
                 if(!active())return;
                 if(!Number.isInteger(result.data?.revision)||result.data.revision<=data.revision)throw Error('The server did not confirm the new revision. Reload to verify.');
-                data.revision=result.data.revision;saved=JSON.stringify(s);confirmed=true;
+                data.revision=result.data.revision;if(result.data.settings)Object.assign(s,result.data.settings);saved=JSON.stringify(s);confirmed=true;
                 const sync=result.data.sync;roomActionMessage=sync?.status==='not_requested'?'No physical synchronization requested':roomSyncMessage(sync);
                 const warning=['pending','unconfirmed'].includes(sync?.status);
-                feedback.show(warning?'warning':'success','Settings saved successfully',roomActionMessage);
+                feedback.show(warning?'warning':'success','Settings saved successfully',roomActionMessage);syncResults.replaceChildren(roomSyncResults(sync,data.thermostats));
                 const refreshed=await loadRoomList(true);
                 if(active()&&!refreshed)feedback.show('warning','Settings saved successfully',roomActionMessage+' · Room refresh failed; refresh the dashboard to check current demand.');
             }catch(error){if(active())feedback.show(confirmed?'warning':'error',confirmed?'Settings saved successfully':'Save not confirmed',confirmed?'Room refresh failed: '+error.message:error.message+' — your edits are retained.');}

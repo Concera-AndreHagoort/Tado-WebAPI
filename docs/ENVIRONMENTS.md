@@ -30,3 +30,7 @@ A shared hostname remains one browser origin. Path and cookie names prevent acci
 MySQL named locks include a SHA-256 digest of environment, configured DSN and tenant. All code paths use the same helper and stay within MySQL's 64-character name limit.
 
 Beta always refuses physical heating writes at the API and Tado control layer, even when its configuration says physical control is enabled. Production preserves the existing explicit configuration policy. Device observations and historical data do not enable physical control. Separate databases, keys and runtime state are still required; do not activate duplicate copies of a live OAuth refresh token or physical HAP pairing in both environments.
+
+### Optional beta thermostat synchronization test
+
+By default beta cannot write to thermostats. An administrator may explicitly add `beta_room_setpoints => true` (PHP key: `'beta_room_setpoints'`) within the existing `physical_control` array in `/etc/climate-control/beta/config.php`. Keep `enabled` false. This authorizes only permanent manual room setpoints to selected, verified Tado/Shelly targets. It does NOT enable legacy control or CoCoS `actuation_allowed`. Use isolated test devices or coordinate with production; shared devices will physically change. Remove the flag or set it false after testing. No automatic enablement or deployment changes.

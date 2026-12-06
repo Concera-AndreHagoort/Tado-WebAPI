@@ -6,6 +6,7 @@ require_once __DIR__.'/Measurements.php';
 require_once __DIR__.'/ProviderConfig.php';
 require_once __DIR__.'/Environment.php';
 require_once __DIR__.'/HttpProvider.php';
+require_once __DIR__.'/Control.php';
 
 /** LAN collectors plus narrowly scoped, explicitly authorized room setpoint control. */
 final class LocalProviders
@@ -81,7 +82,7 @@ final class LocalProviders
     /** Only explicit room setpoint commands, no relay, schedule or enable changes. */
     public static function setShellyTarget(\PDO $db,string $tenant,string $account,string $expectedKey,int $component,float $target,array $config): void
     {
-        if(Environment::name()!=='production'||($config['physical_control']['enabled']??false)!==true)throw new \DomainException('Physical control disabled');
+        if(!Control::roomSetpointsEnabled($config))throw new \DomainException('Physical control disabled');
         if(!is_finite($target)||$target<5||$target>25||$component<0||$component>999)throw new \InvalidArgumentException('Invalid Shelly target');
         $lock='local:'.substr(hash('sha256',Environment::name().':'.$tenant.':'.$account),0,48);$q=$db->prepare('SELECT GET_LOCK(?,5)');$q->execute([$lock]);if(!$q->fetchColumn())throw new \DomainException('Shelly provider busy');
         try{
@@ -93,7 +94,7 @@ final class LocalProviders
             $key='thermostat:'.$component;if(isset($status[$key])&&is_array($status[$key]))$status[$key]+=$cfg;
             $cap=self::shellyThermostat($status);
             if(!$cap||$cap['component_id']!==$component||!$cap['control_supported']||($cfg['enable']??null)!==true||strtolower((string)($cfg['type']??'heating'))==='cooling'||($cfg['schedules']['enable']??false)===true)throw new \DomainException('Shelly thermostat not available for manual heating setpoint');
-            self::rpc($s,$ip,'Thermostat.SetConfig',['id'=>$component,'config'=>['target_C'=>$target]]);
+            if(!is_numeric($cfg['target_C']??null)||abs((float)$cfg['target_C']-$target)>0.01)self::rpc($s,$ip,'Thermostat.SetConfig',['id'=>$component,'config'=>['target_C'=>$target]]);
             $after=self::rpc($s,$ip,'Thermostat.GetConfig?id='.$component);
             if(!is_numeric($after['target_C']??null)||abs((float)$after['target_C']-$target)>0.01||($after['enable']??null)!==true)throw new \DomainException('Shelly setpoint verification failed');
         }finally{$db->prepare('SELECT RELEASE_LOCK(?)')->execute([$lock]);}

@@ -370,13 +370,13 @@ final class Tado
     }
 
     /** Execute one supported heating zone command under the provider lock. */
-    public function control(string $zone, string $user, array $body, array $context): array
+    public function control(string $zone, string $user, array $body, array $context, bool $roomSetpoint = false): array
     {
         require_once __DIR__ . '/Control.php';
         require_once __DIR__ . '/Audit.php';
         $overlay = Control::overlay($body);
         $config = require Environment::configFile();
-        if (!Control::enabled($config)) {
+        if (!Control::enabled($config) && !($roomSetpoint && Control::roomSetpointsEnabled($config) && ($body['mode']??null)==='manual' && ($body['override']??null)==='permanent')) {
             throw new \DomainException('Physical control disabled');
         }
         if (!preg_match('/^tado_gen1:([0-9]+):([0-9]+)$/D', $zone, $m)) throw new \InvalidArgumentException('Invalid zone');
@@ -422,8 +422,10 @@ final class Tado
             $after = null;
             $status = 'unconfirmed';
             try {
-                $this->api($base . '/overlay', $overlay === null ? 'DELETE' : 'PUT', $overlay);
-                $state = $this->api($base . '/state');
+                if (!$roomSetpoint || ($body['mode']??null)!=='manual' || ($body['override']??null)!=='permanent' || !Control::verified($overlay, $state)) {
+                    $this->api($base . '/overlay', $overlay === null ? 'DELETE' : 'PUT', $overlay);
+                    $state = $this->api($base . '/state');
+                }
                 $after = Audit::settings($state);
                 if ($after !== null && Control::verified($overlay, $state)) $status = 'verified';
                 foreach ($homes as &$home) {

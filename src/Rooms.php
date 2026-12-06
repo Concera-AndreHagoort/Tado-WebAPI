@@ -179,61 +179,72 @@ final class Rooms
     public static function physicalAllowed(array $config): bool {return Environment::name()==='production'&&($config['physical_control']['enabled']??false)===true&&Control::enabled($config);}
     public static function scheduleAvailable(array $r,array $s): bool {foreach($s['priority'] as $id){$d=$r['thermostats'][$id]??null;if($d&&($d['provider']??'tado')==='tado'&&$d['control_supported'])return true;}return false;}
     public static function lockName(string $tenant): string {return 'climate-room-'.substr(hash('sha256',Environment::name().':'.$tenant),0,40);}
+    /** Prepare the logical settings and resolve independently authorized target candidates before persistence. */
+    public static function prepareUpdate(array $r,array $previous,string $action,array $body,int $now): array {
+        $s=$previous;
+        $command=false;$override='permanent';$minutes=null;
+        if($action==='configuration'){
+            unset($body['revision']);if(isset($body['mode'])||array_key_exists('timer_until',$body))throw new \InvalidArgumentException('Use room mode endpoint');
+            $s=self::settings(array_replace($s,$body));
+            $targetChanged=$s['target_temperature']!==$previous['target_temperature'];
+            if($targetChanged){$s['mode']='manual';$s['timer_until']=null;}
+            $command=$targetChanged||$s['setpoint_devices']!==$previous['setpoint_devices']||($s['enabled']&&!$previous['enabled']);
+            if($command&&$s['mode']==='timer')throw new \InvalidArgumentException('End timer mode before changing control targets');
+        }else{
+            if(array_diff(array_keys($body),['revision','mode','temperature','override','minutes'])||($action==='setpoint'&&!array_key_exists('temperature',$body)))throw new \InvalidArgumentException('Invalid room command');
+            $mode=$action==='setpoint'?'manual':($body['mode']??null);if(!in_array($mode,['manual','off','schedule','timer'],true))throw new \InvalidArgumentException('Invalid room mode');
+            if(array_key_exists('temperature',$body))$s['target_temperature']=$body['temperature'];
+            $override=$body['override']??'permanent';if($mode==='manual'&&$override==='timer')$mode='timer';
+            if($mode==='manual'&&!in_array($override,['permanent','timer'],true))throw new \InvalidArgumentException('Use schedule mode to resume provider schedule');
+            if($mode==='timer'){$minutes=$body['minutes']??null;if(!is_int($minutes)||$minutes<15||$minutes>1440||$minutes%15!==0)throw new \InvalidArgumentException('Invalid timer duration');$s['timer_until']=$now+$minutes*60;}
+            $s['mode']=$mode;$s=self::settings($s);$command=true;
+        }
+        $manualCommand=$action!=='configuration'&&$s['mode']==='manual';
+        if(!$manualCommand)self::validateSelection($r,$s);
+        $targets=[];$unavailable=[];
+        foreach($s['setpoint_devices'] as $did){$d=$r['thermostats'][$did]??null;if(!$d||!$d['control_supported']){$unavailable[]=$did;continue;}$key=($d['provider']??'tado')==='shelly'?'shelly:'.$did:$d['zone_id'];$targets[$key]=$key;}
+        $targets=array_values($targets);
+        if($s['mode']!=='manual'&&array_filter($s['setpoint_devices'],static fn($did)=>($r['thermostats'][$did]['provider']??null)==='shelly'))throw new \InvalidArgumentException('Shelly synchronization supports manual setpoints only; remove the Shelly target to use other room modes');
+        if($s['mode']==='schedule'&&!self::scheduleAvailable($r,$s))throw new \InvalidArgumentException('Schedule mode requires an assigned Tado thermostat in the priority list');
+        if($s['mode']==='timer'&&$targets&&!self::scheduleAvailable($r,$s))throw new \InvalidArgumentException('Timer with synchronized thermostats requires a schedule source');
+        return ['settings'=>$s,'command'=>$command,'targets'=>$targets,'unavailable'=>$unavailable,'minutes'=>$minutes];
+    }
     /** Room writes are local; authorized physical sync follows provider-specific, verified command paths. */
     public static function update(\PDO $db,string $tenant,string $id,string $action,array $body,array $user,array $context,array $config): array {
         $lock=self::lockName($tenant);$q=$db->prepare('SELECT GET_LOCK(?,5)');$q->execute([$lock]);if((int)$q->fetchColumn()!==1)throw new AccountException(409,'Room settings busy; retry');
         try{
             $now=time();$rooms=self::context($db,$tenant,$now);if(!isset($rooms[$id]))throw new AccountException(404,'Room not found');$r=$rooms[$id];$old=self::stored(self::readSettings($db,$tenant),$id);$s=$old['settings'];
             if(($body['revision']??null)!==$old['revision'])throw new AccountException(409,'Room settings changed; reload');
-            $command=false;$override='permanent';$minutes=null;
-            if($action==='configuration'){
-                unset($body['revision']);if(isset($body['mode'])||array_key_exists('timer_until',$body))throw new \InvalidArgumentException('Use room mode endpoint');
-                $s=self::settings(array_replace($s,$body));
-                $command=$s['enabled']&&($s['target_temperature']!==$old['settings']['target_temperature']||$s['setpoint_devices']!==$old['settings']['setpoint_devices']||!$old['settings']['enabled']);
-                if($command&&$s['mode']==='timer')throw new \InvalidArgumentException('End timer mode before changing control targets');
-            }else{
-                if(!$s['enabled'])throw new \InvalidArgumentException('Enable and configure the room first');
-                if(array_diff(array_keys($body),['revision','mode','temperature','override','minutes'])||($action==='setpoint'&&!array_key_exists('temperature',$body)))throw new \InvalidArgumentException('Invalid room command');
-                $mode=$action==='setpoint'?'manual':($body['mode']??null);if(!in_array($mode,['manual','off','schedule','timer'],true))throw new \InvalidArgumentException('Invalid room mode');
-                if(array_key_exists('temperature',$body))$s['target_temperature']=$body['temperature'];
-                $override=$body['override']??'permanent';if($mode==='manual'&&$override==='timer')$mode='timer';
-                if($mode==='manual'&&!in_array($override,['permanent','timer'],true))throw new \InvalidArgumentException('Use schedule mode to resume provider schedule');
-                if($mode==='timer'){$minutes=$body['minutes']??null;if(!is_int($minutes)||$minutes<15||$minutes>1440||$minutes%15!==0)throw new \InvalidArgumentException('Invalid timer duration');$s['timer_until']=$now+$minutes*60;}
-                $s['mode']=$mode;$s=self::settings($s);$command=true;
-            }
-            self::validateSelection($r,$s);$targets=self::targets($r,$s);
-            if($s['mode']!=='manual'&&array_filter($targets,static fn($target)=>str_starts_with($target,'shelly:')))throw new \InvalidArgumentException('Shelly synchronization supports manual setpoints only; remove the Shelly target to use other room modes');
-            if($s['mode']==='schedule'&&!self::scheduleAvailable($r,$s))throw new \InvalidArgumentException('Schedule mode requires an assigned Tado thermostat in the priority list');
-            if($s['mode']==='timer'&&$targets&&!self::scheduleAvailable($r,$s))throw new \InvalidArgumentException('Timer with synchronized thermostats requires a schedule source');
-            $physical=self::physicalAllowed($config);$sync=$old['sync'];
-            if($command)$sync=['status'=>!$targets?'not_required':(!$physical?'physical_control_disabled':'pending'),'results'=>[]];
-            elseif(!$targets)$sync=['status'=>'not_required','results'=>[]];
+            $plan=self::prepareUpdate($r,$s,$action,$body,$now);$s=$plan['settings'];$command=$plan['command'];$targets=$plan['targets'];$unavailable=$plan['unavailable'];$minutes=$plan['minutes'];
+            $physical=self::physicalAllowed($config)||($s['mode']==='manual'&&Control::roomSetpointsEnabled($config));$sync=$old['sync'];
+            if($command)$sync=['status'=>!$s['setpoint_devices']?'not_required':(!$physical?'physical_control_disabled':($targets?'pending':'unconfirmed')),'results'=>array_map(static fn($did)=>['device_id'=>$did,'status'=>'unconfirmed','reason'=>'Target unavailable or ambiguous'],$unavailable)];
+            elseif(!$s['setpoint_devices'])$sync=['status'=>'not_required','results'=>[]];
             $rev=$old['revision']+1;
             $db->beginTransaction();try{
                 $db->prepare('INSERT INTO room_control_settings(tenant_id,room_id,revision,settings_json,sync_json) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE revision=VALUES(revision),settings_json=VALUES(settings_json),sync_json=VALUES(sync_json)')->execute([$tenant,$id,$rev,json_encode($s,JSON_THROW_ON_ERROR),json_encode($sync,JSON_THROW_ON_ERROR)]);
                 Audit::record($db,$tenant,'','room',$id,'room_settings','applied',$context,$old['settings'],$s);$db->commit();
             }catch(\Throwable $e){$db->rollBack();throw $e;}
             if($command&&$physical&&$targets){
-                $sync=['status'=>'verified','results'=>[]];
+                $sync['status']=$unavailable?'unconfirmed':'verified';
                 foreach($targets as $zid){try{
                     // Re-resolve the physical topology immediately before each write.
-                    $fresh=self::context($db,$tenant,time());if(!isset($fresh[$id])||!in_array($zid,self::targets($fresh[$id],$s),true))throw new \DomainException('Room assignment changed');
+                    $fresh=self::context($db,$tenant,time());$validTarget=false;foreach($s['setpoint_devices'] as $did){$d=$fresh[$id]['thermostats'][$did]??null;if($d&&$d['control_supported']&&(($d['provider']??'tado')==='shelly'?'shelly:'.$did:$d['zone_id'])===$zid)$validTarget=true;}if(!$validTarget)throw new \DomainException('Room assignment changed');
                     if(str_starts_with($zid,'shelly:')){$d=$fresh[$id]['thermostats'][substr($zid,7)];LocalProviders::setShellyTarget($db,$tenant,$d['account_id'],$d['device_key'],$d['component_id'],$s['target_temperature'],$config);$status='verified';}else{
                     $mode=$s['mode'];$cmd=['zone_id'=>$zid,'mode'=>$mode==='timer'?'manual':$mode];if(in_array($mode,['manual','timer'],true)){$cmd['temperature']=$s['target_temperature'];$cmd['override']=$mode==='timer'?'timer':'permanent';if($mode==='timer')$cmd['minutes']=$minutes;}
-                    $response=(new Tado($db,$tenant,Accounts::route($db,$tenant,$zid)))->control($zid,(string)$user['user_id'],$cmd,$context);$status=$response['status']==='verified'?'verified':'unconfirmed';}
+                    $response=(new Tado($db,$tenant,Accounts::route($db,$tenant,$zid)))->control($zid,(string)$user['user_id'],$cmd,$context,true);$status=$response['status']==='verified'?'verified':'unconfirmed';}
                 }catch(\Throwable $e){$status='unconfirmed';}
-                    $sync['results'][]=(str_starts_with($zid,'shelly:')?['device_id'=>substr($zid,7),'provider'=>'shelly']:['zone_id'=>$zid,'provider'=>'tado'])+['status'=>$status];if($status!=='verified')$sync['status']='unconfirmed';
+                    $names=[];foreach($s['setpoint_devices'] as $did){$d=$r['thermostats'][$did]??null;if($d&&(($d['provider']??'tado')==='shelly'?'shelly:'.$did:$d['zone_id'])===$zid)$names[]=$d['name'];}$sync['results'][]=(str_starts_with($zid,'shelly:')?['device_id'=>substr($zid,7),'provider'=>'shelly']:['zone_id'=>$zid,'provider'=>'tado'])+['status'=>$status,'name'=>implode(', ',$names)];if($status!=='verified')$sync['status']='unconfirmed';
                 }
                 $db->prepare('UPDATE room_control_settings SET sync_json=? WHERE tenant_id=? AND room_id=? AND revision=?')->execute([json_encode($sync,JSON_THROW_ON_ERROR),$tenant,$id,$rev]);
                 Audit::record($db,$tenant,'','room',$id,'room_sync',$sync['status'],$context,null,$sync);
             }
-            return ['revision'=>$rev,'settings'=>$s,'sync'=>$sync,'physical_control_enabled'=>$physical];
+            return ['revision'=>$rev,'settings'=>$s,'sync'=>$sync,'physical_control_enabled'=>self::physicalAllowed($config),'thermostat_sync_enabled'=>Control::roomSetpointsEnabled($config)];
         }finally{$db->prepare('SELECT RELEASE_LOCK(?)')->execute([$lock]);}
     }
     /** Called by the existing environment monitor, including local-only installations. No provider writes. */
     public static function record(\PDO $db,string $tenant,int $now): void {
         $at=$now;$insert=$db->prepare('INSERT INTO room_control_samples(tenant_id,room_id,observed_at,sample_json) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE observed_at=observed_at');
-        foreach(self::list($db,$tenant,$now) as $r){if(!$r['enabled'])continue;$sample=array_intersect_key($r,array_flip(['temperature','target_temperature','humidity','air_quality','power','heating_demand','power_demand','demand_valid','observed_at_unix','valid_until_unix','source_signature','temperature_forecast']));
+        foreach(self::list($db,$tenant,$now) as $r){if(!$r['enabled']&&$r['temperature']===null&&$r['humidity']===null&&$r['air_quality']===null)continue;$sample=array_intersect_key($r,array_flip(['temperature','target_temperature','humidity','air_quality','power','heating_demand','power_demand','demand_valid','observed_at_unix','valid_until_unix','source_signature','temperature_forecast']));
             // Store forecast history once per quarter-hour, not once per sample.
             if(intdiv($at,60)%15!==0)unset($sample['temperature_forecast']);$insert->execute([$tenant,$r['id'],$at,json_encode($sample,JSON_THROW_ON_ERROR)]);}
     }

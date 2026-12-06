@@ -16,6 +16,14 @@ final class Control
         return is_array($physical) && (!array_key_exists('enabled', $physical) || $physical['enabled'] === true);
     }
 
+    /** Beta opt-in is limited to explicit permanent room setpoints, never legacy or equipment control. */
+    public static function roomSetpointsEnabled(array $config): bool
+    {
+        return Environment::name() === 'beta'
+            ? ($config['physical_control']['beta_room_setpoints'] ?? false) === true
+            : (($config['physical_control']['enabled'] ?? false) === true && self::enabled($config));
+    }
+
     /** Only authorized roles may control supported heating zones. */
     public static function allowed(array $config, string $role, mixed $type): bool
     {

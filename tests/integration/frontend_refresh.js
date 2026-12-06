@@ -99,10 +99,12 @@ vm.runInContext("let generation=1, providerSequence=0, inventorySequence=0, home
     const legend={children:[],append(x){this.children.push(x);}};
     const lines=[];let allowed=true;
     const context=vm.createContext({$:()=>list,canAudit:()=>allowed,node:(tag,text)=>({tag,text,setAttribute(){}}),renderAuditEvent:event=>({id:event.id}),drawPerformance:()=>{},list,legend,ctx:{setLineDash(){},beginPath(){},moveTo(x,y){lines.push([x,y]);},lineTo(){},stroke(){}},report:{start:100,end:200,audit:{events:[{id:'1',observed_at:150},{id:'2',observed_at:99}],next_cursor:'1'}}});
-    vm.runInContext("let trendKind='zone',trendVisible={audit:true};"+section('function drawTrendAudit(', 'const trendSeries ='),context);
+    vm.runInContext("let trendKind='zone',trendVisible={audit:true},popupRoom=null,roomAdvancedHistory=false;"+section('function drawTrendAudit(', 'const trendSeries ='),context);
     vm.runInContext('drawTrendAudit(report,ctx,x=>x-100,0,20,legend)',context);
     assert.deepEqual(lines,[[50,0]]);assert(list.children.some(x=>x.id==='1'));assert(!list.children.some(x=>x.id==='2'));assert(list.children.some(x=>x.text?.includes('latest 100')));
     vm.runInContext('trendVisible.audit=false;drawTrendAudit(report,ctx,x=>x-100,0,20,legend)',context);assert.equal(list.children.length,0);
+    legend.children=[];vm.runInContext('popupRoom={id:1};trendVisible.audit=true;drawTrendAudit(report,ctx,x=>x-100,0,20,legend)',context);assert.equal(legend.children.length,0);assert.equal(list.children.length,0);
+    vm.runInContext('roomAdvancedHistory=true;drawTrendAudit(report,ctx,x=>x-100,0,20,legend)',context);assert(list.children.some(x=>x.id==='1'));
     allowed=false;legend.children=[];vm.runInContext('trendVisible.audit=true;drawTrendAudit(report,ctx,x=>x-100,0,20,legend)',context);assert.equal(legend.children.length,0);assert.equal(list.children.length,0);
     console.log('Trend audit marker, range, visibility and permission tests passed');
 })();

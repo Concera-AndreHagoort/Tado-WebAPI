@@ -248,7 +248,7 @@ try {
         $tenant=(string)$tenant;$now=time();$id=$roomMatch[1]??null;$action=$roomMatch[2]??null;
         $config=require Climate\Environment::configFile();$physical=Climate\Rooms::physicalAllowed($config);
         if($method==='GET'){
-            if($action==='configuration')reply(Climate\Rooms::configuration($db,$tenant,$id,$now));
+            if($action==='configuration')reply(Climate\Rooms::configuration($db,$tenant,$id,$now)+['thermostat_sync_enabled'=>Climate\Control::roomSetpointsEnabled($config)]);
             if($action==='history'){
                 $minutes=$_GET['minutes']??'1440';if(!in_array($minutes,['15','30','60','360','720','1440','10080','43200'],true))fail(422,'Invalid reporting period');
                 $start=$now-(int)$minutes*60;$report=Climate\Rooms::history($db,$tenant,$id,$start,$now);
@@ -257,10 +257,10 @@ try {
             }
             if(!in_array($action,[null,'demand'],true))fail(405,'Method not allowed');
             $rooms=Climate\Rooms::list($db,$tenant,$now,$id);
-            foreach($rooms as &$room){$room['physical_control_enabled']=$physical;$room['actuation_allowed']=$physical&&$room['demand_valid']&&in_array($room['sync']['status']??'',['not_required','verified'],true);$room['control_enabled']=$room['enabled']&&in_array($user['role'],['admin','operator'],true);}unset($room);
-            if($id===null)reply(['rooms'=>$rooms,'calculated_at'=>$now,'environment'=>$environment,'physical_control_enabled'=>$physical]);
+            foreach($rooms as &$room){$room['physical_control_enabled']=$physical;$room['actuation_allowed']=$physical&&$room['demand_valid']&&in_array($room['sync']['status']??'',['not_required','verified'],true);$room['control_enabled']=in_array($user['role'],['admin','operator'],true);$room['thermostat_sync_enabled']=Climate\Control::roomSetpointsEnabled($config);}unset($room);
+            if($id===null)reply(['rooms'=>$rooms,'calculated_at'=>$now,'environment'=>$environment,'physical_control_enabled'=>$physical,'thermostat_sync_enabled'=>Climate\Control::roomSetpointsEnabled($config)]);
             if(!$rooms)fail(404,'Room not found');
-            if($action==='demand')reply(array_intersect_key($rooms[0],array_flip(['id','mode','power','heating_demand','heating_demand_source','heating_demand_at','thermostat_output','power_demand','predicted_power_demand','power_demand_details','demand_valid','demand_reason','observed_at','observed_at_unix','valid_until','valid_until_unix','calculated_at','physical_control_enabled','actuation_allowed','sync'])));
+            if($action==='demand')reply(array_intersect_key($rooms[0],array_flip(['id','mode','power','heating_demand','heating_demand_source','heating_demand_at','thermostat_output','power_demand','predicted_power_demand','power_demand_details','demand_valid','demand_reason','observed_at','observed_at_unix','valid_until','valid_until_unix','calculated_at','physical_control_enabled','thermostat_sync_enabled','actuation_allowed','sync'])));
             reply($rooms[0]);
         }
         if($method!=='PUT'||!in_array($action,['configuration','setpoint','mode'],true))fail(405,'Method not allowed');
@@ -636,7 +636,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.47-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.47.1-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\AccountException $e) {

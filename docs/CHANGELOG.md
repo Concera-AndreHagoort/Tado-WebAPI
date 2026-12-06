@@ -1,3 +1,8 @@
+# v0.5.47.1-dev
+
+- Advanced room workspace with grouped settings, location navigation, current measurements, source and thermostat controls, real history preview and separate advanced History with audit events. Retain the normal room Control and Trend popups without event overlays.
+- Allow logical room setpoint changes independently of demand enablement; verify each selected Tado/Shelly target, retain local changes on unavailable targets, and permit explicit beta manual thermostat-setpoint testing without enabling CoCoS actuation. Schema 021 unchanged.
+
 # v0.5.47-dev
 
 - Merge Devices and Topology into Device Management with provider-independent online/offline/low-battery/unassigned counts, explicit unknown status, measurement channels, combined search and type/provider/assignment/connectivity filters, persisted provider collapse and full-width view. Reuse the physical inventory, drag-and-drop assignments and shared device popup; open Room control directly from a selected room.
