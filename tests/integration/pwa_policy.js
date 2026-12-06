@@ -6,10 +6,13 @@ const path = require('node:path');
 const root = path.join(__dirname,'../../public');
 const manifest = JSON.parse(fs.readFileSync(path.join(root,'manifest.webmanifest'),'utf8'));
 assert.equal(manifest.display,'standalone');
-assert.equal(manifest.start_url,'/');
-assert.equal(manifest.scope,'/');
+// The static fallback derives identity from start_url in each deployment.
+// The PHP manifest supplies explicit environment-specific IDs (HTTP-tested).
+assert.equal(manifest.id,undefined);
+assert.equal(manifest.start_url,'./');
+assert.equal(manifest.scope,'./');
 for(const icon of manifest.icons){
-    const png=fs.readFileSync(path.join(root,icon.src.slice(1)));
+    const png=fs.readFileSync(path.join(root,icon.src));
     const [w,h]=icon.sizes.split('x').map(Number);
     assert.equal(png.readUInt32BE(16),w);assert.equal(png.readUInt32BE(20),h);
 }

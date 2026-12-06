@@ -3,12 +3,14 @@
 declare(strict_types=1);
 namespace Climate;
 
+require_once __DIR__ . '/Environment.php';
+
 /** Reconcile legacy associations without changing physical HomeKit pairings. */
 final class HapProviders
 {
     private static function lock(\PDO $db,string $tenant,callable $work): mixed
     {
-        $name='cg-tado-'.$tenant;
+        $name=Environment::lockName($tenant);
         $q=$db->prepare('SELECT GET_LOCK(?,5)'); $q->execute([$name]);
         if (!$q->fetchColumn()) throw new \DomainException('Provider busy');
         try { return $work(); }
@@ -66,7 +68,7 @@ final class HapProviders
             $reason=Accounts::removalBlocker($row,$now);
             if ($reason !== null) throw new \DomainException($reason);
             // Fail closed if local credentials cannot be checked on a HAP installation.
-            if (is_dir('/var/lib/climate-gateway/hap') || is_file('/etc/systemd/system/climate-gateway-hap.service') || file_exists('/run/climate-gateway-hap/control.sock')) {
+            if (is_dir(Environment::hapState()) || is_file(Environment::hapUnitFile()) || file_exists(Environment::hapSocket())) {
                 foreach (Hap::call($tenant,'0',['action'=>'accounts']) as $b) if ((string)$b['account_id']===$id) throw new \DomainException('Provider has a local pairing');
             }
             $q=$db->prepare("DELETE FROM provider_accounts WHERE tenant_id=? AND account_id=? AND account_id<>1 AND (token_box IS NULL OR OCTET_LENGTH(token_box)=0) AND (pending_box IS NULL OR OCTET_LENGTH(pending_box)=0 OR pending_until<=?) AND connection_type='cloud' AND hap_bridge_id IS NULL");

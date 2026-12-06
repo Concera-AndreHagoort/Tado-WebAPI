@@ -8,7 +8,7 @@ try {
     if ($db->query('SHOW FULL TABLES')->fetch()) throw new RuntimeException('Database is not empty. Refusing fresh initialization.');
     $files = glob(__DIR__.'/../../migrations/*.sql');
     sort($files, SORT_STRING);
-    if (count($files) !== 15) throw new RuntimeException('Unexpected migration inventory.');
+    if (count($files) !== 16) throw new RuntimeException('Unexpected migration inventory.');
     foreach ($files as $i => $file) {
         if (basename($file) !== sprintf('%03d.sql', $i+1)) throw new RuntimeException('Migration sequence gap.');
         foreach (explode(';', file_get_contents($file)) as $sql) {

@@ -3,6 +3,8 @@
 declare(strict_types=1);
 namespace Climate;
 
+require_once __DIR__ . '/Environment.php';
+
 use lbuchs\WebAuthn\WebAuthn;
 use lbuchs\WebAuthn\CBOR\CborDecoder;
 use lbuchs\WebAuthn\Binary\ByteBuffer;
@@ -10,7 +12,8 @@ use lbuchs\WebAuthn\Binary\ByteBuffer;
 /** Optional WebAuthn integration. Cryptographic verification is delegated to the pinned library. */
 final class Passkeys
 {
-    public const COOKIE='__Host-climate_passkey';
+    public const COOKIE='__Host-climate_passkey'; // Legacy name.
+    public static function cookieName(): string { return Environment::cookieName('passkey'); }
     public const AUTOLOAD='/var/lib/climate-gateway/passkeys/vendor/autoload.php';
 
     /** Use one explicit HTTPS origin and its exact DNS hostname as the RP ID. */
@@ -29,10 +32,10 @@ final class Passkeys
         if(!is_array($p)||($p['enabled']??false)!==true)return null;
         $settings=self::origin($p['origin']??null);
         if(!$settings||($server['HTTPS']??'')!=='on'||'https://'.($server['HTTP_HOST']??'')!==$settings['origin'])return null;
-        if(!is_readable(self::AUTOLOAD)||!extension_loaded('openssl'))return null;
-        if(PHP_SAPI!=='cli'&&(is_writable(self::AUTOLOAD)||is_writable(dirname(self::AUTOLOAD))))return null;
+        if(!is_readable(Environment::passkeyAutoload())||!extension_loaded('openssl'))return null;
+        if(PHP_SAPI!=='cli'&&(is_writable(Environment::passkeyAutoload())||is_writable(dirname(Environment::passkeyAutoload()))))return null;
         // The vendor tree is provisioned by the administrator, outside the document root.
-        require_once self::AUTOLOAD;
+        require_once Environment::passkeyAutoload();
         return class_exists(WebAuthn::class)&&class_exists(CborDecoder::class)?$settings:null;
     }
 
@@ -84,12 +87,12 @@ final class Passkeys
 
     private static function challengeCookie(string $token,int $expires): void
     {
-        setcookie(self::COOKIE,$token,['expires'=>$expires,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
+        setcookie(self::cookieName(),$token,['expires'=>$expires,'path'=>Environment::cookiePath(),'secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
     }
 
     private static function challengeToken(): string
     {
-        $token=$_COOKIE[self::COOKIE]??'';
+        $token=$_COOKIE[self::cookieName()]??'';
         return is_string($token)&&preg_match('/^[a-f0-9]{64}$/D',$token)?$token:'';
     }
 

@@ -1,0 +1,47 @@
+"""Pointer-based drag tests over real DOM child controls; PHP model backs each write."""
+from browser_fixture import application_html
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+import os,json,subprocess
+root=Path(__file__).resolve().parents[2]/'public'
+php='require '+json.dumps(str(root.parent/'src/Topology.php'))+';$d=json_decode(stream_get_contents(STDIN),true);$doc=$d["doc"];if(isset($d["body"])){$doc=Climate\\TopologyLayout::change($doc,$d["body"],$d["devices"],[]);$doc["revision"]++;}echo json_encode(["doc"=>$doc,"view"=>Climate\\TopologyLayout::view($doc,$d["devices"],[])],JSON_THROW_ON_ERROR);'
+def n(id,type,name,parent):return dict(id=id,type=type,name=name,parent=parent,source=None)
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.environ.get('CLIMATE_CHROMIUM_BIN','/usr/bin/chromium'),headless=True,args=['--no-sandbox'])
+    for theme in ['light','dark']:
+        page=browser.new_page(viewport={'width':1440,'height':1200});errors=[];page.on('pageerror',lambda e: errors.append(str(e)))
+        data={'doc':{'revision':0,'nodes':[n('h','home','Building',None),n('f','floor','ET0','h'),n('g','floor','ET1','h'),n('r','room','Kitchen','f'),n('s','room','Living','g')],'links':[]},'devices':[{'serial':'SU1','name':'Kitchen sensor','device_type':'SU02','cloud':True,'hap':False,'online':True,'battery':'NORMAL','battery_powered':True,'provider_paths':['Tado-Cloud-API / Building ET0 / Kitchen / Smart Thermostat SU1']},{'serial':'IB1','name':'Bridge','device_type':'IB01','cloud':True,'hap':False,'online':True,'provider_paths':['Tado-Cloud-API / Building ET0 / Internet Bridge IB1']},{'serial':'VA1','name':'Valve','device_type':'VA02','cloud':True,'hap':False,'online':True,'provider_paths':['Tado-Cloud-API / Building ET1 / Living / Radiator Thermostat VA1']}]}
+        writes=[]
+        def fixture(body=None):
+            args={**data}
+            if body is not None:
+                assert body['revision']==data['doc']['revision'];writes.append(body);args['body']=body
+            result=json.loads(subprocess.run(['php','-r',php],input=json.dumps(args),capture_output=True,text=True,check=True).stdout);data['doc']=result['doc'];return result['view']
+        page.expose_function('fixtureTopology',fixture)
+        page.set_content(application_html(root));page.add_style_tag(content=(root/'style.css').read_text());page.evaluate("() => {window.fetch=async()=>({ok:false,status:401,json:async()=>({title:'fixture'})});}");page.add_script_tag(content=(root/'app.js').read_text())
+        page.evaluate('''async theme=>{document.documentElement.dataset.theme=theme;advanced=true;userRole='admin';sessionActive=true;authUI(true);applyMode();rawRequest=async(path,method='GET',body)=>({data:await window.fixtureTopology(method==='POST'?body:null)});showPage('topology');await loadTopology();}''',theme)
+        tree=page.locator('#topology-tree');editor=page.locator('#topology-editor')
+        expect(tree.locator('.topo-tree-label').first).to_have_text('Building');expect(tree).to_contain_text('Unassigned devices (3)');expect(editor).to_contain_text('Tado-Cloud-API / Building ET0 / Kitchen / Smart Thermostat SU1')
+        # Same base card metrics and colors as the real Devices tab, both themes.
+        styles=page.evaluate('''()=>{const d=topologyDoc.devices[0],home={name:'Building ET0',id:'1'};const a=renderDeviceTile({...d,type:d.device_type},home);document.getElementById('device-list').append(a);const b=document.querySelector('#topology-editor .device-card');const fields=['backgroundColor','color','borderRadius','padding','gap','display','borderTopColor'];const style=e=>fields.map(k=>getComputedStyle(e)[k]);return [style(a),style(b)];}''');assert styles[0]==styles[1],styles
+        def label(text):return tree.locator('.topo-tree-label').filter(has_text=text)
+        def exact(text):return tree.get_by_role('button',name=text,exact=True)
+        def drag(src,dst):
+            src.scroll_into_view_if_needed();dst.scroll_into_view_if_needed();src.scroll_into_view_if_needed()
+            a=src.bounding_box();b=dst.bounding_box();assert a and b
+            x=a['x']+a['width']/2;y=a['y']+a['height']/2;tx=b['x']+b['width']/2;ty=b['y']+b['height']/2
+            page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+8,y,steps=2);page.mouse.move(tx,ty,steps=10);page.mouse.up()
+        tile=editor.locator('.device-card').filter(has_text='Kitchen sensor')
+        # Right tile heading -> actual tree label, not a synthetic drop event.
+        drag(tile.locator('.topo-grip'),exact('Building'));expect(tree).to_contain_text('Unassigned devices (2)');assert writes[-1]['to']=='h'
+        # Ordinary device cannot be dropped onto floor.
+        valve=label('Valve · Radiator Thermostat VA1');count=len(writes);drag(valve.locator('.topo-grip'),exact('ET1'));assert len(writes)==count
+        # Unassigned tree grip -> room label; then moving existing assignment -> other room.
+        drag(valve.locator('.topo-grip'),exact('Kitchen'));expect(tree).to_contain_text('Unassigned devices (1)');assert writes[-1]['to']=='r'
+        drag(label('Valve · Radiator Thermostat VA1').locator('.topo-grip'),exact('Living'));expect(page.locator('#topology-status')).to_contain_text('Saved');assert writes[-1]['from']=='r' and writes[-1]['to']=='s'
+        # Internet Bridge allowed on floor, then accessible removal in its floor panel.
+        drag(label('Bridge · Internet Bridge IB1').locator('.topo-grip'),exact('ET0'));expect(tree).to_contain_text('Unassigned devices (0)');assert writes[-1]['to']=='f'
+        exact('ET0').click();expect(editor).to_contain_text('Assigned Internet Bridges');expect(editor.locator('.device-card')).to_have_count(1);editor.get_by_role('button',name='Unassign',exact=True).click();expect(tree).to_contain_text('Unassigned devices (1)')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1');assert not errors,errors
+        print(f'Pointer drag, shared styling, paths and bridge-only floors passed ({theme})');page.close()
+    browser.close()

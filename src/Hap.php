@@ -2,12 +2,14 @@
 declare(strict_types=1);
 namespace Climate;
 
+require_once __DIR__ . '/Environment.php';
+
 /** Optional local HAP transport, restricted to authorized provider accounts. */
 final class Hap
 {
     public static function call(string $tenant, string $account, array $body): array
     {
-        $socket = @stream_socket_client('unix:///run/climate-gateway-hap/control.sock', $errno, $error, 2);
+        $socket = @stream_socket_client('unix://' . Environment::hapSocket(), $errno, $error, 2);
         if (!$socket) throw new \DomainException('Local HAP component is not installed or running');
         try {
             stream_set_timeout($socket, 55);

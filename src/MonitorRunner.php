@@ -20,6 +20,12 @@ final class MonitorRunner
             'Tado request limit reached; cloud requests paused until the next UTC day',
             'Tado returned incomplete home inventory', 'Tado returned an invalid home identifier',
             'Tado returned incomplete room or device inventory', 'Tado returned an invalid room',
+            'Tado returned no homes; previous inventory retained',
+            'Tado returned invalid or duplicate home identifiers; previous inventory retained',
+            'Tado returned no zones or devices; previous inventory retained',
+            'Tado omitted a previously populated home; previous inventory retained',
+            'Tado returned empty zones for a previously populated home; previous inventory retained',
+            'Tado returned empty devices for a previously populated home; previous inventory retained',
         ], true) || preg_match('/^Tado API returned HTTP [1-5][0-9]{2}$/D', $message))) {
             return $message;
         }
@@ -56,7 +62,7 @@ final class MonitorRunner
                 continue;
             }
             $file = $stateDir === null ? null : "$stateDir/$tenant-$id.retry";
-            if (($account['quota_day'] ?? null) === gmdate('Y-m-d', $now) && (int)($account['quota_used'] ?? 0) >= $limit) {
+            if ((int)($account['rate_limited_until']??0)>$now || (($account['quota_day'] ?? null) === gmdate('Y-m-d', $now) && (int)($account['quota_used'] ?? 0) >= (int)($account['daily_request_limit']??$limit))) {
                 self::transition($stateDir,"$tenant-$id","WARNING: Monitoring deferred for $label: daily request budget exhausted",$log);
                 $deferred++;
                 continue;

@@ -9,8 +9,15 @@ from aiohomekit.controller import Controller
 from aiohomekit.zeroconf import ZeroconfServiceListener
 from zeroconf.asyncio import AsyncZeroconf, AsyncServiceBrowser
 
-ROOT = Path(os.environ.get('STATE_DIRECTORY', '/var/lib/climate-gateway/hap'))
-SOCKET = Path('/run/climate-gateway-hap/control.sock')
+ENVIRONMENT = os.environ.get('CLIMATE_ENVIRONMENT', '')
+if ENVIRONMENT not in ('', 'production', 'beta'):
+    raise RuntimeError('Invalid deployment environment')
+DEFAULT_ROOT = f'/var/lib/climate-control/{ENVIRONMENT}/hap' if ENVIRONMENT else '/var/lib/climate-gateway/hap'
+DEFAULT_SOCKET = f'/run/climate-control-{ENVIRONMENT}-hap/control.sock' if ENVIRONMENT else '/run/climate-gateway-hap/control.sock'
+ROOT = Path(os.environ.get('CLIMATE_HAP_STATE') or os.environ.get('STATE_DIRECTORY') or DEFAULT_ROOT)
+SOCKET = Path(os.environ.get('CLIMATE_HAP_SOCKET') or DEFAULT_SOCKET)
+if not ROOT.is_absolute() or not SOCKET.is_absolute():
+    raise RuntimeError('HAP deployment paths must be absolute')
 
 async def main():
     os.umask(0o077)

@@ -3,12 +3,15 @@
 declare(strict_types=1);
 namespace Climate;
 
+require_once __DIR__ . '/Environment.php';
+
 /** Validate provider-independent heating commands and translate to tado overlays. */
 final class Control
 {
     /** Physical writes are enabled unless explicitly disabled; invalid flags fail closed. */
     public static function enabled(array $config): bool
     {
+        if (Environment::name() === 'beta') return false;
         $physical = $config['physical_control'] ?? [];
         return is_array($physical) && (!array_key_exists('enabled', $physical) || $physical['enabled'] === true);
     }

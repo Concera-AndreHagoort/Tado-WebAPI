@@ -1,14 +1,15 @@
 """Render actual app assets with deterministic simulated API data (no hardware writes)."""
+from browser_fixture import application_html
 from pathlib import Path
 import os
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[2]/'public'
 output=Path(os.environ.get('SCREENSHOT_DIR','/tmp/cg054-previews'));output.mkdir(parents=True,exist_ok=True)
 with sync_playwright() as p:
- browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+ browser=p.chromium.launch(executable_path=os.environ.get('CLIMATE_CHROMIUM_BIN','/usr/bin/chromium'),headless=True,args=['--no-sandbox'])
  for theme,width,height in [('dark',1280,1200),('light',1280,1200),('dark',390,844)]:
   page=browser.new_page(viewport={'width':width,'height':height});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-  page.set_content((root/'app.html').read_text().replace('<link href="/style.css?v=0.5.28-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.28-dev">','<script>').replace('<script src="/pwa.js?v=0.5.28-dev" defer></script>',''))
+  page.set_content(application_html(root))
   page.add_style_tag(content=(root/'style.css').read_text())
   page.evaluate("() => {window.fetch=async()=>({ok:false,status:401,json:async()=>({title:'mock'})});}")
   page.add_script_tag(content=(root/'app.js').read_text())
@@ -37,7 +38,7 @@ with sync_playwright() as p:
    if tab=='control':
     assert page.locator('.dial-stats .wave-active').count()==1
    if tab=='graphs':
-    demand=page.locator('#trend-legend .trend-trend_demand');assert demand.get_attribute('aria-pressed')=='false';demand.click();assert page.locator('#trend-values .trend-trend_demand strong').inner_text()=='32%'
+    demand=page.locator('#trend-legend .trend-trend_demand');assert demand.get_attribute('aria-pressed')=='true';assert page.locator('#trend-values .trend-trend_demand strong').inner_text()=='32%'
     if width>400:dialog.screenshot(path=str(output/f'{theme}-heating-demand.png'))
     demand.click();assert page.locator('#trend-values .trend-trend_demand').count()==0
     assert page.locator('#trend-forecast-summary .forecast-grid > div').count()==4

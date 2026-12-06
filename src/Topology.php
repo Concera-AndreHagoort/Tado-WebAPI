@@ -2,6 +2,9 @@
 declare(strict_types=1);
 namespace Climate;
 
+require_once __DIR__.'/HapInventory.php';
+require_once __DIR__.'/TopologyLayout.php';
+
 /** A tenant-owned configuration document. External observations never overwrite it. */
 final class Topology
 {
@@ -32,18 +35,55 @@ final class Topology
         if(count($doc['links'])>=10000)throw new \InvalidArgumentException('Topology assignment limit reached');
         $doc['links'][]=['id'=>self::id(),'kind'=>$kind,'from'=>$from,'to'=>$to,'role'=>$role,'priority'=>$priority,'max_age_seconds'=>$maxAge];
     }
+    /** Human-readable provider model; unknown model identifiers stay visible. */
+    public static function deviceTypeLabel(?string $type): string {
+        return ['IB01'=>'Internet Bridge','BR02'=>'Extension Kit','SU02'=>'Smart Thermostat','SU02B'=>'Smart Thermostat','RU02'=>'Room Unit','VA02'=>'Radiator Thermostat','ST01'=>'Smart Thermostat','SRT01'=>'Radiator Thermostat','WR01'=>'Wireless Receiver','WR02'=>'Wireless Receiver'][$type??'']??($type?:'Unknown device');
+    }
     /** Discovery is independent of Cloud membership. No raw HomeKit credentials are exposed. */
-    public static function discovery(array $homes,array $hap): array {
-        $devices=[];$now=time();
-        foreach($homes as $h)foreach($h['devices']??[] as $d)if(is_string($d['serial']??null)&&$d['serial']!=='')$devices[$d['serial']]=['serial'=>$d['serial'],'cloud'=>true,'hap'=>false,'observed_at'=>null,'temperature'=>null,'humidity'=>null,'fresh'=>false];
-        foreach($hap as $d){$serial=$d['serial']??null;if(!is_string($serial)||$serial==='')continue;
-            $devices[$serial]??=['serial'=>$serial,'cloud'=>false,'hap'=>false,'observed_at'=>null,'temperature'=>null,'humidity'=>null,'fresh'=>false];
-            $devices[$serial]['hap']=true;$at=$d['observed_at']??0;
-            if(!is_int($at)||$at>$now||!empty($d['missing'])||$at<=($devices[$serial]['observed_at']??0))continue;
-            $devices[$serial]['observed_at']=$at;$devices[$serial]['fresh']=$now-$at<=300;
-            foreach(['temperature','humidity'] as $k)$devices[$serial][$k]=is_numeric($d[$k]??null)&&is_finite((float)$d[$k])?(float)$d[$k]:null;
+    public static function discovery(array $homes,array $hap,?int $now=null): array {
+        $devices=[];
+        foreach(HapInventory::devices($hap,$now??time()) as $d)$devices[$d['serial']]=$d;
+        foreach($homes as $h)foreach($h['devices']??[] as $d){
+            $serial=$d['serial']??null;if(!is_string($serial)||$serial==='')continue;
+            $devices[$serial]??=['serial'=>$serial,'name'=>$serial,'cloud'=>false,'hap'=>false,'observed_at'=>null,'temperature'=>null,'humidity'=>null,'fresh'=>false,'control_enabled'=>false,'hap_sources'=>[]];
+            $devices[$serial]['cloud']=true;
+            $type=is_string($d['type']??null)?$d['type']:null;
+            $suffix=self::deviceTypeLabel($type).' '.$serial;
+            $homeName=($h['name']??'')!==''?$h['name']:'Home '.($h['id']??'');
+            $zones=array_values(array_filter(array_column($d['zones']??[],'name'),static fn($name)=>is_string($name)&&$name!==''));
+            foreach($zones?:[null] as $zone){$path=implode(' / ',array_filter(['Tado-Cloud-API',$homeName,$zone,$suffix],static fn($part)=>$part!==null&&$part!==''));$devices[$serial]['provider_paths'][$path]=$path;}
+
+            $devices[$serial]['cloud_homes'][(string)$h['id']]=['id'=>(string)$h['id'],'name'=>$h['name']??''];
+            foreach($d['zones']??[] as $z)if(is_string($z['name']??null))$devices[$serial]['cloud_zones'][$z['name']]=$z['name'];
+            if(is_string($d['type']??null))$devices[$serial]['device_type']=$d['type'];
+            foreach(['online','battery','battery_powered','cloud_home_bridges','connection_at','room_name','zones','bridge_association'] as $key)if(isset($d[$key]))$devices[$serial][$key]=$d[$key];
+            $devices[$serial]['name']=$d['name']??$d['room_name']??(count($d['zones']??[])===1?($d['zones'][0]['name']??$devices[$serial]['name']??$serial):($devices[$serial]['name']??$serial));
+            if($devices[$serial]['name']===$serial&&($d['type']??'')==='IB01')$devices[$serial]['name']='Internet Bridge · '.($h['name']??'');
         }
+        ksort($devices,SORT_STRING);
+        foreach($devices as &$d){
+            $d['cloud_homes']=array_values($d['cloud_homes']??[]);
+            $d['cloud_home']=implode(', ',array_column($d['cloud_homes'],'name'));
+            $d['cloud_zones']=array_values($d['cloud_zones']??[]);
+            $type=is_string($d['device_type']??null)?$d['device_type']:null;
+            $d['device_type_label']=self::deviceTypeLabel($type);
+            foreach($d['hap_sources']??[] as $source){$bridge=($source['provider_name']??null)?: (($source['bridge_name']??null)?: (($source['bridge_serial']??null)?: (($source['bridge_id']??null)?:'Unknown bridge')));$path='Tado-HAP / '.$bridge.' / '.$d['device_type_label'].' '.$d['serial'];$d['provider_paths'][$path]=$path;}
+            $d['provider_paths']=array_values($d['provider_paths']??[]);
+            if(empty($d['name'])||$d['name']===$d['serial'])$d['name']=$d['device_type_label'];
+        }unset($d);
         return array_values($devices);
+    }
+    /** Configured labels do not imply a provider home membership or control permission. */
+    public static function labelDevices(array $devices,array $doc): array {
+        $nodes=array_column($doc['nodes'],null,'id');$bySource=[];
+        foreach($nodes as $n)if(is_string($n['source']??null))$bySource[$n['source']]=$n;
+        foreach($devices as &$d){
+            $n=$bySource['tado-serial:'.$d['serial']]??null;$d['configured']=is_array($n);$location=[];$seen=[];
+            if($n){$d['name']=$n['name'];$parent=$n['parent'];
+                while($parent!==null&&isset($nodes[$parent])&&!isset($seen[$parent])){$seen[$parent]=true;array_unshift($location,$nodes[$parent]['name']);$parent=$nodes[$parent]['parent'];}
+            }
+            $d['location']=$location;
+        }unset($d);return $devices;
     }
     /** Resolve explicit sources plus ancestors and installations serving the consumer. Local assignments win. */
     public static function sources(array $doc,string $id,array $channels,int $now): array {
@@ -67,7 +107,7 @@ final class Topology
         foreach($doc['nodes'] as $row)if($row['parent']===$id&&$row['type']==='device')$selected[$row['id']]=true;
         foreach($doc['links'] as $l)if($l['kind']==='serves'&&$l['to']===$id)$selected[$l['from']]=true;
         $zones=[];foreach($homes as $h)foreach($h['zones']??[] as $z)$zones['tado-zone:'.$z['id']]=[$z,$h];
-        $devices=[];foreach(self::discovery($homes,$hap) as $d)$devices['tado-serial:'.$d['serial']]=$d;
+        $devices=[];foreach(self::discovery($homes,$hap,$now) as $d)$devices['tado-serial:'.$d['serial']]=$d;
         $out=[];foreach($doc['nodes'] as $row){if(!isset($selected[$row['id']])||!$row['source'])continue;$key=$row['source'];
             if(isset($zones[$key])){[$z,$h]=$zones[$key];$at=strtotime((string)($z['temperature_at']??''));$fresh=$at!==false&&$at<=$now&&$now-$at<=300&&($h['provider_enabled']??true)&&($z['connectivity']??null)==='ONLINE'&&empty($z['temperature_retained']);$out[]=['name'=>$row['name'],'source'=>'Tado Cloud','temperature'=>$z['temperature']??null,'humidity'=>$z['humidity']??null,'target_temperature'=>$z['target_temperature']??null,'observed_at'=>$at===false?null:$at,'fresh'=>$fresh];}
             elseif(isset($devices[$key])){$d=$devices[$key];$out[]=['name'=>$row['name'],'source'=>$d['hap']?'Tado HAP':'Tado Cloud','temperature'=>$d['temperature'],'humidity'=>$d['humidity'],'target_temperature'=>null,'observed_at'=>$d['observed_at'],'fresh'=>$d['fresh']];}
@@ -132,13 +172,30 @@ final class Topology
         }else throw new \InvalidArgumentException('Unknown topology operation');
         return $doc;
     }
-    public static function mutate(\PDO $db,string $tenant,array $body,array $channels=[],array $homes=[],array $hap=[]): array {
+    public static function mutate(\PDO $db,string $tenant,array $body,array $auditContext,array $channels=[],array $homes=[],array $hap=[]): array {
         $db->beginTransaction();try{
             $q=$db->prepare('SELECT id FROM tenants WHERE id=? FOR UPDATE');$q->execute([$tenant]);if(!$q->fetchColumn())throw new \InvalidArgumentException('Unknown tenant');
             $doc=self::read($db,$tenant,true);if(($body['revision']??null)!==$doc['revision'])throw new AccountException(409,'Topology changed; reload and retry');
-            $revision=$doc['revision']+1;unset($doc['revision']);$doc=self::change($doc,$body,$channels,$homes,$hap);
+            $revision=$doc['revision']+1;unset($doc['revision']);$before=$doc;
+            if(($doc['layout_version']??0)===1&&!str_starts_with((string)($body['op']??''),'physical_'))throw new \InvalidArgumentException('Use physical topology operations for this layout');$doc=str_starts_with((string)($body['op']??''),'physical_')?TopologyLayout::change($doc,$body,self::discovery($homes,$hap),$channels,$homes):self::change($doc,$body,$channels,$homes,$hap);
             $json=json_encode($doc,JSON_THROW_ON_ERROR);if(strlen($json)>4000000)throw new \InvalidArgumentException('Topology too large');
-            $db->prepare('INSERT INTO climate_topology(tenant_id,revision,topology_json) VALUES(?,?,?) ON DUPLICATE KEY UPDATE revision=VALUES(revision),topology_json=VALUES(topology_json)')->execute([$tenant,$revision,$json]);$db->commit();return ['revision'=>$revision]+$doc;
+            $db->prepare('INSERT INTO climate_topology(tenant_id,revision,topology_json) VALUES(?,?,?) ON DUPLICATE KEY UPDATE revision=VALUES(revision),topology_json=VALUES(topology_json)')->execute([$tenant,$revision,$json]);
+            require_once __DIR__.'/Audit.php';
+            $old=['revision'=>$revision-1,'operation'=>$body['op']];$new=['revision'=>$revision,'operation'=>$body['op']];
+            foreach(['nodes','links'] as $kind){
+                $a=array_column($before[$kind],null,'id');$b=array_column($doc[$kind],null,'id');
+                $old[$kind]=array_values(array_filter($a,static fn($r)=>!isset($b[$r['id']])||$b[$r['id']]!==$r));
+                $new[$kind]=array_values(array_filter($b,static fn($r)=>!isset($a[$r['id']])||$a[$r['id']]!==$r));
+            }
+            foreach([['before'=>$before,'event'=>&$old],['before'=>$doc,'event'=>&$new]] as &$snapshot){
+                $names=array_column($snapshot['before']['nodes'],'name','id');
+                foreach($snapshot['event']['links'] as &$link){
+                    $link['from_name']=$names[$link['from']]??('Channel '.$link['from']);
+                    $link['to_name']=$names[$link['to']]??$link['to'];
+                }unset($link);
+            }unset($snapshot);
+            Audit::record($db,$tenant,'','topology','configuration','topology_change','applied',$auditContext,$old,$new);
+            $db->commit();return ['revision'=>$revision]+$doc;
         }catch(\Throwable $e){$db->rollBack();throw $e;}
     }
     /** Explicit historical import: latest nonempty snapshot per home within seven days, bounded reads. */

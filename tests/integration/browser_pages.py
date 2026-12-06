@@ -1,14 +1,15 @@
 """Render and exercise the real main-page assets using isolated, simulated API responses."""
+from browser_fixture import application_html
 from pathlib import Path
 import os
 from playwright.sync_api import sync_playwright, expect
 root=Path(__file__).resolve().parents[2]/'public'
 output=Path(os.environ.get('SCREENSHOT_DIR','/tmp/cg055-previews'));output.mkdir(parents=True,exist_ok=True)
 with sync_playwright() as p:
- browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+ browser=p.chromium.launch(executable_path=os.environ.get('CLIMATE_CHROMIUM_BIN','/usr/bin/chromium'),headless=True,args=['--no-sandbox'])
  for theme,width,height in [('dark',1280,1450),('light',1280,1450),('dark',390,844)]:
   page=browser.new_page(viewport={'width':width,'height':height});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-  page.set_content((root/'app.html').read_text().replace('<link href="/style.css?v=0.5.28-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.28-dev">','<script>').replace('<script src="/pwa.js?v=0.5.28-dev" defer></script>',''))
+  page.set_content(application_html(root))
   page.add_style_tag(content=(root/'style.css').read_text());page.evaluate("() => {window.fetch=async()=>({ok:false,status:401,json:async()=>({title:'mock'})});}")
   page.add_script_tag(content=(root/'app.js').read_text())
   page.evaluate('''async(theme)=>{

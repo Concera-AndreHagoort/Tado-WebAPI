@@ -29,9 +29,19 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 header("Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
-$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$environment = Climate\Environment::name();
+if ($environment !== 'legacy') header('X-Climate-Environment: ' . $environment);
+$requestPath = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$basePath = Climate\Environment::basePath();
+if ($basePath !== '' && $requestPath === $basePath) {
+    $query = (string)($_SERVER['QUERY_STRING'] ?? '');
+    header('Location: ' . $basePath . '/' . ($query === '' ? '' : '?' . $query), true, 308);
+    exit;
+}
+$path = Climate\Environment::routePath(is_string($requestPath) ? $requestPath : null);
+if ($path === null) { http_response_code(404); exit; }
 $method = $_SERVER['REQUEST_METHOD'];
-if ($path === '/') {
+if ($path === '/' || $path === '/app.html') {
     header('Content-Type: text/html; charset=utf-8');
     readfile(__DIR__ . '/app.html');
     exit;
@@ -78,19 +88,19 @@ function accountBody(int $limit=8192, bool $allowEmpty=false): array
 }
 try {
     $db = Core::db();
-    $cookie = $_COOKIE[BrowserSession::COOKIE] ?? '';
+    $cookie = $_COOKIE[BrowserSession::cookieName()] ?? '';
     if (!is_string($cookie)) $cookie='';
     $bearer = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
     $sessionPath = $path === '/api/v1/session';
     $ip = filter_var($_SERVER['REMOTE_ADDR']??'',FILTER_VALIDATE_IP) ?: 'unknown';
     if ($path==='/api/v1/auth/options') {
         if($method!=='GET')fail(405,'Method not allowed');
-        reply(['passkeys_available'=>Passkeys::available(require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php',$_SERVER)]);
+        reply(['passkeys_available'=>Passkeys::available(require Climate\Environment::configFile(),$_SERVER)]);
     }
     if ($path==='/api/v1/auth/passkey/options' || $path==='/api/v1/auth/passkey/finish') {
         if($method!=='POST')fail(405,'Method not allowed');
         if($bearer!==''||!BrowserSession::sameOrigin($_SERVER))fail(403,'Invalid login origin');
-        $config=require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php';
+        $config=require Climate\Environment::configFile();
         if($path==='/api/v1/auth/passkey/options')reply(Passkeys::getOptions($db,$config,$_SERVER,$ip));
         Passkeys::getFinish($db,$cookie,accountBody(131072),$config,$_SERVER,$ip);
         reply(['status'=>'connected']);
@@ -98,7 +108,7 @@ try {
     if ($path==='/api/v1/auth/password') {
         if ($method!=='POST') fail(405,'Method not allowed');
         if ($bearer!=='' || !BrowserSession::sameOrigin($_SERVER)) fail(403,'Invalid login origin');
-        UserAccounts::login($db,accountBody(),$ip,$cookie,require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php');
+        UserAccounts::login($db,accountBody(),$ip,$cookie,require Climate\Environment::configFile());
         reply(['status'=>'connected']);
     }
     if ($sessionPath && $method === 'DELETE') {
@@ -116,7 +126,7 @@ try {
     } else {
         if (!preg_match('/^[a-f0-9]{64}$/D', $cookie)) fail(401, 'Authentication required');
         if ($method !== 'GET' && !BrowserSession::sameOrigin($_SERVER)) fail(403, 'Invalid request origin');
-        [, $idle] = BrowserSession::limits(require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php');
+        [, $idle] = BrowserSession::limits(require Climate\Environment::configFile());
         $parameters=[hash('sha256', $cookie),time(),time()-$idle];
         $q = $db->prepare('SELECT k.id AS key_id,u.id AS user_id,u.tenant_id,u.role FROM browser_sessions s JOIN api_keys k ON k.id=s.api_key_id JOIN users u ON u.id=k.user_id LEFT JOIN user_account_state a ON a.user_id=u.id WHERE s.token_hash=? AND s.expires_at>? AND s.last_seen>? AND COALESCE(a.enabled,1)=1');
         $q->execute($parameters);
@@ -137,7 +147,7 @@ try {
         if ($method === 'POST') {
             if ($bearer === '' || !BrowserSession::sameOrigin($_SERVER)) fail(403, 'Invalid session request');
             $remember=BrowserSession::remember(accountBody(8192,true));
-            [$lifetime, $idle] = BrowserSession::limits(require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php');
+            [$lifetime, $idle] = BrowserSession::limits(require Climate\Environment::configFile());
             $token = Core::token();
             $expires = time() + $lifetime;
             BrowserSession::revoke($db, $cookie);
@@ -155,22 +165,25 @@ try {
         if ($method==='GET') {
             $inventory=Climate\Accounts::inventory($db,$tenant);
             $hap=Climate\HapInventory::snapshots(Climate\Accounts::rows($db,$tenant),$tenant);
+            $inventory=Climate\HapInventory::merge($inventory,$hap,time());
             $doc=Climate\Topology::read($db,$tenant);
             if(isset($_GET['entity'])) { if(!is_string($_GET['entity'])) fail(422,'Invalid entity'); reply(['sources'=>Climate\Topology::sources($doc,$_GET['entity'],$channels,time()),'observations'=>Climate\Topology::observations($doc,$_GET['entity'],$inventory['homes'],$hap,time())]); }
-            reply($doc+['channels'=>$channels,'discovery'=>Climate\Topology::discovery($inventory['homes'],$hap)]);
+            $discovery=Climate\Topology::discovery($inventory['homes'],$hap);
+            if(($_GET['layout']??'')==='physical')reply(Climate\TopologyLayout::view($doc,$discovery,$channels)+['provider_homes'=>array_values(array_map(static fn($h)=>['id'=>(string)$h['id'],'name'=>$h['name']],array_filter($inventory['homes'],static fn($h)=>($h['provider_enabled']??true)&&!empty($h['zones']))))]);
+            reply($doc+['channels'=>$channels,'discovery'=>$discovery]);
         }
         if ($method!=='POST') fail(405,'Method not allowed');
         $body=accountBody();$homes=[];$hap=[];
-        if (($body['op']??null)==='import') {
+        if (($body['op']??null)==='import' || (is_string($body['op']??null)&&str_starts_with($body['op'],'physical_'))) {
             $homes=Climate\Accounts::inventory($db,$tenant)['homes'];
             $hap=Climate\HapInventory::snapshots(Climate\Accounts::rows($db,$tenant),$tenant);
             if (($body['history']??false)===true) $homes=array_merge($homes,Climate\Topology::historicalHomes($db,$tenant));
         }
-        reply(Climate\Topology::mutate($db,$tenant,$body,array_column($channels,'quantity','id'),$homes,$hap));
+        reply(Climate\Topology::mutate($db,$tenant,$body,Climate\Audit::context($user,true,$_SERVER),array_column($channels,'quantity','id'),$homes,$hap));
     }
     if ($path==='/api/v1/user/profile') {
         if ($method!=='GET') fail(405,'Method not allowed');
-        reply(UserAccounts::profile($db,(string)$user['user_id'])+['passkeys_available'=>Passkeys::available(require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php',$_SERVER)]);
+        reply(UserAccounts::profile($db,(string)$user['user_id'])+['passkeys_available'=>Passkeys::available(require Climate\Environment::configFile(),$_SERVER)]);
     }
     if ($path==='/api/v1/user/password') {
         if ($method!=='PUT') fail(405,'Method not allowed');
@@ -185,7 +198,7 @@ try {
         $id=(string)$user['user_id'];
         if($path==='/api/v1/user/passkeys'&&$method==='GET')reply(Passkeys::list($db,$id));
         if(!BrowserSession::sameOrigin($_SERVER))fail(403,'Invalid request origin');
-        $config=require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php';
+        $config=require Climate\Environment::configFile();
         if($path==='/api/v1/user/passkeys/options'&&$method==='POST')reply(Passkeys::createOptions($db,$id,$cookie,accountBody(),$config,$_SERVER,$ip));
         if($path==='/api/v1/user/passkeys/finish'&&$method==='POST'){
             Passkeys::createFinish($db,$id,$cookie,accountBody(131072),$config,$_SERVER);
@@ -227,7 +240,7 @@ try {
     $zoneCommand = preg_match('~^/api/v1/zones/([^/]+)/(setpoint|mode)$~D', $path, $commandMatch);
     if (($path === '/api/v1/control' || $zoneCommand) && $method === 'PUT') {
         if (!in_array($user['role'], ['admin','operator'], true)) fail(403, 'Forbidden');
-        $config = require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php';
+        $config = require Climate\Environment::configFile();
         if (!Climate\Control::enabled($config)) fail(403, 'Physical control disabled');
         $raw = file_get_contents('php://input', false, null, 0, 4097);
         if (strlen($raw) > 4096) fail(413, 'Request too large');
@@ -270,7 +283,7 @@ try {
                 Climate\Accounts::saveHidden($db,(string)$tenant,(string)$user['user_id'],$body['hidden_homes']);
             }
         } elseif ($method !== 'GET') fail(405,'Method not allowed');
-        reply(['hidden_homes'=>Climate\Accounts::hidden($db,(string)$user['user_id']), 'providers'=>Climate\Accounts::summaries(Climate\Accounts::rows($db,(string)$tenant),Climate\ProviderConfig::load(require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php'))]);
+        reply(['hidden_homes'=>Climate\Accounts::hidden($db,(string)$user['user_id']), 'providers'=>Climate\Accounts::summaries(Climate\Accounts::rows($db,(string)$tenant),Climate\ProviderConfig::load(require Climate\Environment::configFile()))]);
     }
     if ($path === '/api/v1/providers/hap/status') {
         if ($user['role'] !== 'admin') fail(403,'Forbidden');
@@ -329,7 +342,11 @@ try {
         $raw=file_get_contents('php://input',false,null,0,4097);
         if (strlen($raw)>4096) fail(413,'Request too large');
         $body=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
-        if (!is_array($body) || (array_keys($body)!==['name'] && array_keys($body)!==['enabled'])) fail(422,'Specify either name or enabled');
+        if(is_array($body)&&isset($body['daily_request_limit'],$body['minimum_refresh_interval'])&&count($body)===2){
+            if($bearer!=='')fail(403,'Administrator browser session required');
+            reply(Climate\ProviderSync::save($db,(string)$tenant,$pm[1],$body,$auditContext));
+        }
+        if (!is_array($body) || (array_keys($body)!==['name'] && array_keys($body)!==['enabled'])) fail(422,'Specify name, enabled or synchronization settings');
         if (array_key_exists('enabled',$body)) {
             if (!is_bool($body['enabled'])) fail(422,'Invalid enabled value');
             Climate\Accounts::setEnabled($db,(string)$tenant,$pm[1],$body['enabled']);
@@ -349,7 +366,7 @@ try {
             reply(['id'=>Climate\Accounts::create($db,(string)$tenant,$body['name'])],201);
         }
         if ($method !== 'GET') fail(405,'Method not allowed');
-        reply(Climate\Accounts::summaries(Climate\Accounts::rows($db,(string)$tenant),Climate\ProviderConfig::load(require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php')));
+        reply(Climate\Accounts::summaries(Climate\Accounts::rows($db,(string)$tenant),Climate\ProviderConfig::load(require Climate\Environment::configFile())));
     }
     if (preg_match('~^/api/v1/tado/(status|start|poll|disconnect|discover|refresh)$~D', $path, $tm)) {
         if ($user['role'] !== 'admin') fail(403,'Forbidden');
@@ -462,8 +479,9 @@ try {
     }
     if ($method === 'GET' && ($path === '/api/v1/inventory' || preg_match('~^/api/v1/(homes|zones|devices)(?:/([^/]+))?$~D', $path, $entityMatch))) {
         $inventory = Climate\Accounts::inventory($db,(string)$tenant);
-        $config = require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php';
-        $inventory=Climate\HapInventory::merge($inventory,Climate\HapInventory::snapshots(Climate\Accounts::rows($db,(string)$tenant),(string)$tenant),time(),($_GET['hap']??'')==='true' || ($config['hap']['prefer_measurements']??false)===true);
+        $config = require Climate\Environment::configFile();
+        $hapSnapshots=Climate\HapInventory::snapshots(Climate\Accounts::rows($db,(string)$tenant),(string)$tenant);
+        $inventory=Climate\HapInventory::merge($inventory,$hapSnapshots,time(),($_GET['hap']??'')==='true' || ($config['hap']['prefer_measurements']??false)===true);
         // Frequent dashboard polling stays cheap; zone endpoints include forecasts by default.
         $includeForecast = ($entityMatch[1] ?? '') === 'zones' || ($_GET['forecast'] ?? '') === 'true';
         $measurementChannels=[];
@@ -490,7 +508,19 @@ try {
             }
         }
         unset($home,$zone);
-        if ($path === '/api/v1/inventory') reply($inventory);
+        if ($path === '/api/v1/inventory') {
+            // Local discovery is an administrator browser view; existing CoCoS entity routes stay unchanged.
+            if($bearer===''&&$user['role']==='admin'){
+                $discovery=Climate\Topology::discovery($inventory['homes'],$hapSnapshots);
+                $layout=Climate\TopologyLayout::view(Climate\Topology::read($db,(string)$tenant),$discovery,[]);
+                $bySerial=array_column($layout['devices'],null,'serial');$names=array_column($layout['nodes'],'name','id');
+                foreach($inventory['homes'] as &$h)foreach($h['devices'] as &$d)if(isset($bySerial[$d['serial']])){foreach(['name','provider_paths','device_type_label'] as $field)if(isset($bySerial[$d['serial']][$field]))$d[$field]=$bySerial[$d['serial']][$field];}unset($h,$d);
+                $local=array_values(array_filter($layout['devices'],static fn($d)=>!empty($d['hap'])&&empty($d['cloud'])));
+                foreach($local as &$d)$d['location']=array_map(static fn($id)=>$names[$id]??$id,$d['assignments']);unset($d);
+                $inventory['local_devices']=$local;
+            }
+            reply($inventory);
+        }
         if ($entityMatch[1]==='homes') {
             if (!isset($entityMatch[2])) reply($inventory['homes']);
             foreach ($inventory['homes'] as $home) if ($home['id']===rawurldecode($entityMatch[2])) reply($home);
@@ -507,7 +537,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'application_version' => '0.5.28-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.32-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\AccountException $e) {

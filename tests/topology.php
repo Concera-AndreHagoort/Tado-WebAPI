@@ -27,5 +27,7 @@ check(count(T::observations($d,$r,[],[],$now))===2,'persistent entries unavailab
 reject(fn()=>T::change($d,['op'=>'link','kind'=>'channel','from'=>'3','to'=>$r,'role'=>'room_temperature'],$channels));
 reject(fn()=>T::change($d,['op'=>'link','kind'=>'channel','from'=>'999','to'=>$r,'role'=>'room_temperature'],$channels));
 reject(fn()=>T::change($d,['op'=>'delete','id'=>$building]));reject(fn()=>T::change($d,['op'=>'edit','id'=>$h,'name'=>'Loop','parent'=>$h]));reject(fn()=>T::change($d,['op'=>'link','kind'=>'serves','from'=>$z,'to'=>'other-tenant']));
-reject(fn()=>Climate\Inventory::assertNonDestructiveDiscovery([],[$home]));reject(fn()=>Climate\Inventory::assertNonDestructiveDiscovery([['id'=>'10','zones'=>[],'devices'=>[]]],[$home]));Climate\Inventory::assertNonDestructiveDiscovery([['id'=>'10','zones'=>[],'devices'=>[]]],[]);
+reject(fn()=>Climate\Inventory::assertNonDestructiveDiscovery([],[$home]));reject(fn()=>Climate\Inventory::assertNonDestructiveDiscovery([['id'=>'10','zones'=>[],'devices'=>[]]],[$home]));reject(fn()=>Climate\Inventory::assertNonDestructiveDiscovery([['id'=>'10','zones'=>[],'devices'=>[]]],[]));
+$discovery=T::discovery([$home],$hap,$now);check($discovery[0]['cloud_home']==='Imported ground floor','Cloud home label');
+$labels=T::labelDevices($discovery,$d);$label=array_values(array_filter($labels,fn($row)=>$row['serial']==='SU456'))[0];check($label['name']==='Local sensor'&&$label['location']===['Building','Ground floor','Kitchen room'],'Configured local discovery name and location');
 echo "Topology and inventory resilience tests passed.\n";

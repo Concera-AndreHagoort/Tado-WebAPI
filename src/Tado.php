@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Climate;
 
+require_once __DIR__ . '/Environment.php';
+
 require_once __DIR__ . "/Accounts.php";
 require_once __DIR__ . "/ProviderHealth.php";
 require_once __DIR__ . "/MonitorRunner.php";
@@ -24,7 +26,7 @@ final class Tado
      */
     public function __construct(private \PDO $db, private string $tenant, private string $account = "1")
     {
-        $this->config = ProviderConfig::load(require(getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php'));
+        $this->config = ProviderConfig::load(require(Environment::configFile()));
         if (!$this->config['enabled']) {
             throw new \DomainException('Tado provider disabled');
         }
@@ -80,7 +82,7 @@ final class Tado
      */
     private function row(): array
     {
-        return $this->sql('SELECT * FROM provider_accounts WHERE tenant_id=? AND account_id=?', [$this->tenant, $this->account])->fetch(\PDO::FETCH_ASSOC) ?: [];
+        return $this->sql('SELECT a.*,s.daily_request_limit,s.minimum_refresh_interval,s.rate_limited_until FROM provider_accounts a LEFT JOIN provider_sync_settings s USING(tenant_id,account_id) WHERE a.tenant_id=? AND a.account_id=?', [$this->tenant, $this->account])->fetch(\PDO::FETCH_ASSOC) ?: [];
     }
 
     /**
@@ -227,6 +229,7 @@ final class Tado
      */
     private function api(string $path, string $method = 'GET', ?array $json = null): array
     {
+        if(($this->config['rate_limited_until']??0)>time())throw new \DomainException('Tado request limit reached; cloud requests paused until the next UTC day');
         $this->sql('UPDATE provider_accounts SET quota_used=IF(quota_day=UTC_DATE(),quota_used+1,1),quota_day=UTC_DATE() WHERE tenant_id=? AND account_id=? AND (quota_day IS NULL OR quota_day<>UTC_DATE() OR quota_used<?)', [$this->tenant, $this->account, $this->config['daily_request_limit']]);
         if ($this->sql('SELECT ROW_COUNT()')->fetchColumn() == 0) {
             throw new \DomainException('Local daily request budget exhausted');
@@ -235,7 +238,7 @@ final class Tado
         [$s, $v] = $this->http($this->config['api_url'] . $path, null, $token, $method, $json);
         if ($s === 429) {
             // No new schema: conservatively stop cloud API requests until the next UTC budget day.
-            $this->sql('UPDATE provider_accounts SET quota_used=GREATEST(quota_used,?),quota_day=UTC_DATE() WHERE tenant_id=? AND account_id=?', [$this->config['daily_request_limit'], $this->tenant, $this->account]);
+            $this->sql('INSERT INTO provider_sync_settings(tenant_id,account_id,rate_limited_until) VALUES(?,?,?) ON DUPLICATE KEY UPDATE rate_limited_until=VALUES(rate_limited_until)',[$this->tenant,$this->account,((int)floor(time()/86400)+1)*86400]);
             ProviderHealth::record($this->tenant,$this->account,'Tado request limit reached; cloud requests paused until the next UTC day');
             throw new \DomainException('Tado request limit reached; cloud requests paused until the next UTC day');
         }
@@ -253,7 +256,7 @@ final class Tado
     public function status(): array
     {
         $r = $this->row();
-        return ['enabled' => Accounts::enabled($r), 'connected' => !empty($r['token_box']), 'quota_used' => ($r['quota_day'] ?? '') === gmdate('Y-m-d') ? (int) $r['quota_used']: 0, 'quota_limit' => $this->config['daily_request_limit'], 'minimum_refresh_interval' => $this->config['minimum_refresh_interval'], 'allow_force_discovery' => $this->config['allow_force_discovery'], 'authorization_pending' => !empty($r['pending_box']) && time() < (int) $r['pending_until'], 'cache_at' => (int)($r['cache_at'] ?? 0), 'health'=>ProviderHealth::describe($r,$this->config['daily_request_limit'],time(),ProviderHealth::read($this->tenant,$this->account),$this->config['minimum_refresh_interval'])];
+        return ['enabled' => Accounts::enabled($r), 'connected' => !empty($r['token_box']), 'quota_used' => ($r['quota_day'] ?? '') === gmdate('Y-m-d') ? (int) $r['quota_used']: 0, 'quota_limit' => $this->config['daily_request_limit'], 'rate_limited_until'=>(int)($r['rate_limited_until']??0), 'minimum_refresh_interval' => $this->config['minimum_refresh_interval'], 'allow_force_discovery' => $this->config['allow_force_discovery'], 'authorization_pending' => !empty($r['pending_box']) && time() < (int) $r['pending_until'], 'cache_at' => (int)($r['cache_at'] ?? 0), 'health'=>ProviderHealth::describe($r,$this->config['daily_request_limit'],time(),ProviderHealth::read($this->tenant,$this->account),$this->config['minimum_refresh_interval'])];
     }
 
     /**
@@ -343,7 +346,8 @@ final class Tado
             // Only newly observed homes are recorded; never re-date another account's cache.
             foreach ($homes as $home) {
                 if (!isset($observed[(string)$home['id']])) continue;
-                Monitoring::recordHome($this->db,$this->tenant,(string)$home['id'],Inventory::project(['homes'=>[$home]],$at));
+                // Preserve the reporting account for future diagnostics. Older samples lack this attribution.
+                Monitoring::recordHome($this->db,$this->tenant,(string)$home['id'],Inventory::project(['homes'=>[$home+['account_id'=>$this->account]]],$at));
             }
             require_once __DIR__ . '/Audit.php';
             $freshHomes=array_values(array_filter($homes,static fn($h)=>isset($observed[(string)$h['id']])));
@@ -371,15 +375,16 @@ final class Tado
         require_once __DIR__ . '/Control.php';
         require_once __DIR__ . '/Audit.php';
         $overlay = Control::overlay($body);
-        $config = require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php';
+        $config = require Environment::configFile();
         if (!Control::enabled($config)) {
             throw new \DomainException('Physical control disabled');
         }
         if (!preg_match('/^tado_gen1:([0-9]+):([0-9]+)$/D', $zone, $m)) throw new \InvalidArgumentException('Invalid zone');
-        $lock = 'cg-tado-' . $this->tenant;
+        $lock = Environment::lockName($this->tenant);
         if (!$this->sql('SELECT GET_LOCK(?,5)', [$lock])->fetchColumn()) throw new \DomainException('Tado account busy');
         try {
             $row = $this->row();
+            $this->config=ProviderSync::effective($this->config,$row);
             Accounts::requireEnabled($row);
             $homes = json_decode($row['cache_json'] ?? '[]', true, 512, JSON_THROW_ON_ERROR);
             $found = false;
@@ -456,12 +461,13 @@ final class Tado
      */
     public function run(string $action, bool $force = false): array
     {
-        $lock = 'cg-tado-' . $this->tenant;
+        $lock = Environment::lockName($this->tenant);
         if (!$this->sql('SELECT GET_LOCK(?,5)', [$lock])->fetchColumn()) {
             throw new \DomainException('Tado account busy');
         }
         try {
-            if (in_array($action,['start','poll','refresh'],true)) Accounts::requireEnabled($this->row());
+            $row=$this->row();$this->config=ProviderSync::effective($this->config,$row);
+            if (in_array($action,['start','poll','refresh'],true)) Accounts::requireEnabled($row);
             $result = match ($action) {
                 'start' => $this->start(), 'poll' => $this->poll(), 'status' => $this->status(), 'disconnect' => $this->disconnect(), 'discover' => $this->discover(false), 'refresh' => $this->discover(true, $force)
             };

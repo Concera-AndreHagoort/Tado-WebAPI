@@ -109,8 +109,8 @@ vm.runInContext("let generation=1, providerSequence=0, inventorySequence=0, home
 // Verify actual fetch options, not merely the request wrapper.
 (async()=>{
     const sent=[];
-    const c=vm.createContext({performance:{now:()=>0},fetch:async(path,opts)=>{sent.push([path,opts]);return {ok:true,status:200,json:async()=>({data:{}})};}});
-    vm.runInContext("let generation=1,key='test-only',sessionActive=false;\n"+section('async function rawRequest(', '/** Refresh cached'),c);
+    const c=vm.createContext({window:{location:{pathname:'/'}},performance:{now:()=>0},fetch:async(path,opts)=>{sent.push([path,opts]);return {ok:true,status:200,json:async()=>({data:{}})};}});
+    vm.runInContext("let generation=1,key='test-only',sessionActive=false;\n"+section('function climateBasePath()', 'const deploymentLabel')+section('function validApiPath(', "$('execute').onclick")+section('async function rawRequest(', '/** Refresh cached'),c);
     for(const method of ['GET','POST','PUT','PATCH','DELETE','HEAD']) await vm.runInContext(`rawRequest('/api/v1/session','${method}')`,c);
     for(const [,o] of sent){assert.equal(o.mode,'same-origin');assert.equal(o.redirect,'error');assert.equal(o.credentials,'same-origin');assert.equal(o.headers['X-Climate-CSRF'],'1');assert.equal(o.referrerPolicy,['GET','HEAD'].includes(o.method)?'no-referrer':'strict-origin');}
     console.log('Browser request policy tests passed');

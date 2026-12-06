@@ -49,7 +49,7 @@ class FakeDatabase extends PDO {
     public function prepare(string $query,array $options=[]): PDOStatement|false { return new FakeStatement($this,$query); }
 }
 $db=new FakeDatabase(); Accounts::setEnabled($db,'1','2',false);
-check($db->calls===[['SELECT GET_LOCK(?,5)',['cg-tado-1']],['SELECT account_id FROM provider_accounts WHERE tenant_id=? AND account_id=?',['1','2']],['UPDATE provider_accounts SET enabled=? WHERE tenant_id=? AND account_id=?',[0,'1','2']],['SELECT RELEASE_LOCK(?)',['cg-tado-1']]],'Tenant scoped pause under existing provider lock');
+check($db->calls===[['SELECT GET_LOCK(?,5)',[Climate\Environment::lockName('1')]],['SELECT account_id FROM provider_accounts WHERE tenant_id=? AND account_id=?',['1','2']],['UPDATE provider_accounts SET enabled=? WHERE tenant_id=? AND account_id=?',[0,'1','2']],['SELECT RELEASE_LOCK(?)',[Climate\Environment::lockName('1')]]],'Tenant scoped pause under existing provider lock');
 $db->calls=[]; Accounts::setEnabled($db,'1','2',true); check($db->calls[2][1]===[1,'1','2'],'Enable preserves stored state');
 $db->calls=[]; $db->exists=false; try {Accounts::setEnabled($db,'1','9',false);throw new RuntimeException('Unknown provider accepted');} catch(InvalidArgumentException $e) {} check(count($db->calls)===3 && str_contains($db->calls[2][0],'RELEASE_LOCK'),'Unknown account releases lock without writing');
 $db->calls=[];$db->lock=false;try {Accounts::setEnabled($db,'1','2',false);throw new RuntimeException('Busy lock accepted');} catch(DomainException $e) {} check(count($db->calls)===1,'No write while provider busy');

@@ -1,7 +1,17 @@
 const predictionFields=['enabled','demand_enabled','use_prediction','minimum_minutes','minimum_samples','window_minutes','gap_minutes','demand_band','prediction_influence','prediction_horizon'];
 'use strict';
 const $ = id => document.getElementById(id);
+/** Same-origin deployments use distinct URL and preference namespaces. */
+function climateBasePath() { return /^\/beta(?:\/|$)/.test(window.location?.pathname || '') ? '/beta' : ''; }
+function climateEnvironment() { return climateBasePath() ? 'beta' : 'production'; }
+function climateApiPath(path) {
+    if (!validApiPath(path)) throw Error('Invalid API path');
+    return climateBasePath() + path;
+}
+const deploymentLabel = $('deployment-label');
+if (deploymentLabel) deploymentLabel.textContent = climateEnvironment() === 'beta' ? 'Beta · physical control disabled' : 'Production';
 let topologyDoc=null, topologySelected=null, topologyBusy=false, topologySequence=0, topologyEffectiveSequence=0;
+let topologyFilter='all',topologySearch='',topologyClosed=new Set(),topologyDrag=null;
 let key = '', generation = 0, sessionActive = false;
 let accountProfile=null, accountBusy=false;
 let measurementRevision=0, measurementBusy=false;
@@ -37,7 +47,7 @@ async function connect(value) { resetAuth(); key = value.trim(); $('key').value 
     } catch (error) { if (current === generation) { resetAuth(); $('status').textContent = error.message; } }
 }
 /** Execute an authenticated API request and collect response metadata. */
-async function rawRequest(path, method = 'GET', body) { const requestGeneration = generation; const started = performance.now(); const r = await fetch(path, { method, mode: 'same-origin', redirect: 'error', referrerPolicy: method.toUpperCase() === 'GET' || method.toUpperCase() === 'HEAD' ? 'no-referrer' : 'strict-origin', cache: 'no-store', credentials: 'same-origin', headers: { ...(key ? { Authorization: 'Bearer ' + key } : {}), 'X-Climate-CSRF': '1', 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); const j = await r.json(); if (!r.ok) {
+async function rawRequest(path, method = 'GET', body) { const requestGeneration = generation; const started = performance.now(); const r = await fetch(climateApiPath(path), { method, mode: 'same-origin', redirect: 'error', referrerPolicy: method.toUpperCase() === 'GET' || method.toUpperCase() === 'HEAD' ? 'no-referrer' : 'strict-origin', cache: 'no-store', credentials: 'same-origin', headers: { ...(key ? { Authorization: 'Bearer ' + key } : {}), 'X-Climate-CSRF': '1', 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); const j = await r.json(); if (!r.ok) {
     if (r.status === 401 && sessionActive && requestGeneration === generation) { resetAuth(); $('status').textContent = 'Session expired; please connect again'; }
     const e = Error(j.title || 'Request failed');
     e.payload = j;
@@ -169,17 +179,19 @@ async function tadoStatus() { const current = generation, sequence = ++providerS
     if (current !== generation)
         return;
     $('tado-status').textContent = d.connected ? 'Authorization: Connected' : 'Authorization: Not connected';
-    $('quota-text').textContent = d.quota_used + ' / ' + d.quota_limit + (d.quota_used >= d.quota_limit ? ' · Daily budget exhausted' : '');
+    $('quota-text').textContent = d.quota_used + ' / ' + d.quota_limit + ' · '+Math.max(0,d.quota_limit-d.quota_used)+' left';$('sync-reset').textContent='Resets '+new Date((Math.floor(Date.now()/86400000)+1)*86400000).toLocaleString();
     $('quota').max = d.quota_limit || 1;
     $('quota').value = d.quota_used;
     $('interval').textContent = d.minimum_refresh_interval + ' seconds';
+    if($('sync-budget').dataset.account!==selected || !$('sync-budget').dataset.dirty){$('sync-budget').value=d.quota_limit;$('sync-interval').value=d.minimum_refresh_interval;$('sync-budget').dataset.account=selected;delete $('sync-budget').dataset.dirty;}
+    $('sync-save').disabled=!!d.error;
     $('last-discovery').textContent = d.cache_at ? new Date(d.cache_at * 1000).toLocaleString() : 'Never';
     $('tado-start').hidden = false; $('tado-start').textContent=d.connected?'Reauthorize':'Connect Tado';
     renderProviderHealth($('provider-diagnostics'),d.health || fallbackProviderHealth(homeProviders.find(a=>a.id===selected),d));
     $('tado-poll').hidden = !enabled || !d.authorization_pending;
     if(!enabled) $('tado-link').hidden=true;
-    $('tado-refresh').disabled = !enabled || !d.connected || d.quota_used >= d.quota_limit;
-    $('tado-force').disabled = !enabled || !d.connected || !d.allow_force_discovery || d.quota_used >= d.quota_limit;
+    $('tado-refresh').disabled = !enabled || !d.connected || (d.quota_used >= d.quota_limit || d.rate_limited_until>Date.now()/1000);
+    $('tado-force').disabled = !enabled || !d.connected || !d.allow_force_discovery || (d.quota_used >= d.quota_limit || d.rate_limited_until>Date.now()/1000);
     $('tado-disconnect').hidden = !d.connected && !d.authorization_pending;
 }
 catch (e) {
@@ -200,7 +212,7 @@ function providerForm(mode, account) {
     $('provider-cloud-details').hidden=local&&!account?.connected; $('provider-diagnostics').hidden=local&&!account?.connected;
     $('provider-dialog-title').textContent=mode==='add'?'Add provider':'Manage provider';
     $('provider-disconnect-confirm').hidden=true;
-    $('provider-name').value=account?.name || '';
+    $('provider-name').value=account?.name || '';delete $('sync-budget').dataset.dirty;$('sync-budget').dataset.account='';$('sync-settings-status').textContent='';const sync=providerStatuses.get(String(account?.id??providerAccount));$('sync-budget').value=sync?.quota_limit??'';$('sync-interval').value=sync?.minimum_refresh_interval??'';
     $('provider-toggle').setAttribute('aria-checked',String((providerStatuses.get(account?.id)?.enabled ?? account?.enabled)!==false));
     $('provider-toggle').disabled=mode==='add' || !providerStatuses.has(account?.id) || !!providerStatuses.get(account?.id)?.error;
     $('provider-add').hidden=mode!=='add'; $('provider-save').hidden=mode==='add'; $('provider-existing').hidden=mode==='add';
@@ -289,11 +301,11 @@ function showPage(page) { if ((!advanced && page !== 'dashboard') || (page === '
         b.removeAttribute('aria-current');
 } }
 for (const b of document.querySelectorAll('[data-page]'))
-    b.onclick = () => { showPage(b.dataset.page); if (b.dataset.page === 'performance') loadSavedTolerance(true); if (b.dataset.page === 'providers') tadoStatus(); if (b.dataset.page === 'topology') loadTopology(); if (['dashboard','devices'].includes(b.dataset.page)) loadInventory(); if (b.dataset.page === 'audit' && canAudit()) loadAudit(false); };
+    b.onclick = () => { showPage(b.dataset.page); if (b.dataset.page === 'performance') loadSavedTolerance(true); if (b.dataset.page === 'providers') tadoStatus(); if (b.dataset.page === 'topology') {topologySelected=null;topologyFilter='all';topologySearch='';loadTopology();} if (['dashboard','devices'].includes(b.dataset.page)) loadInventory(); if (b.dataset.page === 'audit' && canAudit()) loadAudit(false); };
 /** Restore a non-sensitive display preference, falling back to the OS theme. */
 function initializeTheme() {
     let preference;
-    try { preference = localStorage.getItem('climate-theme'); } catch (error) { /* Storage may be disabled. */ }
+    try { preference = localStorage.getItem('climate-' + climateEnvironment() + '-theme'); } catch (error) { /* Storage may be disabled. */ }
     document.documentElement.dataset.theme = ['light', 'dark'].includes(preference)
         ? preference : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
 }
@@ -301,7 +313,7 @@ initializeTheme();
 $('theme').onclick = () => {
     const root = document.documentElement;
     root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
-    try { localStorage.setItem('climate-theme', root.dataset.theme); } catch (error) { /* Optional preference. */ }
+    try { localStorage.setItem('climate-' + climateEnvironment() + '-theme', root.dataset.theme); } catch (error) { /* Optional preference. */ }
 };
 /** Show request body only for applicable methods. */
 function updateMethod() { $('body-field').hidden = ['GET', 'DELETE'].includes($('method').value); }
@@ -352,6 +364,12 @@ function tileLabel(state) {
 /** Create a local SVG icon without external assets or HTML injection. */
 function icon(name, label) {
     const paths = {
+        grip:'M9 5h.01 M15 5h.01 M9 12h.01 M15 12h.01 M9 19h.01 M15 19h.01',
+        radiator:'M4 6h16v13H4Z M8 6v13 M12 6v13 M16 6v13 M2 10h2 M20 10h2 M6 19v2 M18 19v2',
+        thermostat:'M3 5h18v14H3Z M7 12h3 M8.5 10.5v3 M15 12h3',
+        receiver:'M4 5h16v14H4Z M8 9h.01 M12 9h.01 M16 9h.01 M8 15h8',
+        door:'M4 21h16 M6 21V3h12v18 M14 12h1',
+        inbox:'M3 4h18l2 11v5H1v-5l2-11 M1 15h7l2 3h4l2-3h7',
         house:'M3 10 12 3l9 7v11h-7v-7h-4v7H3Z',
         cloud:'M6 18a5 5 0 0 1-1-10 7 7 0 0 1 13-1 5.5 5.5 0 0 1 0 11Z',
         battery:'M2 7h18v10H2Z M22 10v4 M5 10h12v4H5Z',
@@ -576,7 +594,7 @@ async function loadInventory(refreshPopup = false, command = null) {
         renderHomeOptions();
         pageHomes=data.homes; renderProviderCards(); updateAuditHomes();
         const visibleHomes=data.homes.filter(h=>!homePreferences.includes(h.id));
-        renderPageOverviews(visibleHomes);
+        renderPageOverviews(visibleHomes,data.local_devices || []);
         updatePerformanceEntities(visibleHomes);
         container.replaceChildren();
         $('device-list').replaceChildren();
@@ -609,11 +627,33 @@ async function loadInventory(refreshPopup = false, command = null) {
         }
         if (!visibleHomes.length) { const msg=data.homes.length?'All available provider homes are hidden. Review Visible homes in account settings.':'No provider homes discovered. Review provider connectivity.'; container.append(node('p',msg,'muted')); $('device-list').append(node('p',msg,'muted')); }
         else if (!visibleHomes.some(h=>h.zones.length||h.devices.length)) { const msg='Provider inventory contains no zones or devices. Check provider discovery; saved topology remains available in Advanced mode.'; container.append(node('p',msg,'muted')); $('device-list').append(node('p',msg,'muted')); }
+        renderLocalDevices(data.local_devices || []);
         refreshOpenEntity(visibleHomes, refreshPopup, command);
         return true;
     } catch (error) {
         if (current === generation && sequence === inventorySequence) { $('sync-message').textContent = 'Inventory unavailable: ' + error.message; $('inventory-sync').textContent='Inventory request failed; displayed counts may be outdated.'; }
         return false;
+    }
+}
+
+/** Local discovery remains visible when Cloud membership is unavailable. */
+function renderLocalDevices(devices) {
+    if(!Array.isArray(devices)||!devices.length)return;
+    const section=$('device-list');
+    section.append(pageHomeHeading('Local HAP discovery',devices.length+' accessories · read-only'));
+    for(const d of devices){
+        const row=renderDeviceTile({...d,type:d.device_type,online:d.fresh?true:null});row.classList.add('topology-row');
+        row.append(node('span',d.fresh?'Recent local observation':'Last known / unavailable'));
+        const location=Array.isArray(d.location)&&d.location.length?d.location.join(' / '):'Location not assigned';
+        row.append(node('small',location+(d.device_type?' · '+d.device_type:'')));
+        row.append(node('small',(d.temperature==null?'—':d.temperature+' °C')+' · '+(d.humidity==null?'—':d.humidity+' %')+(d.observed_at?' · '+new Date(d.observed_at*1000).toLocaleString():'')));
+        const sources=node('details'),summary=node('summary','Reporting bridges');sources.append(summary);
+        for(const source of d.hap_sources||[]){
+            const status=source.fresh?'Recent observation':source.missing?'Not present in this snapshot':'Last known / unavailable';
+            const label=source.provider_name||source.bridge_name||source.bridge_serial||source.bridge_id||'HAP';
+            sources.append(node('p',label+' · '+status+(source.observed_at?' · '+new Date(source.observed_at*1000).toLocaleString():'')));
+        }
+        row.append(sources);section.append(row);
     }
 }
 
@@ -655,10 +695,11 @@ function pageHomeHeading(name,count) {
 function overviewItem(label,value,glyph,state='normal') {
     const item=node('div','','overview-item state-'+state); item.append(icon(glyph,label),node('strong',String(value)),node('small',label));return item;
 }
-function renderPageOverviews(homes) {
+function renderPageOverviews(homes,localDevices=[]) {
     const zones=homes.flatMap(h=>h.zones),devices=homes.flatMap(h=>h.devices);
     $('zone-overview').replaceChildren(overviewItem('Homes',homes.length,'house'),overviewItem('Heating',zones.filter(z=>zoneTileState(z)==='heating').length,'flame','warning'),overviewItem('Online zones',zones.filter(z=>z.connectivity==='ONLINE').length+'/'+zones.length,'wifi'),overviewItem('Offline',zones.filter(z=>z.connectivity==='OFFLINE').length,'wifi-off','alert'));
-    $('device-overview').replaceChildren(overviewItem('Connected',devices.filter(d=>d.online===true).length,'wifi'),overviewItem('Offline',devices.filter(d=>d.online===false).length,'wifi-off','alert'),overviewItem('Low battery',devices.filter(lowBattery).length,'battery-low','warning'));
+    $('device-overview').replaceChildren(overviewItem(localDevices.length?'Cloud connected':'Connected',devices.filter(d=>d.online===true).length,'wifi'),overviewItem(localDevices.length?'Cloud offline':'Offline',devices.filter(d=>d.online===false).length,'wifi-off','alert'),overviewItem('Low battery',devices.filter(lowBattery).length,'battery-low','warning'));
+    if(localDevices.length)$('device-overview').append(overviewItem('Local recent',localDevices.filter(d=>d.fresh).length+'/'+localDevices.length,'wifi'));
 }
 function batteryPowered(d) {if(typeof d.battery_powered==='boolean')return d.battery_powered;if(/^(IB|BR|WR)/.test(d.type||''))return false;return ['SU02','SU02B','RU02','VA02','ST01','SRT01'].includes(d.type)||['NORMAL','LOW','CRITICAL','VERY_LOW','OK','FULL'].includes(String(d.battery||'').toUpperCase());}
 function lowBattery(d) {return batteryPowered(d) && typeof d.battery==='string' && ['LOW','CRITICAL','VERY_LOW'].includes(d.battery.toUpperCase());}
@@ -667,7 +708,7 @@ function updateAuditHomes(){
     const signature=JSON.stringify(homes.map(h=>[h.id,h.name]));if(select.dataset.signature===signature)return;select.dataset.signature=signature;
     select.replaceChildren(new Option('All homes',''),...homes.map(h=>new Option(h.name,h.id)));select.value=homes.some(h=>h.id===old)?old:'';
 }
-function providerHealthLabel(status) { return ({operational:'✓ Operational',disconnected:'Disconnected',budget_exhausted:'Budget exhausted',rate_limited:'Rate limited',authorization_failed:'Authorization failed',refresh_failed:'Refresh failed',disabled:'Provider disabled',stale:'Data outdated',unknown:'Status unavailable'})[status] || 'Status unavailable'; }
+function providerHealthLabel(status) { return ({operational:'✓ Operational',disconnected:'Disconnected',budget_exhausted:'Budget exhausted',rate_limited:'Rate limited',authorization_failed:'Authorization failed',refresh_failed:'Refresh failed',incomplete_inventory:'Incomplete discovery',disabled:'Provider disabled',stale:'Data outdated',monitoring_paused:'Monitoring paused',unknown:'Status unavailable'})[status] || 'Status unavailable'; }
 function fallbackProviderHealth(account,status) {
     if(account?.enabled===false || status?.enabled===false)return {status:'disabled',reason:'Provider paused. Authorization is retained.'};
     if (!account?.connected && !status?.connected) return {status:'disconnected'};
@@ -691,7 +732,7 @@ function renderProviderWarning() {
 }
 function renderProviderCards(){
     const root=$('provider-cards');const accounts=homeProviders.filter(a=>userRole==='admin'||a.connected);
-    const signature=JSON.stringify([accounts,[...providerStatuses],homePreferences,homeSaving,pageHomes.map(h=>[h.id,h.zones.length]),userRole,[...hapAccounts],[...hapHealth]]);
+    const signature=JSON.stringify([[...hapHealth].map(([id,b])=>[id,!!b.observed_at&&Date.now()/1000-b.observed_at>300]),accounts,[...providerStatuses],homePreferences,homeSaving,pageHomes.map(h=>[h.id,h.zones.length]),userRole,[...hapAccounts],[...hapHealth]]);
     if(root.dataset.signature===signature)return;root.dataset.signature=signature;root.replaceChildren();
     for(const a of accounts){
         const status=providerStatuses.get(a.id),health=status?.error && (!a.health || a.health.status==='operational')?fallbackProviderHealth(a,status):status?.health || a.health || fallbackProviderHealth(a,status),card=node('article','','provider-card');card.dataset.account=a.id;
@@ -707,8 +748,11 @@ function renderProviderCards(){
         card.append(heading,details);if(!localOnly)renderProviderHealth(details,health,a.connected);
         if(local){const section=node('section','','provider-homes');section.append(node('h4','Local Internet Bridges'));for(const id of bridges)section.append(node('p',(bridges.length===1?hapHealth.get(String(a.id))?.name||a.name:id)));if(!bridges.length)section.append(node('p','Local HAP service or association unavailable','muted'));section.append(node('small',(hapHealth.get(String(a.id))?.count??0)+' accessories · measurements available in Manage'));details.append(section);}
         const members=a.homes||[],known=members.map(h=>pageHomes.find(x=>x.id===h.id));
-        const stats=node('div','','provider-stats');for(const [label,value] of [['Homes',members.length],['Zones',known.every(Boolean)?known.reduce((n,h)=>n+h.zones.length,0):'—'],['Daily budget used',status?.quota_used??'—']]){const item=node('div');item.append(node('strong',String(value)),node('small',label));stats.append(item);}if(!localOnly)details.append(stats);
-        if(!localOnly && status && Number.isFinite(status.quota_limit) && status.quota_limit>0){const budget=node('div','','provider-budget');const progress=node('progress');progress.max=status.quota_limit;progress.value=status.quota_used || 0;budget.append(progress,node('small','Daily budget: '+status.quota_used+' / '+status.quota_limit));details.append(budget);}
+        const stats=node('div','','provider-stats');for(const [label,value] of [['Homes',members.length],['Zones',known.every(Boolean)?known.reduce((n,h)=>n+h.zones.length,0):'—']]){const item=node('div');item.append(node('strong',String(value)),node('small',label));stats.append(item);}
+        const used=status?.quota_used??a.quota_used,limit=status?.quota_limit??a.quota_limit;
+        const budget=node('div'),pct=Number.isFinite(used)&&Number.isFinite(limit)&&limit>0?Math.max(0,100*(limit-used)/limit):null;
+        const value=pct===null?'—':(pct===0?'0':pct<0.1?'<0.1':(Math.floor(pct*10)/10).toFixed(1).replace(/\.0$/,''))+'%';
+        budget.append(node('strong',value,pct===null?'':pct===0?'budget-empty':pct<10?'budget-low':'budget-ok'),node('small','Sync budget left'),node('small',pct===null?'—':'Used '+used+' / '+limit));stats.append(budget);if(!localOnly)details.append(stats);
         if(a.connected){const section=node('section','','provider-homes');const title=node('h4');title.append(icon('house','Home'),document.createTextNode(' Visible homes'));section.append(title);for(const home of members){const label=node('label'),input=document.createElement('input');input.type='checkbox';input.checked=!homePreferences.includes(home.id);input.disabled=homeSaving;input.onchange=async()=>{if(homeSaving||busy){input.checked=!homePreferences.includes(home.id);return;}const current=generation;const visible=input.checked;const result=saveHomeVisibility(home.id,visible);renderProviderCards();await result;if(current!==generation)return;renderProviderCards();$('provider-feedback').textContent=$('home-message').textContent;};label.append(input,document.createTextNode(home.name));section.append(label);}section.append(node('p',a.enabled===false?'Provider paused; homes are not monitored.':'Hidden homes continue to be monitored.','muted'));details.append(section);}
         const actions=node('div','','provider-card-actions');actions.append(node('small',localOnly?('Last read: '+(hapHealth.get(String(a.id))?.observed_at?new Date(hapHealth.get(String(a.id)).observed_at*1000).toLocaleString():'Never')):'Last synchronized: '+(a.cache_at?new Date(a.cache_at*1000).toLocaleString():'Never')));
         if(userRole==='admin'){
@@ -716,7 +760,7 @@ function renderProviderCards(){
             const manage=node('button','Manage','page-secondary');manage.onclick=async()=>{if(busy||homeSaving)return;providerAccount=a.id;$('provider-account').value=a.id;$('tado-link').hidden=true;$('tado-message').textContent='';$('tado-data').textContent='';await tadoStatus();if(!sessionActive||providerAccount!==a.id)return;providerForm('manage',a);};actions.append(manage);const enabled=a.enabled!==false;const toggle=node('button',enabled?'Disable':'Enable','page-secondary');toggle.type='button';toggle.onclick=()=>changeProviderEnabled(a.id,!enabled);actions.append(toggle);
             if(a.can_remove!==false&&!status?.authorization_pending&&!a.connected&&!local&&String(a.id)!=='1') {const remove=node('button','Remove','provider-danger');remove.onclick=async()=>{if(busy||hapBusy||!confirm('Remove unused provider '+a.name+'?'))return;busy=true;try{await request('/api/v1/providers/'+encodeURIComponent(a.id),'DELETE');await tadoStatus();$('provider-feedback').textContent='Provider removed';}catch(e){$('provider-feedback').textContent=e.message;}finally{busy=false;}};actions.append(remove);}
             if(bridges.length>1){const repair=node('button','Separate bridges','page-secondary');repair.onclick=async()=>{if(busy||hapBusy||!confirm('Create separate providers for the associated bridges? Existing pairing credentials will be retained.'))return;busy=true;try{await request('/api/v1/providers/hap/reconcile','POST');await tadoStatus();$('provider-feedback').textContent='Bridge associations updated';}catch(e){$('provider-feedback').textContent=e.message;}finally{busy=false;}};actions.append(repair);}
-            if(a.connected){const disconnect=node('button','Disconnect','provider-danger');disconnect.onclick=async()=>{await manage.onclick();if(providerAccount===a.id && $('provider-dialog').open){$('tado-disconnect').onclick();}};const refresh=actionButton('↻ Refresh','refresh','page-primary');disconnect.disabled=!status||!!status.error;refresh.disabled=!enabled||!status||!!status.error||status.quota_used>=status.quota_limit;actions.append(disconnect,refresh);}else if(!localOnly){const connect=actionButton('Connect','start','page-primary');connect.onclick=async()=>{await manage.onclick();if(providerAccount===a.id&&!busy&&!$('tado-start').disabled)await $('tado-start').onclick();};connect.disabled=!enabled;actions.append(connect);}
+            if(a.connected){const disconnect=node('button','Disconnect','provider-danger');disconnect.onclick=async()=>{await manage.onclick();if(providerAccount===a.id && $('provider-dialog').open){$('tado-disconnect').onclick();}};const refresh=actionButton('↻ Refresh','refresh','page-primary');disconnect.disabled=!status||!!status.error;refresh.disabled=!enabled||!status||!!status.error||status.quota_used>=status.quota_limit||status.rate_limited_until>Date.now()/1000;actions.append(disconnect,refresh);}else if(!localOnly){const connect=actionButton('Connect','start','page-primary');connect.onclick=async()=>{await manage.onclick();if(providerAccount===a.id&&!busy&&!$('tado-start').disabled)await $('tado-start').onclick();};connect.disabled=!enabled;actions.append(connect);}
         }details.append(actions);root.append(card);
     }
     if(!accounts.length)root.append(node('p','No provider accounts connected.','muted'));
@@ -732,7 +776,7 @@ function deviceBridgeInfo(device, detailed=false) {
         chip.append(icon(glyph,label),node('span',label+': ','device-bridge-label'),node('strong',value));
         return chip;
     };
-    box.append(bridgeChip('cloud','Cloud',registered.join(', ')||'Unknown'));
+    if(device.cloud!==false)box.append(bridgeChip('cloud','Cloud',registered.join(', ')||'Unknown'));
     const current=sources.filter(source=>source.fresh===true), historical=sources.filter(source=>source.fresh!==true);
     const label=source=>source.bridge_serial||source.bridge_name||source.bridge_id||'Unknown';
     if (!detailed) {
@@ -757,19 +801,24 @@ function renderDevices(home) {
     container.append(pageHomeHeading(home.name,home.devices.length+(home.devices.length===1?' device · ':' devices · ')+online+' online · '+offline+' offline'));
     const source=homeProviders.find(a=>a.id===home.account_id); if(source?.enabled!==false && home.provider_enabled!==false && source?.health && !['operational','disabled'].includes(source.health.status)) container.append(node('p','Provider data may be outdated: '+providerHealthLabel(source.health.status),'provider-health-state'));
     const grid=node('div','','inventory-grid');
-    const names={IB01:'Internet Bridge',BR02:'Extension Kit',SU02:'Smart Thermostat',SU02B:'Smart Thermostat',RU02:'Room Unit',VA02:'Radiator Thermostat'};
-    for(const device of home.devices){
+    for(const device of home.devices)grid.append(renderDeviceTile(device,home));
+    container.append(grid);
+}
+function deviceTypeName(device){const type=device.device_type||device.type;return device.device_type_label||({IB01:'Internet Bridge',BR02:'Extension Kit',SU02:'Smart Thermostat',SU02B:'Smart Thermostat',RU02:'Room Unit',VA02:'Radiator Thermostat',ST01:'Smart Thermostat',SRT01:'Radiator Thermostat',WR01:'Wireless Receiver',WR02:'Wireless Receiver'})[type]||type||'Unknown device';}
+function deviceGlyph(device){const type=device.device_type||device.type,label=deviceTypeName(device).toLowerCase();return type==='IB01'||label.includes('internet bridge')?'router':/^(VA|SRT)/.test(type||'')||label.includes('radiator')?'radiator':/^(BR|WR)/.test(type||'')||label.includes('receiver')||label.includes('extension kit')?'receiver':/^(SU|ST|RU)/.test(type||'')||label.includes('thermostat')||label.includes('room unit')?'thermostat':label.includes('temperature')?'thermometer':'unknown';}
+function deviceProviderPaths(device,home=null){if(device.provider_paths?.length)return device.provider_paths;const suffix=deviceTypeName(device)+' '+(device.serial||'');const paths=[];const homeName=home?.name||device.home_name||device.cloud_home;if(homeName&&device.cloud!==false){const zones=(device.zones||[]).map(z=>z.name).filter(Boolean);for(const zone of zones.length?zones:[device.room_name||null])paths.push(['Tado-Cloud-API',homeName,zone,suffix].filter(Boolean).join(' / '));}for(const source of device.hap_sources||[])paths.push(['Tado-HAP',source.provider_name||source.bridge_name||source.bridge_serial||source.bridge_id||'Unknown bridge',suffix].join(' / '));return [...new Set(paths)];}
+function renderDeviceTile(device,home=null){
+
         const state=device.online===true?'Online':device.online===false?'Offline':'Unknown',card=node('article','','room device-card');
-        const heading=node('div','','device-card-heading'),info=node('div'),name=names[device.type]??device.type??'Unknown device';
-        info.append(node('h3',name),node('small',device.serial??'—'));if(device.room_name)info.append(node('small',device.room_name));else if(device.zones?.length>1)info.append(node('small',device.zones.map(z=>z.name).join(' · ')));else if(device.type==='IB01')info.append(node('small','Gateway'));
-        const glyph=icon(device.type==='IB01'?'router':'thermometer',name);if(state==='Offline')glyph.classList.add('state-alert');const emblem=node('span','','device-emblem');emblem.append(glyph);heading.append(emblem,info,node('span','›','device-chevron'));card.append(heading);
+        const heading=node('div','','device-card-heading'),info=node('div'),name=deviceTypeName(device);
+        const label=device.name&&device.name!==device.serial?device.name:device.room_name||device.zones?.map(z=>z.name).join(' · ')||name;info.append(node('h3',label),node('small',name),node('small',device.serial??'—'));for(const path of deviceProviderPaths(device,home))info.append(node('small',path,'device-provider-path'));
+        const glyph=icon(deviceGlyph(device),name);if(state==='Offline')glyph.classList.add('state-alert');const emblem=node('span','','device-emblem');emblem.append(glyph);heading.append(emblem,info,node('span','›','device-chevron'));card.append(heading);
         card.append(deviceBridgeInfo(device));
         const bottom=node('div','','device-card-status'),connection=node('span','','state-'+(state==='Offline'?'alert':state==='Online'?'normal':'unknown')),battery=node('span','','state-'+(lowBattery(device)?'warning':'unknown'));
         connection.append(icon(state==='Online'?'wifi':state==='Offline'?'wifi-off':'unknown',state),document.createTextNode(state.toUpperCase()));bottom.append(connection);if(batteryPowered(device)){battery.append(icon(lowBattery(device)?'battery-low':'battery','Battery'),document.createTextNode(device.battery??'UNKNOWN'));bottom.append(battery);}card.append(bottom);
         if(device.connection_at){const stamp=new Date(device.connection_at);if(Number.isFinite(stamp.getTime()))card.title='Last connection: '+stamp.toLocaleString();}
-        card.setAttribute('aria-label',name+', '+state);attachEntity(card,'device',home,device);grid.append(card);
-    }
-    container.append(grid);
+        card.setAttribute('aria-label',label+', '+state);if(home)attachEntity(card,'device',home,device);return card;
+
 }
 
 /** Request a fresh provider snapshot and redraw local inventory. */
@@ -1262,6 +1311,15 @@ function canAudit() { return advanced && ['admin','operator'].includes(userRole)
 /** Describe recorded settings and requests without implying unverified changes. */
 function auditChange(event) {
     const before = event.before || {}, after = event.after || {};
+    if(event.action==='provider_settings')return 'Synchronization settings updated · '+(after.name||'Provider')+' · '+after.daily_request_limit+' requests/day · '+after.minimum_refresh_interval+' s';
+    if(event.action==='topology_change'){
+        const op=({add:'Entity added',edit:'Entity edited',delete:'Entity removed',group_home:'Home grouped as floor',link:'Assignment saved',unlink:'Assignment removed',import:'Provider inventory imported',physical_add:'Location created',physical_edit:'Location edited',physical_move:'Location moved / reordered',physical_duplicate:'Location duplicated',physical_delete:'Location removed',physical_assign:'Device assigned',physical_unassign:'Device unassigned',physical_device_name:'Device renamed',physical_import_rooms:'Provider rooms imported',physical_channel:'Measurement assigned',physical_channel_remove:'Measurement unassigned'})[after.operation]||'Topology updated';
+        const names=[...(after.nodes||[]),...(before.nodes||[])].map(n=>n.name).filter(Boolean);
+        const links=(after.links?.length?after.links:before.links)||[];
+        const assignments=links.map(l=>(l.from_name||l.from)+' → '+(l.to_name||l.to)+(l.role?' ('+l.role+')':''));
+        const labels=[...new Set([...names,...assignments])];
+        return op+(labels.length?' · '+labels.slice(0,4).join(', '):'')+' · revision '+after.revision;
+    }
     const temperature = value => value == null ? 'unknown' : Number(value) + '°C';
     const mode = value => ({MANUAL:'Manual', TIMER:'Timed override', TADO_MODE:'Until next schedule change', manual:'Manual', permanent:'Manual', timer:'Timed override', schedule:'Schedule', off:'Off', heat:'Heating', ON:'On', OFF:'Off'})[value] || value || 'Schedule';
     if (event.action === 'command_intent') {
@@ -1710,33 +1768,72 @@ function renderRoomMeasurements(panel,zone){
     section.append(node('small','Advisory measurements; thermostat control remains unchanged.','muted'));panel.append(section);
 }
 
-// Tenant-owned topology. All writes are explicit, revision-checked, and advisory.
-const topologyParents={home:[],floor:['home'],room:['home','floor'],zone:['home','floor'],installation:['home','floor','room'],device:['home','floor','room','installation']};
-function clearTopology(){topologyDoc=null;topologySelected=null;topologyBusy=false;topologySequence++;topologyEffectiveSequence++;for(const id of ['topology-tree','topology-links','topology-discovery','topology-effective','topology-status','topology-parent','topology-from','topology-to'])$(id)?.replaceChildren();if($('topology-form')){$('topology-form').reset();$('topology-type').disabled=false;$('topology-edit-title').textContent='Add entity';$('topology-delete').hidden=true;$('topology-group').hidden=true;}if($('topology-link-form'))$('topology-link-form').reset();}
+// Physical topology editor: one tree, one context panel; all writes revision checked.
+
+function clearTopology(){topologyDoc=null;topologySelected=null;topologyBusy=false;topologySequence++;topologyEffectiveSequence++;topologyFilter='all';topologySearch='';topologyClosed.clear();topologyDrag=null;$('topology-tree').replaceChildren();$('topology-editor').replaceChildren();$('topology-status').textContent='';}
 function topologyAllowed(){return sessionActive&&advanced&&userRole==='admin';}
 function topologyName(id){return topologyDoc?.nodes.find(n=>n.id===id)?.name||id;}
-function topologyLabel(n){return n.type+': '+n.name+(n.parent?' · '+topologyName(n.parent):'');}
-function topologyOptions(select,items,first){const old=select.value;select.replaceChildren(new Option(first,''),...items.map(([id,label])=>new Option(label,id)));if(items.some(([id])=>id===old))select.value=old;}
-function topologyParentOptions(){const type=$('topology-type').value;topologyOptions($('topology-parent'),(topologyDoc?.nodes||[]).filter(n=>topologyParents[type]?.includes(n.type)).map(n=>[n.id,topologyLabel(n)]),['home','device'].includes(type)?'None / unassigned':'Select location');$('topology-parent').required=!['home','device'].includes(type);}
-function topologyLinkOptions(){const channel=$('topology-kind').value==='channel';$('topology-channel-fields').hidden=!channel; $('topology-role').required=channel;topologyOptions($('topology-from'),channel?(topologyDoc?.channels||[]).map(c=>[c.id,c.name+' · '+c.quantity]):(topologyDoc?.nodes||[]).filter(n=>['device','installation','zone'].includes(n.type)).map(n=>[n.id,topologyLabel(n)]),'Select source');topologyOptions($('topology-to'),(topologyDoc?.nodes||[]).filter(n=>n.type!=='device').map(n=>[n.id,topologyLabel(n)]),'Select consumer');}
-function topologyEdit(id){topologySelected=id;const n=topologyDoc?.nodes.find(n=>n.id===id);$('topology-edit-title').textContent=n?'Edit '+n.type:'Add entity';$('topology-type').disabled=!!n;$('topology-type').value=n?.type||'home';$('topology-name').value=n?.name||'';topologyParentOptions();$('topology-parent').value=n?.parent||'';$('topology-delete').hidden=!n;$('topology-group').hidden=!(n?.type==='home'&&n.source?.startsWith('tado-home:'));topologyOptions($('topology-group-parent'),(topologyDoc?.nodes||[]).filter(x=>x.type==='home'&&x.id!==n?.id).map(x=>[x.id,x.name]),'Select home');loadTopologySources(id);}
-async function loadTopologySources(id){const seq=++topologyEffectiveSequence, current=generation;const root=$('topology-effective');root.replaceChildren();if(!id||!topologyAllowed())return;
-    try{const {data}=await rawRequest('/api/v1/topology?entity='+encodeURIComponent(id));if(seq!==topologyEffectiveSequence||current!==generation||!topologyAllowed())return;
-        for(const [role,rows] of Object.entries(data.sources)){root.append(node('h4',role.replaceAll('_',' ')));for(const [i,r] of rows.entries())root.append(node('p',r.name+' · '+(r.value===null?'Unavailable':r.value+' '+(r.unit||''))+' · '+(r.fresh?(i===0?'Preferred fresh source':'Fresh fallback'):'Stale / unavailable')+' · '+topologyName(r.scope),'muted'));}if(!Object.keys(data.sources).length)root.append(node('p','No measurement channels assigned.','muted'));for(const o of data.observations){root.append(node('h4',o.name),node('p',o.source+' · '+(o.fresh?'Recent temperature':'Last known / unavailable')+' · '+(o.temperature===null?'—':o.temperature+' °C')+' · '+(o.humidity===null?'—':o.humidity+' %')+(o.target_temperature===null?'':' · target '+o.target_temperature+' °C'),'muted'));}
-    }catch(e){if(seq===topologyEffectiveSequence&&current===generation)root.append(node('p',e.message));}
+function topologyPath(id){const names=[],seen=new Set();while(id&&!seen.has(id)){seen.add(id);const n=topologyDoc.nodes.find(x=>x.id===id);if(!n)break;names.unshift(n.name);id=n.parent;}return names.join(' / ');}
+function topoButton(label,action){const b=node('button',label,'page-secondary');b.type='button';b.onclick=action;return b;}
+function topoSelect(id){topologySelected=id;topologySearch='';renderTopology();}
+// Use pointer capture rather than browser-dependent native dragging of button/SVG descendants.
+// A dedicated grip supports touch while ordinary touch scrolling remains available elsewhere.
+function topoGrip(){const grip=node('span','','topo-grip');grip.append(icon('grip','Drag to move or assign'));grip.title='Drag to move or assign';return grip;}
+function topoDrag(el,data){
+    el.classList.add('topo-draggable');let suppressed=0;
+    el.addEventListener('click',e=>{if(e.detail&&performance.now()<suppressed){e.preventDefault();e.stopImmediatePropagation();}},true);
+    el.addEventListener('pointerdown',e=>{
+        if(e.button!==0||!e.isPrimary||topologyBusy||topologyDrag)return;
+        const grip=e.target.closest('.topo-grip'),label=e.target.closest('.topo-tree-label');
+        if(e.pointerType!=='mouse'&&!grip)return;
+        if(!grip&&!label&&e.target.closest('button,input,select,textarea,a,summary'))return;
+        const x=e.clientX,y=e.clientY,pointer=e.pointerId;let started=false,active=null,lastX=x,lastY=y,frame=0;
+        // Pointer capture on the actual source avoids drop events being swallowed by child controls.
+        const highlight=()=>{const hit=document.elementFromPoint(lastX,lastY)?.closest('.topo-drop-target');const next=hit&&hit.topoAccept?.(data)?hit:null;if(next!==active){active?.classList.remove('topo-drop');active=next;active?.classList.add('topo-drop');}};
+        const scroll=()=>{if(!started)return;const delta=lastY<48?-12:lastY>innerHeight-48?12:0;if(delta){window.scrollBy(0,delta);highlight();}frame=requestAnimationFrame(scroll);};
+        const move=ev=>{if(ev.pointerId!==pointer)return;lastX=ev.clientX;lastY=ev.clientY;if(!started&&Math.hypot(lastX-x,lastY-y)<6)return;if(!started){try{el.setPointerCapture(pointer);}catch{return;}started=true;topologyDrag=data;el.classList.add('topo-dragging');for(const t of document.querySelectorAll('.topo-drop-target'))if(t.topoAccept?.(data))t.classList.add('topo-valid-target');frame=requestAnimationFrame(scroll);}ev.preventDefault();highlight();};
+        const finish=(ev,commit)=>{if(ev.pointerId!==pointer)return;document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',cancel);el.removeEventListener('lostpointercapture',cancel);if(el.hasPointerCapture(pointer))el.releasePointerCapture(pointer);cancelAnimationFrame(frame);if(!started)return;ev.preventDefault();suppressed=performance.now()+400;const action=commit&&active?.topoAction;topologyDrag=null;el.classList.remove('topo-dragging');document.querySelectorAll('.topo-drop,.topo-valid-target').forEach(t=>t.classList.remove('topo-drop','topo-valid-target'));if(action)action(data);};
+        const up=ev=>{lastX=ev.clientX;lastY=ev.clientY;if(started)highlight();finish(ev,true);};const cancel=ev=>finish(ev,false);
+        document.addEventListener('pointermove',move,{passive:false});document.addEventListener('pointerup',up);document.addEventListener('pointercancel',cancel);el.addEventListener('lostpointercapture',cancel);
+    });
 }
-function renderTopology(){if(!topologyDoc)return;const tree=$('topology-tree');tree.replaceChildren();const seen=new Set();function add(parent,depth){for(const n of topologyDoc.nodes.filter(n=>n.parent===parent)){if(seen.has(n.id))continue;seen.add(n.id);const b=node('button',n.type+' · '+n.name,'topology-node');b.type='button';b.classList.add('topology-depth-'+Math.min(depth,4));b.onclick=()=>topologyEdit(n.id);if(n.source)b.title=n.source;tree.append(b);add(n.id,depth+1);}}add(null,0);if(!seen.size)tree.append(node('p','No configured entities. Create a home or import discovery.','muted'));
-    topologyParentOptions();topologyLinkOptions();const links=$('topology-links');links.replaceChildren();for(const l of topologyDoc.links){const source=l.kind==='channel'?(topologyDoc.channels.find(c=>c.id===l.from)?.name||'Missing channel '+l.from):topologyName(l.from);const row=node('div','','topology-row');row.append(node('span',source+' → '+topologyName(l.to)+(l.role?' · '+l.role+' · priority '+l.priority:'')));const b=node('button','Remove');b.type='button';b.onclick=()=>topologyWrite({op:'unlink',id:l.id});row.append(b);links.append(row);}const discovery=$('topology-discovery');discovery.replaceChildren();for(const d of topologyDoc.discovery){const row=node('div','','topology-row');const registered=topologyDoc.nodes.some(n=>n.source==='tado-serial:'+d.serial);row.append(node('span',d.serial+' · '+[d.cloud?'Cloud':'',d.hap?'HAP':''].filter(Boolean).join(' + ')+' · '+(registered?'Registered':'Unassigned')));if(d.hap)row.append(node('small',(d.temperature===null?'—':d.temperature+' °C')+' · '+(d.humidity===null?'—':d.humidity+' %')+' · '+(d.fresh?'Recent':'Last known / unavailable')));discovery.append(row);}if(!topologyDoc.discovery.length)discovery.append(node('p','No current provider devices discovered.','muted'));if(topologySelected)topologyEdit(topologySelected);}
-async function loadTopology(){if(!topologyAllowed())return;const seq=++topologySequence,current=generation;try{const {data}=await rawRequest('/api/v1/topology');if(seq!==topologySequence||current!==generation||!topologyAllowed())return;topologyDoc=data;renderTopology();$('topology-status').textContent='Configuration revision '+data.revision;return true;}catch(e){if(seq===topologySequence&&current===generation)$('topology-status').textContent=e.message;}}
-async function topologyWrite(body){if(topologyBusy||!topologyAllowed()||!topologyDoc)return;topologyBusy=true;const current=generation;try{await rawRequest('/api/v1/topology','POST',{...body,revision:topologyDoc.revision});if(current!==generation)return;if(body.op==='delete'||body.op==='add')topologyEdit(null);const loaded=await loadTopology();if(loaded&&current===generation)$('topology-status').textContent='Saved · configuration revision '+topologyDoc.revision;}catch(e){if(current===generation)$('topology-status').textContent=e.message;}finally{if(current===generation)topologyBusy=false;}}
-$('topology-refresh').onclick=loadTopology;
-$('topology-import').onclick=()=>topologyWrite({op:'import'});
-$('topology-history').onclick=()=>{if(confirm('Import current and historical names and identities (up to seven days). Historical devices may no longer be present. Continue?'))topologyWrite({op:'import',history:true});};
-$('topology-type').onchange=topologyParentOptions;
-$('topology-new').onclick=()=>topologyEdit(null);
-$('topology-delete').onclick=()=>{if(topologySelected&&confirm('Remove this topology entry? Provider data and measurement history will remain unchanged.'))topologyWrite({op:'delete',id:topologySelected});};
-$('topology-form').onsubmit=e=>{e.preventDefault();topologyWrite({op:topologySelected?'edit':'add',id:topologySelected,type:$('topology-type').value,name:$('topology-name').value,parent:$('topology-parent').value||null});};
-$('topology-kind').onchange=topologyLinkOptions;
-$('topology-link-form').onsubmit=e=>{e.preventDefault();const kind=$('topology-kind').value;topologyWrite({op:'link',kind,from:$('topology-from').value,to:$('topology-to').value,...(kind==='channel'?{role:$('topology-role').value,priority:Number($('topology-priority').value),max_age_seconds:$('topology-age').value?Number($('topology-age').value):null}:{})});};
-
-$('topology-group-save').onclick=()=>{if(topologySelected&&$('topology-group-parent').value&&confirm('Group this imported home under the selected physical home as a floor?'))topologyWrite({op:'group_home',id:topologySelected,parent:$('topology-group-parent').value,name:$('topology-name').value});};
+function topoDrop(el,accept,action){el.classList.add('topo-drop-target');el.topoAccept=accept;el.topoAction=action;}
+function topoAssign(d,to,from=null){return topologyWrite({op:'physical_assign',id:d.id,to,from});}
+function topoCanAssign(device,location){return ['home','room'].includes(location.type)||(location.type==='floor'&&device?.can_assign_floor===true);}
+function topoLocations(device){return topologyDoc.nodes.filter(n=>topoCanAssign(device,n));}
+function topoOptions(items,selected){const s=node('select');for(const n of items)s.append(new Option(topologyPath(n.id),n.id));if(selected)s.value=selected;return s;}
+function topoTreeRow(label,id,depth,kind,expandable=false,device=null){const row=node('div','','topo-tree-row');row.style.setProperty('--depth',String(depth));if(expandable)row.append(topoButton(topologyClosed.has(id)?'›':'⌄',()=>{if(topologyClosed.has(id))topologyClosed.delete(id);else topologyClosed.add(id);renderTopology();}));else row.append(node('span','','topo-tree-indent'));const b=topoButton(label,()=>topoSelect(id));b.setAttribute('aria-label',label);row.dataset.topologyId=id;b.classList.add('topo-tree-label');if(topologySelected===id)b.classList.add('topo-selected');b.prepend(icon(kind==='home'?'house':kind==='floor'?'layers':kind==='room'?'door':kind==='unassigned'?'inbox':deviceGlyph(device||{}),label));row.append(b);return row;}
+function renderTopology(){if(!topologyDoc)return;const tree=$('topology-tree');tree.replaceChildren();const devices=topologyDoc.devices||[],unassigned=devices.filter(d=>!d.assignments.length);
+    function deviceRow(d,depth,from){const type=deviceTypeName(d),name=d.name&&d.name!==d.serial&&d.name!==type?d.name+' · ':'';const row=topoTreeRow(name+type+' '+(d.serial||''),d.id,depth,'device',false,d);const button=row.querySelector('.topo-tree-label'),info=node('span','','topo-device-tree-text');info.append(node('span',name+type+' '+(d.serial||'')));if(from===null)for(const path of deviceProviderPaths(d))info.append(node('small',path,'device-provider-path'));button.replaceChildren(icon(deviceGlyph(d),type),info,topoGrip());row.title=deviceProviderPaths(d).join('\n');topoDrag(row,{kind:'device',id:d.id,from});tree.append(row);}
+    function add(parent,depth){for(const n of topologyDoc.nodes.filter(n=>n.parent===parent)){
+        const row=topoTreeRow(n.name,n.id,depth,n.type,true);if(n.type!=='home'){row.querySelector('.topo-tree-label').append(topoGrip());topoDrag(row,{kind:n.type,id:n.id,parent:n.parent});}
+        topoDrop(row,d=>d.id!==n.id&&((d.kind==='device'&&topoCanAssign(devices.find(item=>item.id===d.id),n))||(d.kind==='room'&&['floor','room'].includes(n.type))||(d.kind==='floor'&&['home','floor'].includes(n.type))),d=>{
+            if(d.kind==='device')return topoAssign(d,n.id,d.from);
+            const same=d.kind===n.type;return topologyWrite({op:'physical_move',id:d.id,parent:same?n.parent:n.id,before:same?n.id:null});
+        });tree.append(row);
+        if(!topologyClosed.has(n.id)){devices.filter(d=>d.assignments.includes(n.id)).forEach(d=>deviceRow(d,depth+1,n.id));add(n.id,depth+1);}
+    }}add(null,0);
+    const u=topoTreeRow('Unassigned devices ('+unassigned.length+')','unassigned',0,'unassigned',true);topoDrop(u,d=>d.kind==='device'&&devices.some(item=>item.id===d.id&&item.assignments.length),d=>{if(confirm('Remove all location assignments for this device?'))topologyWrite({op:'physical_unassign',id:d.id});});tree.append(u);if(!topologyClosed.has('unassigned'))unassigned.forEach(d=>deviceRow(d,1,null));
+    renderTopologyPanel();
+}
+function topoDeviceTile(d,location=null){const model={...d,type:d.device_type,online:d.online??(d.hap&&d.fresh?true:null)};const card=renderDeviceTile(model);card.classList.add('topo-device-card');card.querySelector('.device-card-heading').prepend(topoGrip());topoDrag(card,{kind:'device',id:d.id,from:location});const footer=node('div','','topo-device-actions');if(d.temperature!=null||d.humidity!=null)footer.append(node('small',(d.temperature==null?'—':d.temperature+' °C')+' · '+(d.humidity==null?'—':d.humidity+' %')+(d.fresh?' · Recent':' · Last known')));footer.append(node('small',d.assignments.length?d.assignments.map(topologyPath).join(' · '):'Unassigned',d.assignments.length?'muted':'budget-low'));
+    if(location)footer.append(topoButton('Unassign',()=>topologyWrite({op:'physical_unassign',id:d.id,from:location})));else{const select=topoOptions(topoLocations(d));if(select.options.length){footer.append(select,topoButton('Assign',()=>topoAssign(d,select.value)));}footer.append(topoButton('Details',()=>topoSelect(d.id)));}card.append(footer);return card;}
+function renderTopologyPanel(){const panel=$('topology-editor');panel.replaceChildren();const n=topologyDoc.nodes.find(x=>x.id===topologySelected),d=topologyDoc.devices.find(x=>x.id===topologySelected);
+    if(!n&&!d){const all=topologySelected!=='unassigned';panel.append(node('h3',all?'All devices':'Unassigned devices'));const filters=node('div','','topo-filters');for(const f of ['all','assigned','unassigned']){if(!all)break;const count=topologyDoc.devices.filter(d=>f==='all'||(f==='assigned'?d.assignments.length:!d.assignments.length)).length;const b=topoButton(f[0].toUpperCase()+f.slice(1)+' ('+count+')',()=>{topologyFilter=f;renderTopologyPanel();});b.setAttribute('aria-pressed',String(topologyFilter===f));filters.append(b);}panel.append(filters);const search=node('input');search.placeholder='Search devices';search.value=topologySearch;search.setAttribute('aria-label','Search devices');panel.append(search);const list=node('div','','topo-device-list');const draw=()=>{list.replaceChildren();const filtered=topologyDoc.devices.filter(d=>(all?(topologyFilter==='all'||(topologyFilter==='assigned'?d.assignments.length:!d.assignments.length)):!d.assignments.length)&&[d.name,d.serial,deviceTypeName(d),...deviceProviderPaths(d)].join(' ').toLowerCase().includes(topologySearch.toLowerCase()));for(const item of filtered)list.append(topoDeviceTile(item));if(!filtered.length)list.append(node('p','No devices','muted'));};search.oninput=()=>{topologySearch=search.value;draw();};panel.append(list);draw();
+        if(topologyDoc.review?.length){const review=node('details');review.append(node('summary','Legacy assignments to review ('+topologyDoc.review.length+')'));for(const item of topologyDoc.review)review.append(node('p',item));panel.append(review);}return;}
+    if(d){panel.append(node('h3',d.name||d.serial),topoDeviceTile(d));const name=node('input');name.value=d.name||d.serial;name.maxLength=150;panel.append(node('label','Device name'),name,topoButton('Save name',()=>topologyWrite({op:'physical_device_name',id:d.id,name:name.value})));for(const id of d.assignments){const r=node('div','','topology-row');r.append(node('span',topologyPath(id)),topoButton('Unassign',()=>topologyWrite({op:'physical_unassign',id:d.id,from:id})));panel.append(r);}return;}
+    panel.append(node('h3',n.name),node('p',n.type[0].toUpperCase()+n.type.slice(1),'muted'));const name=node('input');name.value=n.name;name.maxLength=150;panel.append(node('label','Name'),name);let parent=null;if(n.type!=='home'){parent=topoOptions(topologyDoc.nodes.filter(x=>x.type===(n.type==='floor'?'home':'floor')),n.parent);panel.append(node('label',n.type==='floor'?'Home':'Floor'),parent);}
+    const actions=node('div','','configuration-actions');actions.append(topoButton('Save',()=>topologyWrite({op:'physical_edit',id:n.id,name:name.value,parent:parent?.value??null})));if(n.type!=='home')actions.append(topoButton('Duplicate',()=>topoDuplicate(panel,n)));if(n.type==='floor')actions.append(topoButton('+ Floor',()=>topoCreate('floor',n.parent)));actions.append(topoButton('Remove',()=>{if(confirm('Remove this location? Devices and measurement history will be retained.'))topologyWrite({op:'physical_delete',id:n.id});}));panel.append(actions);
+    const children=topologyDoc.nodes.filter(x=>x.parent===n.id);if(n.type!=='room'){panel.append(node('h4',n.type==='home'?'Floors':'Rooms'),topoButton(n.type==='home'?'+ Floor':'+ Room',()=>topoCreate(n.type==='home'?'floor':'room',n.id)));for(const item of children){const row=node('div','','topology-row');row.append(topoButton(item.name,()=>topoSelect(item.id)));const index=children.indexOf(item);if(index>0)row.append(topoButton('↑',()=>topologyWrite({op:'physical_move',id:item.id,parent:n.id,before:children[index-1].id})));if(index<children.length-1)row.append(topoButton('↓',()=>topologyWrite({op:'physical_move',id:item.id,parent:n.id,before:children[index+2]?.id??null})));panel.append(row);}}
+    if(n.type==='floor'&&topologyDoc.provider_homes?.length){const imp=node('details');imp.append(node('summary','Import rooms from provider'));const pick=node('select');for(const h of topologyDoc.provider_homes)pick.append(new Option(h.name,h.id));imp.append(pick,topoButton('Import rooms',()=>{if(confirm('Import rooms from this provider? Existing device assignments will not be overwritten.'))topologyWrite({op:'physical_import_rooms',id:n.id,home_id:pick.value});}));panel.append(imp);}
+    {panel.append(node('h4',n.type==='floor'?'Assigned Internet Bridges':'Assigned devices'));const available=topologyDoc.devices.filter(x=>topoCanAssign(x,n)&&!x.assignments.includes(n.id));if(available.length){const pick=node('select');for(const item of available)pick.append(new Option(deviceProviderPaths(item)[0]||item.name+' · '+deviceTypeName(item)+' '+(item.serial||''),item.id));panel.append(pick,topoButton('+ Add device',()=>topoAssign({id:pick.value},n.id)));}for(const item of topologyDoc.devices.filter(x=>x.assignments.includes(n.id)))panel.append(topoDeviceTile(item,n.id));
+        const channels=topologyDoc.channels||[];if(n.type!=='floor'&&channels.length){const details=node('details');details.append(node('summary','Measurement sources'));const c=node('select');for(const ch of channels)c.append(new Option(ch.name+' · '+ch.quantity,ch.id));const role=node('input');role.placeholder='Measurement role';const priority=node('input');priority.type='number';priority.min='1';priority.max='1000';priority.value='200';details.append(c,role,priority,topoButton('Assign measurement',()=>topologyWrite({op:'physical_channel',kind:'channel',from:c.value,to:n.id,role:role.value,priority:Number(priority.value)})));for(const l of topologyDoc.links.filter(l=>l.kind==='channel'&&l.to===n.id)){details.append(node('p',(channels.find(ch=>String(ch.id)===l.from)?.name||l.from)+' · '+l.role),topoButton('Remove assignment',()=>topologyWrite({op:'physical_channel_remove',id:l.id})));}panel.append(details);}
+    }
+}
+function topoCreate(type,parent){const name=prompt('Name of new '+type);if(name?.trim())topologyWrite({op:'physical_add',type,name,parent});}
+function topoDuplicate(panel,n){const form=node('form','','topo-duplicate');const name=node('input');name.value=n.name+' (copy)';name.required=true;name.maxLength=150;form.append(node('h4','Duplicate '+n.type),name);const rooms=node('input');rooms.type='checkbox';const devices=node('input');devices.type='checkbox';if(n.type==='floor'){const l=node('label');l.append(rooms,document.createTextNode(' Include all rooms'));form.append(l);}const l=node('label');l.append(devices,document.createTextNode(' Include device assignments'));form.append(l);const submit=node('button','Duplicate','page-primary');submit.type='submit';form.append(submit,topoButton('Cancel',()=>form.remove()));form.onsubmit=e=>{e.preventDefault();topologyWrite({op:'physical_duplicate',id:n.id,name:name.value,rooms:rooms.checked,devices:devices.checked});};panel.append(form);}
+async function loadTopology(){if(!topologyAllowed())return;const seq=++topologySequence,current=generation;try{const {data}=await rawRequest('/api/v1/topology?layout=physical');if(seq!==topologySequence||current!==generation||!topologyAllowed())return;topologyDoc=data;renderTopology();$('topology-status').textContent='Configuration revision '+data.revision;return true;}catch(e){if(seq===topologySequence&&current===generation)$('topology-status').textContent=e.message;}}
+async function topologyWrite(body){if(topologyBusy||!topologyAllowed()||!topologyDoc)return;topologyBusy=true;const current=generation;try{const before=new Set(topologyDoc.nodes.map(n=>n.id));await rawRequest('/api/v1/topology','POST',{...body,revision:topologyDoc.revision});if(current!==generation)return;if(body.op==='physical_delete')topologySelected=null;const loaded=await loadTopology();if(loaded&&current===generation){if(body.op==='physical_add'||body.op==='physical_duplicate'){const created=topologyDoc.nodes.find(n=>!before.has(n.id));if(created)topoSelect(created.id);}$('topology-status').textContent='Saved · configuration revision '+topologyDoc.revision;}}catch(e){if(current===generation){const msg=e.message;await loadTopology();$('topology-status').textContent=msg;}}finally{if(current===generation)topologyBusy=false;}}
+$('topology-refresh').onclick=loadTopology;$('topology-new').onclick=()=>topoCreate('home',null);
+for(const id of ['sync-budget','sync-interval'])$(id).oninput=()=>{$('sync-budget').dataset.dirty='1';};
+$('sync-save').onclick=async()=>{if(busy||!providerAccount)return;const budget=$('sync-budget'),interval=$('sync-interval');if(!budget.reportValidity()||!interval.reportValidity()||!budget.value||!interval.value)return;const account=providerAccount,current=generation;busy=true;try{await rawRequest('/api/v1/providers/'+encodeURIComponent(account),'PUT',{daily_request_limit:Number(budget.value),minimum_refresh_interval:Number(interval.value)});if(current!==generation||account!==providerAccount)return;delete budget.dataset.dirty;await tadoStatus();$('sync-settings-status').textContent='Settings saved';}catch(e){if(current===generation)$('sync-settings-status').textContent=e.message;}finally{busy=false;}};

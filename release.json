@@ -1,0 +1,19 @@
+{
+  "protocol": 1,
+  "product": "Climate Gateway",
+  "version": "0.5.32-dev",
+  "deployment_revision": 1,
+  "deployable": true,
+  "targets": [
+    "production",
+    "beta"
+  ],
+  "fresh_start_protocol": 1,
+  "application_baseline": "0.5.31-dev",
+  "previous_adapted_version": "0.5.31-dev",
+  "source_archive_sha256": "608be45cdcd811e14215c8103bf61004264f8e50f2a088e55be3e957aaebcdfb",
+  "schema_revision": 16,
+  "built_date": "2026-12-06",
+  "launcher_protocol": 1,
+  "notes": "Normal data-preserving upgrade. Pointer drag-and-drop, shared device card styles, provider paths and type icons, Internet Bridge floor assignments. Optional launcher 1.2.0 restores opt-in GitHub publication. No new schema migration."
+}

@@ -1,5 +1,6 @@
 'use strict';
 (() => {
+    const basePath = /^\/beta(?:\/|$)/.test(window.location?.pathname || '') ? '/beta' : '';
     const button = document.getElementById('install-app');
     const dialog = document.getElementById('install-dialog');
     const message = document.getElementById('install-message');
@@ -44,7 +45,7 @@
     });
     if (window.isSecureContext && 'serviceWorker' in navigator) {
         workerStatus = 'Registering';
-        navigator.serviceWorker.register('/sw.js', {scope: '/', updateViaCache: 'none'}).then(registration => {
+        navigator.serviceWorker.register(basePath + '/sw.js', {scope: basePath + '/', updateViaCache: 'none'}).then(registration => {
             workerStatus = registration?.active ? 'Active' : 'Registered; activation pending';
             updateDiagnostics();
             navigator.serviceWorker.ready?.then(() => { workerStatus = 'Active'; updateDiagnostics(); });

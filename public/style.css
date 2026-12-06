@@ -308,7 +308,8 @@ footer {
 main { max-width: 1440px; padding: clamp(10px, 2vw, 24px); }
 .global-header { padding: 6px 0; gap: 6px; }
 .global-header h1 { font-size: clamp(1.15rem, 3vw, 1.65rem); }
-.global-header p:not(#sync-message) { display: none; }
+.global-header p:not(#sync-message):not(.deployment-context) { display: none; }
+.global-header .deployment-context { display: block; margin: 4px 0 0; color: var(--muted); font-size: .8rem; line-height: 1.35; }
 .global-header .actions { gap: 5px; }
 .global-header button, nav button { padding: 7px 10px; min-height: 40px; font-size: .82rem; }
 nav { padding: 6px 0; margin-bottom: 12px; gap: 5px; }
@@ -703,7 +704,7 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 #trend-legend .trend-trend_power_demand { color:#319d83; }
 
 /* Compact device cards: consistent spacing, readable bridge metadata and quiet status indicators. */
-#device-list .device-card { display:flex; flex-direction:column; gap:12px; border:1px solid var(--line); border-radius:14px; padding:16px; min-width:0; }
+.device-card, #device-list .device-card, #topology-editor .device-card { display:flex; flex-direction:column; gap:12px; border:1px solid var(--line); border-radius:14px; padding:16px; min-width:0; margin:0; color:#fff; }
 .device-card-heading { align-items:center; gap:12px; }
 .device-emblem { display:grid; place-items:center; flex:0 0 42px; height:42px; border-radius:10px; background:var(--bg); color:var(--accent); }
 .device-emblem .status-icon { width:25px; height:25px; }
@@ -720,7 +721,7 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .device-card-status { margin-top:auto; padding-top:10px; }
 .device-card-status > span { background:var(--bg); padding:4px 8px; border-radius:8px; }
 .device-card-status .status-icon { width:16px; height:16px; }
-@media(max-width:440px) { #device-list .device-card { padding:12px; gap:10px; } }
+@media(max-width:440px) { .device-card, #device-list .device-card, #topology-editor .device-card { padding:12px; gap:10px; } }
 
 /* Account credentials and administration, in either display theme. */
 #auth-form {max-width:470px;margin:24px auto;}
@@ -769,3 +770,27 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 #install-diagnostics {white-space:pre-wrap; overflow-wrap:anywhere; font-size:.8rem;}
 
 .topology-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-top:1rem}.topology-panel{min-width:0;padding:1rem;border:1px solid var(--border,#607078);border-radius:.7rem}.topology-panel form{display:grid;gap:.6rem;margin-bottom:1rem}.topology-panel label{display:grid;gap:.25rem}.topology-panel input,.topology-panel select{width:100%;min-width:0}.topology-node{display:block;text-align:left;width:calc(100% - var(--indent,0rem));margin:.3rem 0 .3rem var(--indent,0rem);overflow-wrap:anywhere}.topology-depth-1{--indent:1rem}.topology-depth-2{--indent:2rem}.topology-depth-3{--indent:3rem}.topology-depth-4{--indent:4rem}.topology-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem;border-top:1px solid var(--border,#607078);padding:.6rem 0;overflow-wrap:anywhere}.topology-row small{flex-basis:100%}#topology-channel-fields{display:grid;gap:.6rem}#topology-channel-fields[hidden]{display:none}@media(max-width:800px){.topology-layout{grid-template-columns:1fr}}
+
+/* Physical topology and synchronization budget, using the existing theme tokens. */
+.budget-ok{color:var(--accent)}.budget-low{color:#b46b13}.budget-empty{color:#c63c3c}
+[data-theme="dark"] .budget-low{color:#f3a34d}[data-theme="dark"] .budget-empty{color:#ff8585}
+.provider-stats>div small{display:block}.sync-settings{display:grid;gap:.5rem;margin:1rem 0}.sync-settings label{display:grid;gap:.3rem}
+.physical-layout{grid-template-columns:minmax(230px, .8fr) minmax(0,1.3fr);align-items:start}.physical-layout .topology-panel{min-width:0}.topo-tree-row{display:flex;align-items:center;gap:.25rem;padding-left:calc(var(--depth)*.85rem);margin:.1rem 0;min-width:0}.topo-tree-row>button:first-child:not(.topo-tree-label){width:1.75rem;padding:.15rem;flex-shrink:0}.topo-tree-indent{width:1.75rem;flex-shrink:0}.topo-tree-label{display:flex;align-items:center;gap:.4rem;flex:1;text-align:left;overflow-wrap:anywhere;min-width:0;padding:.4rem}.topo-selected,.topo-filters button[aria-pressed="true"]{outline:2px solid #6aa68f;outline-offset:-2px}.topo-drop{outline:2px dashed #6aa68f;outline-offset:-2px}.topo-filters{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.6rem}.topo-device-list{display:grid;gap:.65rem;margin-top:.7rem}.topo-device-card{margin:.5rem 0;cursor:grab}.topo-device-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;margin-top:.4rem}.topo-device-actions small{flex:1 1 100%}.topo-device-actions select{max-width:100%;min-width:0}.topo-duplicate{display:grid;gap:.5rem;padding:.7rem;border:1px solid currentColor;border-radius:.5rem}.topo-duplicate input[type=checkbox]{width:auto;margin-right:.5rem}#topology-editor>input,#topology-editor>select{width:100%;margin-bottom:.5rem}#topology-editor h4{margin-top:1rem}
+@media(max-width:720px){.physical-layout{grid-template-columns:1fr}.topo-tree-row{padding-left:calc(var(--depth)*.55rem)}}
+
+/* Shared card styles, explicit pointer drag handles and permitted drop targets. */
+.device-provider-path{overflow-wrap:anywhere;line-height:1.35;font-size:.73rem;}
+.topo-grip{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;min-height:30px;cursor:grab;touch-action:none;color:var(--muted);user-select:none;}
+.topo-grip .status-icon{width:18px;height:18px;pointer-events:none;}
+.topo-draggable{user-select:none;cursor:grab;}
+.topo-draggable input,.topo-draggable select,.topo-draggable button:not(.topo-tree-label){cursor:auto;user-select:auto;}
+.topo-dragging{opacity:.55;cursor:grabbing;}
+.topo-valid-target{outline:1px dashed var(--accent);outline-offset:-1px;}
+.topo-valid-target.topo-drop{outline:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 15%,transparent);}
+.topo-tree-label .topo-grip{margin-left:auto;}
+.topo-device-card{margin:0;}
+.topo-device-actions{border-top:1px solid var(--line);padding-top:8px;}
+
+.device-card {--ink:#f4f6f7;--muted:#d3dce0;--bg:#343f49;--line:#6a7881;--accent:#b4d5ca;--panel:#45535e;}
+.topo-device-tree-text{display:grid;min-width:0;flex:1;gap:.15rem;overflow-wrap:anywhere;}
+.topo-device-tree-text small{color:var(--muted);font-size:.68rem;}

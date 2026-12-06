@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Climate;
 
+require_once __DIR__ . '/Environment.php';
+
 /** Climate provider contract. */
 interface Provider
 {
@@ -64,7 +66,7 @@ final class Core
      */
     public static function db(): \PDO
     {
-        $c = require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php';
+        $c = require Environment::configFile();
         return new \PDO($c['dsn'], $c['user'], $c['password'], [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_EMULATE_PREPARES => false]);
     }
 

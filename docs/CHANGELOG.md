@@ -1,3 +1,33 @@
+# v0.5.32-dev
+
+- Use pointer-based dragging with dedicated grips, hit-tested destinations, valid-target highlighting and viewport edge scrolling. Supports drag from device tiles and unassigned/assigned tree entries. Preserve keyboard and touch assignment selectors.
+- Place Unassigned devices after all homes. Show readable device type, serial and full provider path in tiles and unassigned entries.
+- Reuse the same device card layout, shared colors and model-specific icons in Devices and Topology.
+- Allow provider-verified Internet Bridges at home, floor or room; ordinary devices and measurement channels still cannot be assigned directly to floors. Preserve existing assignments and history; no new SQL migration.
+- Optional launcher 1.2.0: protected GitHub configuration under /etc/climate-control, automatic beta-only publication when configured, --no-publish, source-only publishing and preservation of repository license.
+
+# v0.5.31-dev
+
+- Physical HOME / FLOOR / ROOM editor: two panes, drag/drop, order, duplication, unassigned devices and shared device tiles.
+- Preserve legacy topology and provider identities; use revision-checked transactional mutations and audit.
+- Per-provider synchronization settings (migration 016), remaining budget display, and persistent upstream rate limit.
+- Direct HAP bridge polling with observation counts; monitoring heartbeat and paused status hint.
+- Normal beta-first upgrade from v0.5.30-dev revision 3; no reset.
+
+# v0.5.30-dev
+
+- Provide the same complete application version for production and beta.
+- Support the separate, explicit fresh-start deployment workflow with empty databases and new credentials in both environments.
+- Serve each environment's own PWA identity and name from the shared application source.
+- Default physical heating control to disabled in example configuration; beta always denies physical control.
+
+# v0.5.29-dev
+
+- Reject Cloud discovery that loses populated homes or replaces usable inventory with empty results.
+- Show local HAP accessories and per-bridge observations independently of Cloud inventory for administrators.
+- Write topology changes and their audit records in the same transaction.
+- Isolate environment paths, session cookies, API URLs, runtime state and database locks.
+
 # v0.5.28-dev
 
 - Independent tenant topology, additive migration 015, stable IDs and revision-checked administrator mutations.

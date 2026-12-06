@@ -142,7 +142,16 @@ try {
         if($inspect015())throw new RuntimeException('Incomplete migration 015');
         echo "Migration 015 applied.\n";
     }
-    echo "Required schema present for 0.5.28-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
+    $stage='inspecting migration 016';
+    $exists=(int)$db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='provider_sync_settings'")->fetchColumn();
+    if(!$exists){
+        if($mode!=='--upgrade'){echo "Migration 016 required: per-provider synchronization settings. Back up before upgrading.\n";exit(in_array($mode,['--dry-run','--status'],true)?0:1);}
+        $stage='applying migration 016';$db->exec(file_get_contents(__DIR__.'/../migrations/016.sql'));
+        echo "Migration 016 applied.\n";
+    }
+    $columns=$db->query('SHOW COLUMNS FROM provider_sync_settings')->fetchAll(PDO::FETCH_COLUMN);
+    if(array_diff(['tenant_id','account_id','daily_request_limit','minimum_refresh_interval','rate_limited_until'],$columns))throw new RuntimeException('Invalid provider_sync_settings schema');
+    echo "Required schema present for 0.5.32-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException

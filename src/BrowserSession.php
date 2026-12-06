@@ -3,10 +3,14 @@
 declare(strict_types=1);
 namespace Climate;
 
+require_once __DIR__ . '/Environment.php';
+
 /** Server-side browser sessions; only hashes of random credentials are stored. */
 final class BrowserSession
 {
-    public const COOKIE = '__Host-climate_session';
+    public const COOKIE = '__Host-climate_session'; // Legacy name; runtime code uses cookieName().
+
+    public static function cookieName(): string { return Environment::cookieName('session'); }
 
     /** Read bounded session lifetimes from the existing external configuration. */
     public static function limits(array $config): array
@@ -44,7 +48,7 @@ final class BrowserSession
     /** Set or clear a host-only, HTTPS-only cookie inaccessible to JavaScript. */
     public static function cookie(string $token, int $expires): void
     {
-        setcookie(self::COOKIE, $token, ['expires' => $expires, 'path' => '/',
+        setcookie(self::cookieName(), $token, ['expires' => $expires, 'path' => Environment::cookiePath(),
             'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
     }
 

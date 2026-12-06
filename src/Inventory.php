@@ -73,6 +73,7 @@ final class Inventory
                     'battery' => self::batteryPowered($device['deviceType'] ?? null, $device['batteryState'] ?? null) ? ($device['batteryState'] ?? null) : null,
                     'connection_at' => $device['connectionState']['timestamp'] ?? null,
                 ];
+                if(is_string($device['name']??null)&&trim($device['name'])!=='')$devices[array_key_last($devices)]['name']=$device['name'];
             }
             if (array_key_exists('provider_enabled',$home)) {
                 foreach ($zones as &$zone) { $zone['provider_enabled']=$home['provider_enabled']; if (!$home['provider_enabled']) { $zone['data_stale']=true; $zone['control_enabled']=false; } }
@@ -85,11 +86,21 @@ final class Inventory
         }
         return ['homes' => $homes, 'cache_at' => $cacheAt, 'read_only' => true];
     }
-    /** Reject suspicious empty snapshots; retain prior timestamps and control state unchanged. */
+    /** Reject inventory loss before committing a new cache or advancing its timestamp. */
     public static function assertNonDestructiveDiscovery(array $homes,array $previous): void
     {
-        if (!$homes && $previous) throw new \DomainException('Tado returned no homes; previous inventory retained');
-        $old=[];foreach($previous as $h)$old[(string)$h['id']]=$h;
+        if (!$homes) throw new \DomainException('Tado returned no homes; previous inventory retained');
+        $new=[];$usable=false;
+        foreach($homes as $h){
+            $id=(string)($h['id']??'');
+            if($id===''||isset($new[$id]))throw new \DomainException('Tado returned invalid or duplicate home identifiers; previous inventory retained');
+            $new[$id]=$h;$usable=$usable||!empty($h['zones'])||!empty($h['devices']);
+        }
+        if(!$usable)throw new \DomainException('Tado returned no zones or devices; previous inventory retained');
+        $old=[];foreach($previous as $h){
+            $id=(string)$h['id'];$old[$id]=$h;
+            if((!empty($h['zones'])||!empty($h['devices']))&&!isset($new[$id]))throw new \DomainException('Tado omitted a previously populated home; previous inventory retained');
+        }
         foreach($homes as $h){$p=$old[(string)$h['id']]??[];
             foreach(['zones','devices'] as $kind)if(!empty($p[$kind])&&empty($h[$kind]))throw new \DomainException('Tado returned empty '.$kind.' for a previously populated home; previous inventory retained');
         }

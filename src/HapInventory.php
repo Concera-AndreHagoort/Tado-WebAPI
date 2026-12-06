@@ -3,6 +3,8 @@
 declare(strict_types=1);
 namespace Climate;
 
+require_once __DIR__ . '/Environment.php';
+
 /** Read atomic local snapshots without adding network calls to inventory requests. */
 final class HapInventory
 {
@@ -13,12 +15,15 @@ final class HapInventory
         foreach ($accounts as $row) {
             $id=(string)$row['account_id']; $bridge=$row['hap_bridge_id']??'';
             if (!Accounts::enabled($row) || ($row['connection_type']??'')!=='hap' || !ctype_digit($id) || !preg_match('/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/D',$bridge)) continue;
-            $path='/var/lib/climate-gateway/hap/snapshot-'.$tenant.'-'.$id.'-'.str_replace(':','-',$bridge).'.json';
+            $path=Environment::hapState().'/snapshot-'.$tenant.'-'.$id.'-'.str_replace(':','-',$bridge).'.json';
             $raw=@file_get_contents($path,false,null,0,8388609);
             if ($raw===false || strlen($raw)>8388608) continue;
             $data=json_decode($raw,true);
             if (!is_array($data) || !empty($data['error'])) continue;
             foreach ($data['accessories']??[] as $a) {
+                if(!is_array($a))continue;
+                $a['account_id']=$id;
+                $a['provider_name']=$row['name']??null;
                 $a['bridge_id']=$bridge;
                 $a['bridge_serial']=self::bridgeSerial($data);
                 $a['bridge_name']=$data['bridge_name']??null;
@@ -41,6 +46,48 @@ final class HapInventory
             }
         }
         return null;
+    }
+
+    /** Deduplicate physical serials for read-only discovery, retaining each reporting bridge. */
+    public static function devices(array $readings,int $now): array
+    {
+        $devices=[];$sources=[];$selected=[];
+        foreach($readings as $a){
+            if(!is_array($a))continue;
+            $serial=$a['serial']??null;
+            if(!is_string($serial)||$serial===''||strlen($serial)>128)continue;
+            $at=$a['observed_at']??0;
+            $valid=is_int($at)&&$at>0&&$at<=$now;
+            $missing=!empty($a['missing']);$fresh=$valid&&!$missing&&$now-$at<=300;
+            // A missing entry from one bridge never hides a current entry from another.
+            $rank=[$fresh?2:($valid&&!$missing?1:0),$valid?$at:0];
+            $key=(string)($a['account_id']??'').':'.(string)($a['bridge_id']??'unknown');
+            $source=[
+                'account_id'=>$a['account_id']??null,'provider_name'=>$a['provider_name']??null,
+                'bridge_id'=>$a['bridge_id']??null,'bridge_serial'=>$a['bridge_serial']??null,'bridge_name'=>$a['bridge_name']??null,
+                'observed_at'=>$valid?$at:null,'fresh'=>$fresh,'missing'=>$missing,
+            ];
+            if(!isset($sources[$serial][$key])||$rank>$sources[$serial][$key]['rank'])$sources[$serial][$key]=['rank'=>$rank,'source'=>$source];
+            if(isset($selected[$serial])&&$rank<=$selected[$serial])continue;
+            $selected[$serial]=$rank;
+            $devices[$serial]=[
+                'serial'=>$serial,'name'=>is_string($a['name']??null)?$a['name']:$serial,
+                'device_type'=>$a['model']??null,'cloud'=>false,'hap'=>true,
+                'bridge_id'=>$source['bridge_id'],'bridge_name'=>$source['bridge_name'],'bridge_serial'=>$source['bridge_serial'],
+                'observed_at'=>$source['observed_at'],'fresh'=>$fresh,'missing'=>$missing,
+                'temperature'=>null,'humidity'=>null,'control_enabled'=>false,
+            ];
+            if($valid&&!$missing)foreach(['temperature','humidity'] as $field){
+                if(is_numeric($a[$field]??null)&&is_finite((float)$a[$field]))$devices[$serial][$field]=(float)$a[$field];
+            }
+        }
+        ksort($devices,SORT_STRING);
+        foreach($devices as $serial=>&$device){
+            ksort($sources[$serial],SORT_STRING);
+            $device['hap_sources']=array_values(array_map(static fn($s)=>$s['source'],$sources[$serial]));
+        }
+        unset($device);
+        return array_values($devices);
     }
 
     public static function merge(array $inventory,array $readings,int $now,bool $prefer=false): array

@@ -1,14 +1,15 @@
 """Exercise real account/device DOM using simulated API responses (not an auth verifier)."""
+from browser_fixture import application_html
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 import os
 root=Path(__file__).resolve().parents[2]/'public'
 output=Path(os.environ.get('SCREENSHOT_DIR','/tmp/cg523-browser'));output.mkdir(parents=True,exist_ok=True)
 with sync_playwright() as p:
- browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+ browser=p.chromium.launch(executable_path=os.environ.get('CLIMATE_CHROMIUM_BIN','/usr/bin/chromium'),headless=True,args=['--no-sandbox'])
  for role,width,theme in [('admin',1280,'dark'),('operator',390,'light'),('viewer',1280,'dark')]:
   page=browser.new_page(viewport={'width':width,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-  html=(root/'app.html').read_text().replace('<link href="/style.css?v=0.5.28-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.28-dev">','<script>').replace('<script src="/pwa.js?v=0.5.28-dev" defer></script>','')
+  html=application_html(root)
   page.set_content(html);page.add_style_tag(content=(root/'style.css').read_text())
   page.evaluate('''({role,theme})=>{
    document.documentElement.dataset.theme=theme;window.fixtureRole=role;window.fixtureMode='advanced';window.fixtureSigned=false;window.fixtureRequests=[];window.fixtureHidden=[];

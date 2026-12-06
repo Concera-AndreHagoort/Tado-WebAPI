@@ -42,7 +42,8 @@ Future patch assignments remain proposals. Original acceptance criteria and post
 | 0.5.26 | Installer, installation manual, password recovery and authentication/PWA acceptance |
 | 0.5.27 | Inventory resilience (combined into 0.5.28; no separate release available) |
 | 0.5.28 | Independent topology, shared installations, many-to-many measurements, historical import and standalone HAP discovery |
-| 0.5.29 | Shelly local communication: RPC, MQTT, BLE gateway, temperature/humidity/power |
+| 0.5.29 | Production/beta isolation, discovery protection, independent local devices and topology audit |
+| Later release | Shelly local communication: RPC, MQTT, BLE gateway, temperature/humidity/power; deferred until deployment acceptance |
 | 0.5.30 | Weather history, forecasts and directional solar radiation |
 | 0.5.31 | ClimateControl: room and floor comfort, per-room settings, current and predicted demand |
 | 0.5.32 | HeatingControl: aggregate current and future demand, advisory water-temperature recommendations |

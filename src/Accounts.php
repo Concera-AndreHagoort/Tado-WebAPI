@@ -3,7 +3,10 @@
 declare(strict_types=1);
 namespace Climate;
 
+require_once __DIR__ . '/Environment.php';
+
 require_once __DIR__ . "/ProviderHealth.php";
+require_once __DIR__ . "/ProviderSync.php";
 
 final class ProviderDisabled extends \DomainException {}
 
@@ -12,7 +15,7 @@ final class Accounts
 {
     public static function rows(\PDO $db, string $tenant): array
     {
-        $q = $db->prepare('SELECT * FROM provider_accounts WHERE tenant_id=? ORDER BY account_id');
+        $q = $db->prepare('SELECT a.*,s.daily_request_limit,s.minimum_refresh_interval,s.rate_limited_until FROM provider_accounts a LEFT JOIN provider_sync_settings s USING(tenant_id,account_id) WHERE a.tenant_id=? ORDER BY a.account_id');
         $q->execute([$tenant]);
         return $q->fetchAll(\PDO::FETCH_ASSOC);
     }
@@ -79,7 +82,11 @@ final class Accounts
             $result[] = ['id'=>(string)$row['account_id'], 'name'=>$row['name'], 'connected'=>$connected, 'enabled'=>self::enabled($row),
                 'can_remove'=>self::removalBlocker($row,time())===null, 'connection_type'=>$row['connection_type']??'cloud', 'hap_bridge_id'=>$row['hap_bridge_id']??null, 'cache_at'=>(int)$row['cache_at'], 'homes'=>array_values($homes)];
             if ($config !== null) {
-                $health=ProviderHealth::describe($row,$config['daily_request_limit'],time(),ProviderHealth::read((string)$row['tenant_id'],(string)$row['account_id']),$config['minimum_refresh_interval']);
+                $effective=ProviderSync::effective($config,$row);
+                $health=ProviderHealth::describe($row,$effective['daily_request_limit'],time(),ProviderHealth::read((string)$row['tenant_id'],(string)$row['account_id']),$effective['minimum_refresh_interval']);
+                $result[array_key_last($result)]['quota_limit']=$effective['daily_request_limit'];
+                $result[array_key_last($result)]['quota_used']=($row['quota_day']??'')===gmdate('Y-m-d')?(int)$row['quota_used']:0;
+                $result[array_key_last($result)]['minimum_refresh_interval']=$effective['minimum_refresh_interval'];
                 if (!$config['enabled'] && $connected) { $health['status']='disabled'; $health['reason']='Provider disabled in configuration.'; $health['next_refresh_at']=null; $health['retry_is_monitoring_only']=false; }
                 $result[array_key_last($result)]['health']=$health;
             }
@@ -138,7 +145,7 @@ final class Accounts
     /** Serialize the pause transition with refresh, authorization and control. */
     public static function setEnabled(\PDO $db, string $tenant, string $id, bool $enabled): void
     {
-        $lock = 'cg-tado-' . $tenant;
+        $lock = Environment::lockName($tenant);
         $q=$db->prepare('SELECT GET_LOCK(?,5)'); $q->execute([$lock]);
         if (!$q->fetchColumn()) throw new \DomainException('Tado account busy');
         try {

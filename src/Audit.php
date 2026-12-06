@@ -12,7 +12,7 @@ final class Audit
     private const CORRELATION_SECONDS = 900;
     private const FILTER_VALUES = [
         'origin' => ['gateway_webapp','gateway_api','external_provider','unknown'],
-        'action' => ['command_intent','command_result','setting_observed','tolerance_save','tolerance_reset','simulator_setpoint','simulator_mode','device_observed'],
+        'action' => ['command_intent','command_result','setting_observed','tolerance_save','tolerance_reset','simulator_setpoint','simulator_mode','device_observed','topology_change','provider_settings'],
         'outcome' => ['requested','verified','unconfirmed','observed','applied'],
     ];
 

@@ -1,43 +1,39 @@
-"""Exercise real browser assets with simulated topology API; no database or provider calls."""
+"""Browser fixture: physical layout, assignment, reordering and duplication. Real PHP pure model."""
+from browser_fixture import application_html
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
-import os
+import os, json, subprocess
 root=Path(__file__).resolve().parents[2]/'public'
+php='require '+json.dumps(str(root.parent/'src/Topology.php'))+';$d=json_decode(stream_get_contents(STDIN),true);$doc=$d["doc"];if(isset($d["body"])){$doc=Climate\\TopologyLayout::change($doc,$d["body"],$d["devices"],[]);$doc["revision"]++;}echo json_encode(["doc"=>$doc,"view"=>Climate\\TopologyLayout::view($doc,$d["devices"],[])],JSON_THROW_ON_ERROR);'
+def n(id,type,name,parent):return dict(id=id,type=type,name=name,parent=parent,source=None)
 with sync_playwright() as p:
-    browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
-    for width in [1280,390]:
+    browser=p.chromium.launch(executable_path=os.environ.get('CLIMATE_CHROMIUM_BIN','/usr/bin/chromium'),headless=True,args=['--no-sandbox'])
+    for width,theme in [(1280,'light'),(390,'dark')]:
         page=browser.new_page(viewport={'width':width,'height':1000});errors=[];page.on('pageerror',lambda e: errors.append(str(e)))
-        html=(root/'app.html').read_text().replace('<link href="/style.css?v=0.5.28-dev" rel="stylesheet"/>','').replace('<script src="/app.js?v=0.5.28-dev">','<script>').replace('<script src="/pwa.js?v=0.5.28-dev" defer></script>','')
-        page.set_content(html);page.add_style_tag(content=(root/'style.css').read_text())
-        page.evaluate('''() => {
-          window.signed=false;window.fixtureWrites=[];window.fixtureDoc={revision:0,nodes:[],links:[],channels:[{id:'1',name:'Outdoor temperature',quantity:'temperature'}],discovery:[{serial:'SU1',cloud:false,hap:true,temperature:19,humidity:43,fresh:true}]};
-          window.fetch=async(path,opt={})=>{let data={},status=200;const method=opt.method||'GET',b=opt.body?JSON.parse(opt.body):{};
-            if(path==='/api/v1/auth/options')data={passkeys_available:false};
-            else if(path==='/api/v1/auth/password'){signed=true;data={status:'connected'};}
-            else if(path==='/api/v1/session'){if(method==='DELETE')signed=false;else if(!signed)status=401;data={status:'connected'};}
-            else if(path==='/api/v1/user/preferences')data={role:'admin',interface_mode:'advanced'};
-            else if(path==='/api/v1/user/homes')data={hidden_homes:[],providers:[]};
-            else if(path==='/api/v1/inventory')data={homes:[],cache_at:0};
-            else if(path==='/api/v1/providers/hap/status')data=[];
-            else if(path==='/api/v1/topology'&&method==='POST'){
-              if(b.revision!==fixtureDoc.revision)throw Error('wrong revision');fixtureWrites.push(b);fixtureDoc.revision++;
-              if(b.op==='add')fixtureDoc.nodes.push({id:'n'+fixtureDoc.revision,type:b.type,name:b.name,parent:b.parent,source:null});
-              if(b.op==='import')fixtureDoc.nodes.push({id:'n'+fixtureDoc.revision,type:'device',name:'SU1',parent:null,source:'tado-serial:SU1'});
-              if(b.op==='edit')Object.assign(fixtureDoc.nodes.find(n=>n.id===b.id),{name:b.name,parent:b.parent});
-              if(b.op==='link')fixtureDoc.links.push({id:'l1',...b});data=fixtureDoc;
-            }else if(path==='/api/v1/topology')data=fixtureDoc;
-            else if(path.startsWith('/api/v1/topology?'))data={sources:{},observations:[]};
-            return {ok:status<400,status,json:async()=>status===200?{data}:{title:'Authentication required'}};
-          };
-        }''')
-        page.add_script_tag(content=(root/'app.js').read_text());page.locator('#login-email').fill('admin@example.test');page.locator('#login-password').fill('example-password-long');page.locator('#password-connect').click();expect(page.locator('#inventory')).to_contain_text('No provider homes discovered');
-        if width<500:page.locator('#mobile-menu').click()
-        page.locator('[data-page=topology]').click();expect(page.locator('#topology-tree')).to_contain_text('No configured entities');expect(page.locator('#topology-discovery')).to_contain_text('SU1 · HAP');
-        page.locator('#topology-name').fill('Building');page.locator('#topology-form button[type=submit]').click();expect(page.locator('#topology-tree')).to_contain_text('Building');
-        page.locator('#topology-type').select_option('room');page.locator('#topology-name').fill('Kitchen');page.locator('#topology-parent').select_option('n1');page.locator('#topology-form button[type=submit]').click();expect(page.locator('#topology-tree')).to_contain_text('Kitchen');
-        page.locator('#topology-kind').select_option('channel');page.locator('#topology-from').select_option('1');page.locator('#topology-to').select_option('n1');page.locator('#topology-role').fill('outside_temperature');page.locator('#topology-link-form button[type=submit]').click();expect(page.locator('#topology-links')).to_contain_text('Outdoor temperature');
-        page.locator('#topology-import').click();expect(page.locator('#topology-tree')).to_contain_text('SU1');page.locator('#topology-tree button').filter(has_text='SU1').click();page.locator('#topology-name').fill('Local thermostat');page.locator('#topology-parent').select_option('n2');page.locator('#topology-form button[type=submit]').click();expect(page.locator('#topology-tree')).to_contain_text('Local thermostat');
-        assert page.evaluate('fixtureWrites.length')==5;assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1');assert not errors,errors
-        if width>500 and os.environ.get('SCREENSHOT_DIR'):page.screenshot(path=os.path.join(os.environ['SCREENSHOT_DIR'],'topology.png'),full_page=True)
-        print(f'Topology browser fixture passed ({width}px)');page.close()
+        data={'doc':{'revision':0,'nodes':[n('home','home','Building',None),n('f0','floor','ET0','home'),n('f1','floor','ET1','home'),n('r0','room','Kitchen','f0'),n('r1','room','Living','f0')],'links':[]},'devices':[{'serial':'SU1','name':'Kitchen sensor','device_type':'SU02','cloud':True,'hap':False,'online':True,'temperature':19,'humidity':43},{'serial':'SU2','name':'Living sensor','device_type':'SU02','cloud':False,'hap':True,'fresh':True,'temperature':20}]}
+        writes=[]
+        def fixture(body=None):
+            args={**data};
+            if body is not None:
+                assert body['revision']==data['doc']['revision'];writes.append(body);args['body']=body
+            result=json.loads(subprocess.run(['php','-r',php],input=json.dumps(args),capture_output=True,text=True,check=True).stdout);data['doc']=result['doc'];return result['view']
+        page.expose_function('fixtureTopology',fixture)
+        page.set_content(application_html(root));page.add_style_tag(content=(root/'style.css').read_text());page.evaluate("() => {window.fetch=async()=>({ok:false,status:401,json:async()=>({title:'fixture'})});}")
+        page.add_script_tag(content=(root/'app.js').read_text())
+        page.evaluate('''async theme=>{document.documentElement.dataset.theme=theme;advanced=true;userRole='admin';sessionActive=true;authUI(true);applyMode();rawRequest=async(path,method='GET',body)=>({data:await window.fixtureTopology(method==='POST'?body:null)});showPage('topology');await loadTopology();}''',theme)
+        expect(page.locator('#topology-editor > h3')).to_have_text('All devices');expect(page.locator('#topology-tree')).not_to_contain_text('All devices');expect(page.locator('#topology-editor .device-card')).to_have_count(2)
+        page.locator('#topology-editor button').filter(has_text='Assigned (0)').click();expect(page.locator('#topology-editor .device-card')).to_have_count(0)
+        page.locator('#topology-editor button').filter(has_text='All (2)').click();expect(page.locator('#topology-editor .device-card')).to_have_count(2)
+        # Use native desktop DnD, and the same accessible picker on mobile.
+        if width>500:
+            src=page.locator('#topology-tree .topo-tree-row').filter(has_text='Kitchen sensor');dst=page.locator('#topology-tree .topo-tree-row').filter(has_text='Kitchen').filter(has_not_text='sensor');src.drag_to(dst)
+        else:
+            tile=page.locator('#topology-editor .device-card').filter(has_text='Kitchen sensor');tile.locator('select').select_option('r0');tile.get_by_role('button',name='Assign',exact=True).click()
+        expect(page.locator('#topology-tree')).to_contain_text('Unassigned devices (1)');assert writes[-1]['op']=='physical_assign'
+        page.locator('#topology-tree .topo-tree-label').filter(has_text='Kitchen').filter(has_not_text='sensor').click();expect(page.locator('#topology-editor .device-card')).to_have_count(1)
+        page.get_by_role('button',name='Duplicate',exact=True).click();page.locator('.topo-duplicate input[type=checkbox]').check();page.locator('.topo-duplicate button[type=submit]').click();expect(page.locator('#topology-tree')).to_contain_text('Kitchen (copy)');assert writes[-1]['devices']
+        if width>500:
+            src=page.locator('#topology-tree .topo-tree-row').filter(has_text='Living').filter(has_not_text='sensor');dst=page.locator('#topology-tree .topo-tree-row').filter(has_text='ET1');src.drag_to(dst);expect(page.locator('#topology-status')).to_contain_text('Saved');assert writes[-1]['op']=='physical_move'
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1');assert not errors,errors
+        print(f'Physical topology browser fixture passed ({width}px, {theme})');page.close()
     browser.close()

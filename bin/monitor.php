@@ -12,11 +12,12 @@ foreach (['Core', 'ProviderConfig', 'Tado', 'Inventory', 'Monitoring', 'MonitorR
 $log = static fn(string $message) => fwrite(STDERR, $message . "\n");
 try {
     $db = Core::db();
-    $config = Climate\ProviderConfig::load(require getenv('CLIMATE_CONFIG') ?: '/etc/climate-gateway/config.php');
+    $config = Climate\ProviderConfig::load(require Climate\Environment::configFile());
     if (!$config['enabled']) exit(0);
-    $stateDir = getenv('STATE_DIRECTORY');
+    $stateDir = Climate\Environment::monitorState();
     $stateDir = $stateDir && is_dir($stateDir) && is_writable($stateDir) ? $stateDir : null;
-    $accounts = $db->query('SELECT tenant_id,account_id,quota_day,quota_used FROM provider_accounts WHERE enabled=1 AND token_box IS NOT NULL ORDER BY tenant_id,account_id')->fetchAll(PDO::FETCH_ASSOC);
+    if($stateDir!==null)file_put_contents($stateDir.'/cloud-monitor-heartbeat',(string)time(),LOCK_EX);
+    $accounts = $db->query('SELECT a.tenant_id,a.account_id,a.quota_day,a.quota_used,s.daily_request_limit,s.rate_limited_until FROM provider_accounts a LEFT JOIN provider_sync_settings s USING(tenant_id,account_id) WHERE a.enabled=1 AND a.token_box IS NOT NULL ORDER BY a.tenant_id,a.account_id')->fetchAll(PDO::FETCH_ASSOC);
     $refresh = static function(string $tenant, string $id) use ($db) {
         try { return (new Tado($db,$tenant,$id))->run('refresh'); }
         catch (Throwable $error) {
