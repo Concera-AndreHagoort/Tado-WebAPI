@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.45.3-dev",
+  "version": "0.5.46-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.45.2-dev",
-  "previous_adapted_version": "0.5.45.2-dev",
+  "application_baseline": "0.5.45.3-dev",
+  "previous_adapted_version": "0.5.45.3-dev",
   "schema_revision": 21,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Room configuration: explicit saving, saved and failed feedback, retained edits on failure, unsaved-change confirmation, duplicate-submit protection and immediate room refresh. Keep physical synchronization status separate from local save confirmation. No API, schema or control changes.",
-  "source_archive_sha256": "ada51106f669f7ec7f4f0bbad4fd9c15809cecba4c0c0f5c259e4f8fd1b2e421"
+  "notes": "HTTP provider Manage opens cached response mappings directly, with offline editing, explicit connection editing, typed weather readings (dew point and precipitation rate included), manual paths and transformation previews. Protect stored request secrets; preserve historical channels and invalidate retired interpretations. Expose configured role, active mapping and availability via the measurement-channel API. Homey P1: preserve bounded raw reception diagnostics even when parsing fails, distinguish silent WebSockets from invalid/incomplete or unsupported telegrams, improve streaming framing and support explicitly identified legacy DSMR 2/3 checksumless frames. Modern CRC checks remain mandatory. Manual refresh and raw data accessible from provider and device popups. Room demand algorithm and schema 021 unchanged. Weather data is available as typed inputs, not yet automatically incorporated into heating prediction. Physical Homey acceptance, live HTTP and DB verification remain outstanding.",
+  "source_archive_sha256": "fa7ef34566be5a22c0a47ef29c7bd56ca5f7273cd05c33fae556e34ffee8268f"
 }

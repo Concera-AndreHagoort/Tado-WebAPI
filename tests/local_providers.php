@@ -13,3 +13,8 @@ check(L::lanIp('192.168.3.8')==='192.168.3.8','Private LAN');foreach(['127.0.0.1
 $settings=['kind'=>'shelly','host'=>'192.168.3.8','name'=>'Display','port'=>80,'interval_seconds'=>60,'password'=>'secret'];check(L::settings($settings)===$settings,'Settings');foreach(['host'=>'http://192.168.3.8','port'=>0,'interval_seconds'=>59,'kind'=>'other'] as $key=>$value)invalid(fn()=>L::settings(array_replace($settings,[$key=>$value])));
 if(($argv[1]??'')==='telegram'){echo $wire;exit;}
 echo "Local providers: DSMR CRC, tariff/phase units, source timestamps, gas type, Shelly invalid readings, identity and LAN validation passed\n";
+// Header may contain '/' without marking a new telegram. Reject a bad CRC; allow explicit legacy version only.
+$slash=str_replace('/TEST\\2METER','/TEST/2METER',$telegram);$slashWire=$slash.sprintf('%04X',L::crc($slash))."\r\n";
+$stream="noise\r\n/unfinished\r\n".substr($slashWire,0,-6);check(L::p1Telegram($stream)===null,'Incomplete CRC retained');$stream.=substr($slashWire,-6);$extracted=L::p1Telegram($stream);check($extracted!==null&&L::telegram($extracted,$now)['device_key']==='homey-41424344','Embedded slash and fragmented CRC');
+$legacy=str_replace("\r\n\r\n","\r\n1-3:0.2.8(30)\r\n",$telegram)."\r\n";check(L::telegram($legacy,$now)['device_key']==='homey-41424344','Explicit legacy DSMR 3 framing');invalid(fn()=>L::telegram($telegram."\r\n",$now));
+echo "P1 framing, fragmented CRC, and explicit legacy version checks passed\n";

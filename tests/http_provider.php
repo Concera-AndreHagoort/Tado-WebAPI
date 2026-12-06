@@ -15,3 +15,15 @@ foreach(['127.0.0.1','169.254.169.254','100.64.0.1','0.0.0.0','192.0.2.1','192.1
 foreach(['file:///etc/passwd','http://user:pass@example.com','http://2130706433','http://0x7f000001','http://127.1','https://example.com/#fragment'] as $url)reject(fn()=>HttpProvider::settings(['url'=>$url]));reject(fn()=>HttpProvider::settings(['url'=>'https://example.com','method'=>'POST']));reject(fn()=>HttpProvider::settings(['url'=>'https://example.com','headers'=>['Host'=>'localhost']]));reject(fn()=>HttpProvider::settings(['url'=>'https://example.com','headers'=>['X-Key'=>"x\r\nInjected: yes"]]));
 $r=HttpProvider::redactedResponse(['secret'=>'abc','echo'=>'Bearer mysecret','temperature'=>5],HttpProvider::settings(['url'=>'https://example.com','headers'=>['Authorization'=>'Bearer mysecret']]));check($r['secret']==='[redacted]'&&$r['echo']==='[redacted]'&&$r['temperature']===5,'secret redaction');
 check(HttpProvider::parse('{"x":12}','auto')['x']===12,'JSON auto detect');echo "Generic HTTP parser, measurement, forecast and destination policy tests passed\n";
+// Presentation-only changes keep channel IDs; interpretation changes create a new channel.
+$weather=['url'=>'https://example.com/weather?key=private','headers'=>['Authorization'=>'Bearer private'],'mappings'=>[
+    ['path'=>'/dew','name'=>'Dew point','quantity'=>'dew_point','role'=>'dew_point'],
+    ['path'=>'/rain','name'=>'Rain rate','quantity'=>'precipitation_rate','role'=>'precipitation_rate','factor'=>60],
+    ['path'=>'/sun','name'=>'Solar irradiance','quantity'=>'solar_irradiance','role'=>'solar_irradiance'],
+]];
+$initial=HttpProvider::settings($weather);$changed=$initial;$changed['mappings'][0]['name']='Dew point renamed';$changed['mappings'][0]['tile_primary']=true;$next=HttpProvider::settings($changed);
+check($next['mappings'][0]['key']===$initial['mappings'][0]['key'],'Rename/tile preferences retain measurement identity');
+$changed['mappings'][0]['quantity']='temperature';$changed['mappings'][0]['role']='outside_temperature';$next=HttpProvider::settings($changed);check($next['mappings'][0]['key']!==$initial['mappings'][0]['key'],'Semantic edit creates a distinct channel');
+$typed=HttpProvider::metrics(['dew'=>-2,'rain'=>0.1,'sun'=>240],$initial['mappings'],$now);check(count($typed)===3&&$typed[0]['value']===-2.0&&abs($typed[1]['value']-6)<1e-8&&$typed[2]['role']==='solar_irradiance','Typed weather data and conversion');
+check(HttpProvider::metrics(['dew'=>-101,'rain'=>-1,'sun'=>-1],$initial['mappings'],$now)===[],'Invalid weather readings rejected');
+echo "Weather typing and stable mapping identity passed\n";

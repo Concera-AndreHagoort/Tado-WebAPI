@@ -1,5 +1,5 @@
 """Exercise the actual PHP WebSocket collector against a local test socket, no hardware."""
-import base64, hashlib, socket, struct, subprocess, threading, time
+import base64, hashlib, json, socket, struct, subprocess, threading, time
 from pathlib import Path
 root=Path(__file__).resolve().parents[2]
 # Build a valid DSMR telegram without using the production test's stdout line.
@@ -11,8 +11,8 @@ for b in body:
 wire=body+('%04X'%crc).encode()+b'\r\n'
 def frame(op,payload,fin=True):
     n=len(payload);return bytes([(0x80 if fin else 0)|op,n if n<126 else 126])+ (struct.pack('!H',n) if n>=126 else b'')+payload
-code="require $argv[1];$r=new ReflectionMethod(Climate\\LocalProviders::class,'p1');$r->setAccessible(true);try{$x=$r->invoke(null,['host'=>'127.0.0.1','port'=>(int)$argv[2]],'127.0.0.1',microtime(true)+(float)$argv[3]);echo json_encode($x,JSON_THROW_ON_ERROR);}catch(Throwable $e){fwrite(STDERR,$e->getMessage());exit(1);}"
-for scenario in ('delayed-fragment','second-poll','peer-close','deadline'):
+code="require $argv[1];$r=new ReflectionMethod(Climate\\LocalProviders::class,'p1');$r->setAccessible(true);$d=null;try{$x=$r->invokeArgs(null,[['host'=>'127.0.0.1','port'=>(int)$argv[2]],'127.0.0.1',microtime(true)+(float)$argv[3],&$d]);echo json_encode(['result'=>$x,'diagnostics'=>$d],JSON_THROW_ON_ERROR);}catch(Throwable $e){echo json_encode(['diagnostics'=>$d],JSON_THROW_ON_ERROR);fwrite(STDERR,$e->getMessage());exit(1);}"
+for scenario in ('delayed-fragment','second-poll','peer-close','deadline','bad-crc','incomplete','invalid-then-valid','binary'):
     listener=socket.socket();listener.bind(('127.0.0.1',0));listener.listen(1);port=listener.getsockname()[1];failures=[]
     def server():
         try:
@@ -25,13 +25,23 @@ for scenario in ('delayed-fragment','second-poll','peer-close','deadline'):
                 if scenario=='peer-close': return
                 if scenario=='deadline': time.sleep(2);return
                 if scenario=='delayed-fragment': time.sleep(3.5)
+                if scenario=='bad-crc': c.sendall(frame(2,wire.replace(b'00.428',b'00.999')));return
+                if scenario=='incomplete': c.sendall(frame(2,wire[:-10]));return
+                if scenario=='binary': c.sendall(frame(2,b'\xdb\xff\x01'));return
+                if scenario=='invalid-then-valid': c.sendall(frame(2,wire.replace(b'00.428',b'00.999')))
                 c.sendall(frame(1,wire[:30],False));c.sendall(frame(9,b'ping'));time.sleep(.15);c.sendall(frame(0,wire[30:]));assert c.recv(1024)
         except Exception as e: failures.append(str(e))
         finally: listener.close()
     t=threading.Thread(target=server);t.start();started=time.monotonic();r=subprocess.run(['php','-r',code,str(root/'src/LocalProviders.php'),str(port),'1' if scenario=='deadline' else '8'],capture_output=True,text=True,timeout=12);elapsed=time.monotonic()-started;t.join(10);assert not failures,failures
-    if scenario in ('delayed-fragment','second-poll'):
+    diag=json.loads(r.stdout)['diagnostics'];assert diag['handshake'] is True,diag
+    if scenario in ('delayed-fragment','second-poll','invalid-then-valid'):
         assert r.returncode==0,(scenario,r.stderr);assert '428' in r.stdout;assert 'homey-41424344' in r.stdout
         if scenario=='delayed-fragment':assert elapsed>=3.5
+        assert diag['bytes']>=len(wire) and diag['received_at'] and 'received_text' in diag
+        if scenario=='invalid-then-valid':assert diag['rejected_telegrams']==1 and 'checksum' in diag['last_rejection']
     elif scenario=='peer-close':assert r.returncode!=0 and 'peer closed' in r.stderr,r.stderr
-    else:assert r.returncode!=0 and 'deadline' in r.stderr and elapsed<2,r.stderr
+    elif scenario=='deadline':assert r.returncode!=0 and 'no data frames received' in r.stderr and elapsed<2 and diag['frames']==0,r.stderr
+    elif scenario=='bad-crc':assert r.returncode!=0 and 'checksum' in r.stderr and '00.999' in diag['received_text'] and diag['rejected_telegrams']==1,r.stderr
+    elif scenario=='binary':assert r.returncode!=0 and diag['received_hex']=='dbff01' and diag['received_text'] is None,diag
+    else:assert r.returncode!=0 and 'incomplete or unsupported telegram' in r.stderr and diag['bytes']>0 and diag['received_text'],r.stderr
     print(scenario,'passed',round(elapsed,2),'seconds')

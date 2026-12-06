@@ -8,6 +8,8 @@ final class Measurements
 {
     public const QUANTITIES = [
         'temperature'=>['unit'=>'°C','min'=>-100,'max'=>200],
+        'dew_point'=>['unit'=>'°C','min'=>-100,'max'=>100],
+        'precipitation_rate'=>['unit'=>'mm/h','min'=>0,'max'=>10000],
         'humidity'=>['unit'=>'%','min'=>0,'max'=>100],
         'voltage'=>['unit'=>'V','min'=>0,'max'=>100000],
         'current'=>['unit'=>'A','min'=>0,'max'=>100000],
@@ -28,7 +30,7 @@ final class Measurements
     public const ROLES = [
         'room_temperature'=>'temperature','room_humidity'=>'humidity','floor_temperature'=>'temperature',
         'water_supply_temperature'=>'temperature','water_return_temperature'=>'temperature',
-        'solar_irradiance'=>'solar_irradiance','outside_temperature'=>'temperature','outside_humidity'=>'humidity','wind_speed'=>'wind_speed','air_pressure'=>'pressure','precipitation'=>'precipitation','cloud_cover'=>'percentage','electrical_power'=>'power','electrical_energy'=>'energy',
+        'dew_point'=>'dew_point','precipitation_rate'=>'precipitation_rate','solar_irradiance'=>'solar_irradiance','outside_temperature'=>'temperature','outside_humidity'=>'humidity','wind_speed'=>'wind_speed','air_pressure'=>'pressure','precipitation'=>'precipitation','cloud_cover'=>'percentage','electrical_power'=>'power','electrical_energy'=>'energy',
         'gas_volume'=>'gas_volume','water_flow'=>'flow','light_intensity'=>'illuminance','air_co2'=>'co2',
     ];
     private static function key(mixed $value,int $max): string
@@ -98,17 +100,18 @@ final class Measurements
     }
     public static function ingest(\PDO $db,string $tenant,string $id,array $body,int $now): array
     {
-        $db->beginTransaction();
+        $ownTransaction=!$db->inTransaction();if($ownTransaction)$db->beginTransaction();
         try{
             $channel=self::channel($db,$tenant,$id,true);[$value,$at]=self::sample($body,$channel['quantity'],$now);
             $q=$db->prepare('SELECT `value` FROM measurement_samples WHERE channel_id=? AND observed_at=?');$q->execute([$id,$at]);$old=$q->fetchColumn();
             if($old!==false && (float)$old!==$value)throw new AccountException(409,'Conflicting measurement at existing timestamp');
             if($old===false){
                 $db->prepare('INSERT INTO measurement_samples(channel_id,observed_at,`value`,received_at) VALUES(?,?,?,?)')->execute([$id,$at,$value,$now]);
-                if($channel['observed_at']===null||$at>$channel['observed_at'])$db->prepare('UPDATE measurement_channels SET latest_value=?,observed_at=?,received_at=? WHERE tenant_id=? AND id=?')->execute([$value,$at,$now,$tenant,$id]);
             }
-            $result=self::channel($db,$tenant,$id);$db->commit();return $result;
-        }catch(\Throwable $e){$db->rollBack();throw $e;}
+            // Identical historical samples may restore a deliberately invalidated latest reading.
+            if($channel['observed_at']===null||$at>$channel['observed_at'])$db->prepare('UPDATE measurement_channels SET latest_value=?,observed_at=?,received_at=? WHERE tenant_id=? AND id=?')->execute([$value,$at,$now,$tenant,$id]);
+            $result=self::channel($db,$tenant,$id);if($ownTransaction)$db->commit();return $result;
+        }catch(\Throwable $e){if($ownTransaction&&$db->inTransaction())$db->rollBack();throw $e;}
     }
     public static function history(\PDO $db,string $tenant,string $id,int $since): array
     {

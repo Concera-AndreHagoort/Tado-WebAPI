@@ -57,3 +57,9 @@ CoCoS remains responsible for heating and ventilation execution. The WTW (parall
 ## Development workflow
 
 0.5.44-dev: automate test, release and validation workflow; maintain stable rules and one changelog. Future work: finish manual HAP mapping and measurement fallback, integrate forecast/energy data into heating analytics, validate live provider and migration behavior. Historical patch assignments above are proposals, not the current release history; see CHANGELOG.md for implemented features.
+
+## Current room-control and provider milestones
+
+- 0.5.45.x: physical-room demand API, room control, Shelly synchronization and room UI/save-feedback hotfixes.
+- 0.5.46: editable HTTP mappings, weather semantics and Homey P1 diagnostics/refresh; hardware validation pending.
+- 0.5.47 (planned): merge Devices and Topology into Device Management and simplify device tiles.

@@ -107,7 +107,10 @@ final class LocalProviders
     }
     public static function telegram(string $text,int $now): array
     {
-        if(!preg_match('~^(/[^!]+!)([0-9A-Fa-f]{4})(?:\r?\n)?$~sD',$text,$m)||self::crc($m[1])!==hexdec($m[2]))throw new \DomainException('Invalid DSMR telegram checksum');
+        if(!preg_match('~^(/.*?^!)([0-9A-Fa-f]{4})?(?:\r?\n)?$~msD',$text,$m))throw new \DomainException('Invalid DSMR telegram framing');
+        if(!empty($m[2])){if(self::crc($m[1])!==hexdec($m[2]))throw new \DomainException('Invalid DSMR telegram checksum');}
+        // Only accept explicitly identified legacy DSMR 2/3 without a CRC, never a truncated modern telegram.
+        elseif(!preg_match('/^1-3:0\.2\.8\((?:2[0-9]|3[0-9])\)\r?$/m',$text))throw new \DomainException('DSMR checksum missing or unsupported meter format');
         if(!preg_match('/^0-0:96\.1\.1\(([0-9a-fA-F]+)\)/m',$text,$id)||strlen($id[1])>96)throw new \DomainException('Smart meter identity unavailable');
         $at=$now;if(preg_match('/^0-0:1\.0\.0\((\d{12}[SW])\)/m',$text,$ts))$at=self::meterTime($ts[1],$now);
         $metrics=[];$fields=['1-0:1.7.0'=>['import_power','Electricity import','power','kW',1000],'1-0:2.7.0'=>['export_power','Electricity export','power','kW',1000]];
@@ -142,20 +145,44 @@ final class LocalProviders
     {
         $mask=random_bytes(4);$masked='';for($i=0;$i<strlen($payload);$i++)$masked.=$payload[$i]^$mask[$i%4];fwrite($s,chr(0x80|$opcode).chr(0x80|strlen($payload)).$mask.$masked);
     }
-    private static function p1(array $settings,string $ip,float $deadline): array
+    /** Extract complete telegrams from a byte stream, retaining a fragmented suffix. */
+    public static function p1Telegram(string &$buffer): ?string
     {
+        while(preg_match('~^/~m',$buffer,$start,PREG_OFFSET_CAPTURE)){
+            $buffer=substr($buffer,$start[0][1]);
+            $next=preg_match('~^/~m',$buffer,$header,PREG_OFFSET_CAPTURE,1)?$header[0][1]:null;
+            if(preg_match('~^!([0-9A-Fa-f]{4})(?=\r?\n|$)|^![^\r\n]*\r?\n~m',$buffer,$end,PREG_OFFSET_CAPTURE)&&($next===null||$end[0][1]<$next)){
+                $length=$end[0][1]+strlen($end[0][0]);$telegram=substr($buffer,0,$length);$buffer=substr($buffer,$length);return $telegram;
+            }
+            if($next===null)return null;$buffer=substr($buffer,$next);
+        }
+        // No start marker yet; preserve only a bounded suffix until the next chunk.
+        if(strlen($buffer)>65536)$buffer=substr($buffer,-65536);return null;
+    }
+    private static function p1(array $settings,string $ip,float $deadline,?array &$diagnostics=null): array
+    {
+        $diagnostics=['attempted_at'=>time(),'handshake'=>false,'frames'=>0,'bytes'=>0,'received_at'=>null,'parse_error'=>null,'rejected_telegrams'=>0,'last_rejection'=>null];$capture='';
         $s=@stream_socket_client('tcp://'.$ip.':'.$settings['port'],$errno,$error,min(3,max(0.1,$deadline-microtime(true))));if(!$s)throw new \DomainException('P1 connection failed');
         try{stream_set_timeout($s,3);$key=base64_encode(random_bytes(16));$host=$settings['host'].':'.$settings['port'];fwrite($s,"GET /ws HTTP/1.1\r\nHost: $host\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\n\r\n");
             $header='';while(!str_ends_with($header,"\r\n\r\n")){if(strlen($header)>16384)throw new \DomainException('Invalid P1 handshake');$header.=self::exact($s,1,$deadline);}
             $accept=base64_encode(sha1($key.'258EAFA5-E914-47DA-95CA-C5AB0DC85B11',true));if(!preg_match('/^HTTP\/1\.[01] 101\b/',$header)||!preg_match('/^Sec-WebSocket-Accept:\s*'.preg_quote($accept,'/').'\s*$/mi',$header))throw new \DomainException('P1 WebSocket unavailable; check Local API setting');
-            $buffer='';while(microtime(true)<$deadline){$h=self::exact($s,2,$deadline);$opcode=ord($h[0])&15;$size=ord($h[1])&127;if((ord($h[0])&0x70)||(ord($h[1])&128))throw new \DomainException('Unsupported P1 frame');if($size===126)$size=unpack('n',self::exact($s,2,$deadline))[1];elseif($size===127){$v=unpack('Nhi/Nlo',self::exact($s,8,$deadline));if($v['hi']!==0)throw new \DomainException('P1 frame too large');$size=$v['lo'];}if($size>262144)throw new \DomainException('P1 frame too large');$payload=self::exact($s,$size,$deadline);
-                if($opcode===8)throw new \DomainException('P1 WebSocket closed; check connection limit and Local API');if($opcode===9){if($size>125)throw new \DomainException('Invalid P1 ping');self::wsControl($s,10,$payload);continue;}if(!in_array($opcode,[0,1,2],true))continue;$buffer.=$payload;if(strlen($buffer)>524288)throw new \DomainException('P1 telegram too large');
-                // A telegram may span several WebSocket frames. Skip partial/invalid packets.
-                while(preg_match('~(/[^/!]*![0-9A-Fa-f]{4})(?:\r?\n)?~s',$buffer,$matches,PREG_OFFSET_CAPTURE)){$telegram=$matches[1][0];$buffer=substr($buffer,$matches[0][1]+strlen($matches[0][0]));try{$result=self::telegram($telegram,time());$result['raw']=['telegram'=>$telegram];@self::wsControl($s,8,'');return $result;}catch(\DomainException $e){continue;}}
-            }throw new \DomainException('No valid DSMR telegram received');
-        }finally{fclose($s);}
+            $diagnostics['handshake']=true;$buffer='';
+            while(microtime(true)<$deadline){$h=self::exact($s,2,$deadline);$opcode=ord($h[0])&15;$size=ord($h[1])&127;if((ord($h[0])&0x70)||(ord($h[1])&128))throw new \DomainException('Unsupported P1 frame');if($size===126)$size=unpack('n',self::exact($s,2,$deadline))[1];elseif($size===127){$v=unpack('Nhi/Nlo',self::exact($s,8,$deadline));if($v['hi']!==0)throw new \DomainException('P1 frame too large');$size=$v['lo'];}if($size>262144)throw new \DomainException('P1 frame too large');$payload=self::exact($s,$size,$deadline);
+                if($opcode===8)throw new \DomainException('P1 WebSocket closed; check connection limit and Local API');if($opcode===9){if($size>125)throw new \DomainException('Invalid P1 ping');self::wsControl($s,10,$payload);continue;}if(!in_array($opcode,[0,1,2],true)||$payload==='')continue;
+                $diagnostics['frames']++;$diagnostics['bytes']+=strlen($payload);$diagnostics['received_at']=time();$capture=substr($capture.$payload,-65536);$buffer.=$payload;if(strlen($buffer)>524288)throw new \DomainException('P1 telegram too large');
+                while(($telegram=self::p1Telegram($buffer))!==null){try{$result=self::telegram($telegram,time());$diagnostics['parse_error']=null;$result['raw']=['telegram'=>$telegram,'diagnostics'=>$diagnostics];@self::wsControl($s,8,'');return $result;}catch(\DomainException $e){$diagnostics['parse_error']=$e->getMessage();$diagnostics['last_rejection']=$e->getMessage();$diagnostics['rejected_telegrams']++;}}
+            }throw new \DomainException('P1 read deadline reached; no complete telegram received');
+        }catch(\DomainException $e){
+            if($diagnostics['parse_error'])throw new \DomainException('P1 data received; '.$diagnostics['parse_error'],0,$e);
+            if($diagnostics['bytes']>0)throw new \DomainException('P1 data received ('.$diagnostics['bytes'].' bytes); incomplete or unsupported telegram',0,$e);
+            if($diagnostics['handshake']&&str_contains($e->getMessage(),'deadline'))throw new \DomainException('P1 read deadline reached; WebSocket connected but no data frames received',0,$e);
+            throw $e;
+        }finally{
+            if($capture!==''){$diagnostics['received_text']=preg_match('//u',$capture)?$capture:null;if(preg_match('/[^\x09\x0a\x0d\x20-\x7e]/',$capture))$diagnostics['received_hex']=bin2hex($capture);$diagnostics['capture_truncated']=$diagnostics['bytes']>strlen($capture);}
+            fclose($s);
+        }
     }
-    public static function collect(array $s): array
+    public static function collect(array $s,?array &$diagnostics=null): array
     {
         if($s['kind']==='http_api'){
             $http=$s['http']??json_decode($s['password'],true,32,JSON_THROW_ON_ERROR);$cfg=require Environment::configFile();$data=HttpProvider::fetch($http,$cfg['generic_http_allowed_lan_ips']??[]);
@@ -170,9 +197,9 @@ final class LocalProviders
                 if(count($targets)>=4)break;
             }unset($value);
             return self::shelly($info,$status,time())+['raw'=>HttpProvider::redact(['device_info'=>$info,'status'=>$rawStatus,'thermostat_setpoints'=>$targets],[$s['password']])];}$deadline=microtime(true)+20;
-        for($attempt=0;;$attempt++)try{return self::p1($s,$ip,$deadline);}catch(\DomainException $e){
+        for($attempt=0;;$attempt++)try{$result=self::p1($s,$ip,$deadline,$diagnostics);$result['raw']['diagnostics']=$diagnostics;return $result;}catch(\DomainException $e){
             // Retry an early transport close once, without extending the polling budget.
-            if($attempt!==0||$deadline-microtime(true)<3||!preg_match('/connection failed|peer closed|WebSocket closed|socket read failed/',$e->getMessage()))throw $e;
+            if($attempt!==0||!empty($diagnostics['bytes'])||$deadline-microtime(true)<3||!preg_match('/connection failed|peer closed|WebSocket closed|socket read failed/',$e->getMessage()))throw $e;
             usleep(250000);
         }
     }
@@ -181,31 +208,83 @@ final class LocalProviders
         if($result['device_key']!==$s['device_key'])throw new \DomainException('Local device identity changed; refusing to merge measurements');
         foreach($result['metrics'] as $m){
             $age=min(86400,max($m['quantity']==='gas_volume'?7200:300,(int)$s['interval_seconds']*3));
-            $db->prepare('INSERT INTO measurement_channels(tenant_id,provider,device_key,component_key,name,quantity,max_age_seconds) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)')->execute([$tenant,$s['kind'],$s['device_key'],$m['key'],$m['name'],$m['quantity'],$age]);
+            $db->prepare('INSERT INTO measurement_channels(tenant_id,provider,device_key,component_key,name,quantity,max_age_seconds) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),name=VALUES(name)')->execute([$tenant,$s['kind'],$s['device_key'],$m['key'],$m['name'],$m['quantity'],$age]);
             $channel=$db->lastInsertId();Measurements::ingest($db,$tenant,$channel,['value'=>$m['value'],'observed_at'=>$m['observed_at']],time());
         }
-        if(isset($result['raw']))$db->prepare('INSERT INTO provider_raw_snapshots(tenant_id,account_id,observed_at,payload,forecasts_json) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE observed_at=VALUES(observed_at),payload=VALUES(payload),forecasts_json=VALUES(forecasts_json)')->execute([$tenant,$id,time(),json_encode($result['raw'],JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE),json_encode($result['forecasts']??[],JSON_THROW_ON_ERROR)]);
+        if(isset($result['raw']))self::storeRaw($db,$tenant,$id,$result['raw'],$result['forecasts']??[]);
         $db->prepare('UPDATE local_provider_settings SET last_success=?,last_error=NULL,consecutive_failures=0 WHERE tenant_id=? AND account_id=?')->execute([time(),$tenant,$id]);
+    }
+    private static function storeRaw(\PDO $db,string $tenant,string $id,array $raw,array $forecasts=[]): void
+    {
+        $db->prepare('INSERT INTO provider_raw_snapshots(tenant_id,account_id,observed_at,payload,forecasts_json) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE observed_at=VALUES(observed_at),payload=VALUES(payload),forecasts_json=VALUES(forecasts_json)')->execute([$tenant,$id,time(),json_encode($raw,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE),json_encode($forecasts,JSON_THROW_ON_ERROR)]);
+    }
+    private static function rawSnapshot(\PDO $db,string $tenant,string $id): array
+    {
+        $q=$db->prepare('SELECT observed_at,payload FROM provider_raw_snapshots WHERE tenant_id=? AND account_id=?');$q->execute([$tenant,$id]);$row=$q->fetch(\PDO::FETCH_ASSOC);
+        return ['cached_at'=>$row?(int)$row['observed_at']:null,'raw'=>$row?json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR):null];
+    }
+    private static function p1Failure(\PDO $db,string $tenant,string $id,array $diagnostics,string $error): void
+    {
+        $old=self::rawSnapshot($db,$tenant,$id)['raw']??[];$raw=['diagnostics'=>$diagnostics+['error'=>$error]];
+        if(!empty($diagnostics['received_at']))$raw['last_received']=['at'=>$diagnostics['received_at'],'text'=>$diagnostics['received_text']??'', 'hex'=>$diagnostics['received_hex']??null];
+        else $raw['last_received']=$old['last_received']??(!empty($old['diagnostics']['received_at'])?['at'=>$old['diagnostics']['received_at'],'text'=>$old['diagnostics']['received_text']??$old['telegram']??'','hex'=>$old['diagnostics']['received_hex']??null]:null);
+        if(isset($old['telegram']))$raw['telegram']=$old['telegram']; // last validated telegram, not the failed observation
+        self::storeRaw($db,$tenant,$id,$raw);
     }
     private static function row(\PDO $db,string $tenant,string $id): array
     {
         $q=$db->prepare('SELECT l.*,a.enabled FROM local_provider_settings l JOIN provider_accounts a USING(tenant_id,account_id) WHERE l.tenant_id=? AND l.account_id=?');$q->execute([$tenant,$id]);$row=$q->fetch(\PDO::FETCH_ASSOC);if(!$row)throw new \DomainException('Local provider not found');return $row;
     }
+    private static function retireMappings(\PDO $db,string $tenant,string $device,array $previous,array $next): void
+    {
+        $active=array_column($next,null,'key');
+        foreach($previous as $mapping)if(!isset($active[$mapping['key']]))$db->prepare("UPDATE measurement_channels SET latest_value=NULL,observed_at=NULL,received_at=NULL WHERE tenant_id=? AND provider='http_api' AND device_key=? AND component_key=?")->execute([$tenant,$device,$mapping['key']]);
+        foreach($active as $key=>$mapping)$db->prepare("UPDATE measurement_channels SET name=? WHERE tenant_id=? AND provider='http_api' AND device_key=? AND component_key=?")->execute([$mapping['name'],$tenant,$device,$key]);
+    }
+    public static function saveMappings(\PDO $db,string $tenant,string $id,array $body,array $context): array
+    {
+        $lock='local:'.substr(hash('sha256',Environment::name().':'.$tenant.':'.$id),0,48);$q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);if(!$q->fetchColumn())throw new \DomainException('Provider busy; retry after current poll');
+        try{
+            $row=self::row($db,$tenant,$id);if($row['kind']!=='http_api')throw new \DomainException('Not an HTTP provider');
+            $old=json_decode(self::password($row['credential_box']),true,32,JSON_THROW_ON_ERROR);
+            $maps=$body['mappings']??null;if(!is_array($maps)||!$maps)throw new \InvalidArgumentException('Select at least one measurement');
+            $next=HttpProvider::settings(array_replace($old,['mappings'=>$maps]));
+            $db->beginTransaction();try{
+                self::retireMappings($db,$tenant,$row['device_key'],$old['mappings'],$next['mappings']);
+                $db->prepare('UPDATE local_provider_settings SET credential_box=?,last_attempt=0 WHERE tenant_id=? AND account_id=?')->execute([self::seal(json_encode($next,JSON_THROW_ON_ERROR)),$tenant,$id]);
+                // Do not interpret cached data as a new observation, or retain forecasts with changed mappings.
+                if($old['mappings']!==$next['mappings'])$db->prepare('UPDATE provider_raw_snapshots SET forecasts_json=NULL WHERE tenant_id=? AND account_id=?')->execute([$tenant,$id]);
+                Audit::record($db,$tenant,'','provider',$id,'http_measurement_mappings','applied',$context,['count'=>count($old['mappings'])],['count'=>count($next['mappings'])]);$db->commit();
+            }catch(\Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+            return ['id'=>$id,'saved'=>true,'refresh_pending'=>true];
+        }finally{$q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);}
+    }
     public static function testConfiguration(\PDO $db,string $tenant,string $id,array $body,bool $apply,array $context): array
     {
-        $old=self::row($db,$tenant,$id);
-        if($old['kind']==='http_api'){$saved=json_decode(self::password($old['credential_box']),true,32,JSON_THROW_ON_ERROR);if(isset($body['url'])&&$body['url']!==$saved['url']&&(!isset($body['headers'])||!isset($body['body'])))throw new \DomainException('Changing URL requires explicitly replacing headers and body (to prevent forwarding credentials)');foreach(['url','headers','body'] as $k)if(!array_key_exists($k,$body)||$body[$k]===null)$body[$k]=$saved[$k];$body+=['kind'=>'http_api','method'=>$saved['method'],'format'=>$saved['format'],'post_ack'=>$saved['post_ack'],'mappings'=>$saved['mappings']];}
+        $lock='local:'.substr(hash('sha256',Environment::name().':'.$tenant.':'.$id),0,48);$q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);if(!$q->fetchColumn())throw new \DomainException('Provider busy; retry after current poll');
+        try{$old=self::row($db,$tenant,$id);
+        if($old['kind']==='http_api'){$saved=json_decode(self::password($old['credential_box']),true,32,JSON_THROW_ON_ERROR);if(isset($body['url'])&&$body['url']!==$saved['url']&&((!empty($saved['headers'])&&!isset($body['headers']))||($saved['body']!==''&&!isset($body['body']))))throw new \DomainException('Changing URL requires explicitly replacing headers and body (to prevent forwarding credentials)');foreach(['url','headers','body'] as $k)if(!array_key_exists($k,$body)||$body[$k]===null)$body[$k]=$saved[$k];$body+=['kind'=>'http_api','method'=>$saved['method'],'format'=>$saved['format'],'post_ack'=>$saved['post_ack'],'mappings'=>$saved['mappings']];}
         $s=self::settings($body);if($s['kind']==='http_api')$s['device_key']=$old['device_key'];
         if($s['kind']!==$old['kind'])throw new \DomainException('Provider type cannot change');
         if($s['password']==='')$s['password']=self::password($old['credential_box']);
         $result=self::collect($s);if($apply&&$s['kind']==='http_api'&&(!$s['http']['mappings']||(!$result['metrics']&&empty($result['forecasts']))))throw new \DomainException('Select at least one valid measurement');if($result['device_key']!==$old['device_key'])throw new \DomainException('A different device was detected; add it as a new provider');
         if(!$apply)return $result;
         $db->beginTransaction();try{
+            if($s['kind']==='http_api'){
+                self::retireMappings($db,$tenant,$old['device_key'],$saved['mappings'],$s['http']['mappings']);
+                // A changed request cannot make prior measurements from that request fresh.
+                foreach(['url','method','headers','body','format'] as $field)if($saved[$field]!==$s['http'][$field]){
+                    $db->prepare("UPDATE measurement_channels SET latest_value=NULL,observed_at=NULL,received_at=NULL WHERE tenant_id=? AND provider='http_api' AND device_key=?")->execute([$tenant,$old['device_key']]);break;
+                }
+            }
             $db->prepare('UPDATE local_provider_settings SET host=?,port=?,credential_box=?,interval_seconds=?,last_attempt=0,last_success=0,last_error=NULL,consecutive_failures=0 WHERE tenant_id=? AND account_id=?')->execute([$s['host'],$s['port'],self::seal($s['password']),$s['interval_seconds'],$tenant,$id]);
             Accounts::rename($db,$tenant,$id,$s['name']);
+            self::storeResult($db,$tenant,$id,$s+['device_key'=>$old['device_key']],$result);
+            $db->prepare('UPDATE local_provider_settings SET last_attempt=? WHERE tenant_id=? AND account_id=?')->execute([time(),$tenant,$id]);
             Audit::record($db,$tenant,'','provider',$id,'local_provider_settings','applied',$context,['host'=>$old['host']],['host'=>$s['host'],'name'=>$s['name']]);$db->commit();
         }catch(\Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
         return ['id'=>$id];
+        }finally{$q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);}
     }
     public static function register(\PDO $db,string $tenant,array $body,array $context): array
     {
@@ -221,9 +300,9 @@ final class LocalProviders
         $lock='local:'.substr(hash('sha256',Environment::name().':'.$tenant.':'.$id),0,48);$q=$db->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);if(!$q->fetchColumn())return false;
         try{$q=$db->prepare('SELECT l.*,a.enabled FROM local_provider_settings l JOIN provider_accounts a USING(tenant_id,account_id) WHERE l.tenant_id=? AND l.account_id=?');$q->execute([$tenant,$id]);$s=$q->fetch(\PDO::FETCH_ASSOC);if(!$s||!$s['enabled']||(!$force&&time()-(int)$s['last_attempt']<(int)$s['interval_seconds']))return false;
             $db->prepare('UPDATE local_provider_settings SET last_attempt=? WHERE tenant_id=? AND account_id=?')->execute([time(),$tenant,$id]);
-            try{$s['password']=self::password($s['credential_box']);$result=self::collect($s);if($s['kind']==='http_api'&&!$result['metrics']&&empty($result['forecasts']))throw new \DomainException('No mapped measurements received');if($result['device_key']!==$s['device_key'])throw new \DomainException('Local device identity changed; refusing to merge measurements');
+            try{$diagnostics=null;$s['password']=self::password($s['credential_box']);$result=self::collect($s,$diagnostics);if($s['kind']==='http_api'&&!$result['metrics']&&empty($result['forecasts'])){self::storeRaw($db,$tenant,$id,$result['raw']);throw new \DomainException('No mapped measurements received');}if($result['device_key']!==$s['device_key'])throw new \DomainException('Local device identity changed; refusing to merge measurements');
                 self::storeResult($db,$tenant,$id,$s,$result);return true;
-            }catch(\Throwable $e){$message=$e instanceof \DomainException?$e->getMessage():'Local provider measurement failed';$db->prepare('UPDATE local_provider_settings SET last_error=?,consecutive_failures=LEAST(consecutive_failures+1,4294967295) WHERE tenant_id=? AND account_id=?')->execute([substr($message,0,255),$tenant,$id]);throw new \DomainException($message);}
+            }catch(\Throwable $e){$message=$e instanceof \DomainException?$e->getMessage():'Local provider measurement failed';if($s['kind']==='homey_p1'){try{self::p1Failure($db,$tenant,$id,$diagnostics??['attempted_at'=>time(),'handshake'=>false,'frames'=>0,'bytes'=>0],$message);}catch(\Throwable $ignored){/* preserve original polling failure */}}$db->prepare('UPDATE local_provider_settings SET last_error=?,consecutive_failures=LEAST(consecutive_failures+1,4294967295) WHERE tenant_id=? AND account_id=?')->execute([substr($message,0,255),$tenant,$id]);throw new \DomainException($message);}
         }finally{$q=$db->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);}
     }
     private static function dailyMetrics(\PDO $db,array $metrics): array
@@ -247,10 +326,24 @@ final class LocalProviders
             $devices[]=$d;
         }return $devices;
     }
+    /** The configured role is semantic metadata, independent from the legacy zone assignment. */
+    public static function channelMetadata(\PDO $db,string $tenant,array $channels): array
+    {
+        $q=$db->prepare("SELECT l.device_key,l.credential_box,a.enabled,l.last_success,l.interval_seconds FROM local_provider_settings l JOIN provider_accounts a USING(tenant_id,account_id) WHERE l.tenant_id=? AND l.kind='http_api'");$q->execute([$tenant]);$providers=[];
+        foreach($q->fetchAll(\PDO::FETCH_ASSOC) as $row){try{$config=json_decode(self::password($row['credential_box']),true,32,JSON_THROW_ON_ERROR);$providers[$row['device_key']]=['mappings'=>array_column($config['mappings'],null,'key'),'fresh'=>(bool)$row['enabled']&&(int)$row['last_success']>0&&time()-(int)$row['last_success']<=max(300,(int)$row['interval_seconds']*3)];}catch(\Throwable $e){/* inaccessible configuration is not an active source */}}
+        $now=time();foreach($channels as &$c){if($c['provider']!=='http_api')continue;$provider=$providers[$c['device_key']]??[];$map=$provider['mappings'][$c['component_key']]??null;$c['configured_role']=$map['role']??null;$c['mapping_active']=$map!==null&&!$map['forecast'];$c['available']=$c['mapping_active']&&!empty($provider['fresh'])&&$c['latest_value']!==null&&$c['observed_at']!==null&&$c['observed_at']<=$now&&$now-$c['observed_at']<=$c['max_age_seconds'];}unset($c);
+        return $channels;
+    }
+    public static function rawForDevice(\PDO $db,string $tenant,string $id,string $serial): array
+    {
+        $row=self::row($db,$tenant,$id);if($row['device_key']!==$serial)throw new \DomainException('Local provider device identity does not match');
+        $snapshot=self::rawSnapshot($db,$tenant,$id);$q=$db->prepare('SELECT name FROM provider_accounts WHERE tenant_id=? AND account_id=?');$q->execute([$tenant,$id]);$name=$q->fetchColumn();
+        return ['sources'=>$snapshot['raw']===null?[]:[['source'=>(string)$name,'observed_at'=>$snapshot['cached_at'],'payload'=>$snapshot['raw']]],'last_attempt'=>(int)$row['last_attempt'],'last_success'=>(int)$row['last_success'],'last_error'=>$row['last_error']];
+    }
     public static function httpConfiguration(\PDO $db,string $tenant,string $id): array
     {
         $row=self::row($db,$tenant,$id);if($row['kind']!=='http_api')throw new \DomainException('Not an HTTP provider');$s=json_decode(self::password($row['credential_box']),true,32,JSON_THROW_ON_ERROR);
-        return array_intersect_key($s,array_flip(['method','format','mappings']))+['has_headers'=>!empty($s['headers']),'has_body'=>$s['body']!==''];
+        return array_intersect_key($s,array_flip(['method','format','mappings']))+['endpoint'=>parse_url($s['url'],PHP_URL_SCHEME).'://'.$s['host'].':'.$s['port'],'has_headers'=>!empty($s['headers']),'has_body'=>$s['body']!=='','interval_seconds'=>(int)$row['interval_seconds']]+self::rawSnapshot($db,$tenant,$id);
     }
     public static function monitor(\PDO $db,callable $log): int
     {

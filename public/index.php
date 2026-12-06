@@ -325,6 +325,7 @@ try {
         if($user['role']!=='admin'||$bearer!=='')fail(403,'Administrator browser session required');
         if($method!=='GET')fail(405,'Method not allowed');$serial=$_GET['serial']??'';$homeId=$_GET['home_id']??'';
         if(!is_string($serial)||$serial===''||strlen($serial)>128||!is_string($homeId)||strlen($homeId)>128)fail(422,'Invalid device identity');$sources=[];
+        if(isset($_GET['account_id'])){if(!is_string($_GET['account_id'])||!preg_match('/^[0-9]{1,20}$/D',$_GET['account_id']))fail(422,'Invalid provider identity');reply(Climate\LocalProviders::rawForDevice($db,(string)$tenant,$_GET['account_id'],$serial));}
         $homes=Climate\Accounts::homes($db,(string)$tenant);
         foreach($homes as $h){if($homeId!==''&&(string)$h['id']!==$homeId)continue;foreach($h['devices']??[] as $d)if(($d['serialNo']??null)===$serial)$sources[]=['source'=>'Tado Cloud · '.$h['name'],'observed_at'=>$h['cache_at'],'payload'=>Climate\HttpProvider::redact($d)];}
         $projected=Climate\Inventory::project(['homes'=>$homes],0);
@@ -344,6 +345,7 @@ try {
         if($method==='GET')reply(Climate\LocalProviders::httpConfiguration($db,(string)$tenant,$lm[1]));
         if($method!=='POST')fail(405,'Method not allowed');$body=accountBody(131072);
         if(($body['action']??'')==='refresh'){reply(['refreshed'=>Climate\LocalProviders::refresh($db,(string)$tenant,$lm[1],true)]);}
+        if(($body['action']??'')==='mappings')reply(Climate\LocalProviders::saveMappings($db,(string)$tenant,$lm[1],$body,$auditContext));
         if(in_array($body['action']??'',['test','configure'],true))reply(Climate\LocalProviders::testConfiguration($db,(string)$tenant,$lm[1],$body,$body['action']==='configure',$auditContext));
         fail(422,'Invalid local provider action');
     }
@@ -557,7 +559,7 @@ try {
         reply($report);
     }
     if ($path==='/api/v1/measurement-channels') {
-        if ($method==='GET') reply(['channels'=>Climate\Measurements::channels($db,(string)$tenant),'quantities'=>Climate\Measurements::QUANTITIES,'roles'=>Climate\Measurements::ROLES]);
+        if ($method==='GET') reply(['channels'=>Climate\LocalProviders::channelMetadata($db,(string)$tenant,Climate\Measurements::channels($db,(string)$tenant)),'quantities'=>Climate\Measurements::QUANTITIES,'roles'=>Climate\Measurements::ROLES]);
         if ($method!=='POST') fail(405,'Method not allowed');
         if ($user['role']!=='admin') fail(403,'Administrator credentials required');
         reply(Climate\Measurements::create($db,(string)$tenant,accountBody()),201);
@@ -634,7 +636,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.45.3-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.46-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\AccountException $e) {
