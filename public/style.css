@@ -451,27 +451,27 @@ nav { padding: 6px 0; margin-bottom: 12px; gap: 5px; }
 #entity-dialog.zone-detail.control-view #entity-tabs { gap:8px; padding:12px 0 20px; margin:0 0 20px; justify-content:space-between; }
 #entity-dialog.zone-detail.control-view #entity-tabs button { flex:0 1 auto; background:none; border:0; border-radius:0; color:var(--muted); padding:0; font-size:clamp(.68rem,2.7vw,.92rem); white-space:nowrap; }
 #entity-dialog.zone-detail.control-view #entity-tabs button[aria-pressed=true] { color:var(--accent); text-decoration:underline; text-underline-offset:3px; font-weight:600; }
-#entity-dialog.zone-detail.control-view .dial-modes { gap:8px; margin:0 0 16px; }
-#entity-dialog.zone-detail.control-view .control-options button { background:var(--panel); border:0; border-radius:8px; color:var(--ink); padding:11px 4px; font-weight:600; }
-#entity-dialog.zone-detail.control-view .control-options button[aria-pressed=true] { background:#a5d6c7; color:#14382e; }
-#entity-dialog.zone-detail.control-view .dial-modes button { font-size:.95rem; }
-#entity-dialog.zone-detail.control-view .thermostat-dial { width:min(100%,290px); margin:0 auto 0; }
-#entity-dialog.zone-detail.control-view .dial-center { inset:28% 10% auto; gap:4px; }
-#entity-dialog.zone-detail.control-view .dial-center .dial-room-reading { font-size:.95rem; color:var(--muted); }
-#entity-dialog.zone-detail.control-view .dial-center > span:last-child { font-size:.72rem; }
-#entity-dialog.zone-detail.control-view .dial-target-row { position:relative; gap:0; }
-#entity-dialog.zone-detail.control-view .target-temperature-input { width:3.5ch; border:0; border-radius:0; border-bottom:1px dashed var(--accent); font-size:2.8rem; line-height:1.15; padding:0; }
-#entity-dialog.zone-detail.control-view .dial-degree { font-size:2.8rem; }
-#entity-dialog.zone-detail.control-view .dial-pencil { position:absolute; left:calc(50% + 60px); color:var(--accent); background:none; border:0; padding:4px; font-size:1.05rem; }
-#entity-dialog.zone-detail.control-view .dial-edit-hint { margin:8px auto 10px; }
-#entity-dialog.zone-detail.control-view .dial-controls { gap:20px; margin:0 0 20px; align-items:center; }
-#entity-dialog.zone-detail.control-view .dial-controls button { width:40px; height:40px; border-radius:50%; background:transparent; font-size:1.2rem; }
-#entity-dialog.zone-detail.control-view .dial-overrides { gap:4px; margin:0; }
-#entity-dialog.zone-detail.control-view .dial-overrides button { font-size:.72rem; font-weight:400; padding:9px 3px; }
-#entity-dialog.zone-detail.control-view .dial-timer { margin:10px 0 0; }
-#entity-dialog.zone-detail.control-view .dial-note { margin:12px 0 20px; }
-#entity-dialog.zone-detail.control-view .dial-stats { border-top:1px solid var(--line); padding-top:20px; gap:6px; }
-#entity-dialog.zone-detail.control-view .dial-stats .status-icon { color:var(--accent); }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-modes { gap:8px; margin:0 0 16px; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .control-options button { background:var(--panel); border:0; border-radius:8px; color:var(--ink); padding:11px 4px; font-weight:600; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .control-options button[aria-pressed=true] { background:#a5d6c7; color:#14382e; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-modes button { font-size:.95rem; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .thermostat-dial { width:min(100%,290px); margin:0 auto 0; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-center { inset:28% 10% auto; gap:4px; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-center .dial-room-reading { font-size:.95rem; color:var(--muted); }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-center > span:last-child { font-size:.72rem; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-target-row { position:relative; gap:0; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .target-temperature-input { width:3.5ch; border:0; border-radius:0; border-bottom:1px dashed var(--accent); font-size:2.8rem; line-height:1.15; padding:0; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-degree { font-size:2.8rem; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-pencil { position:absolute; left:calc(50% + 60px); color:var(--accent); background:none; border:0; padding:4px; font-size:1.05rem; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-edit-hint { margin:8px auto 10px; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-controls { gap:20px; margin:0 0 20px; align-items:center; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-controls button { width:40px; height:40px; border-radius:50%; background:transparent; font-size:1.2rem; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-overrides { gap:4px; margin:0; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-overrides button { font-size:.72rem; font-weight:400; padding:9px 3px; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-timer { margin:10px 0 0; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-note { margin:12px 0 20px; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-stats { border-top:1px solid var(--line); padding-top:20px; gap:6px; }
+:is(#entity-dialog.zone-detail.control-view,.room-shared-control) .dial-stats .status-icon { color:var(--accent); }
 .trend-forecast { color:#44c7ce; }
 :root[data-theme=light] .trend-forecast { color:#087d83; }
 #entity-dialog.zone-detail.control-view { height:fit-content; }
@@ -1077,3 +1077,23 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .room-advanced-workspace .entity-heading{position:relative;justify-content:flex-end;margin-bottom:0;background:transparent;min-height:28px;}.room-advanced-workspace .entity-heading h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
 .room-advanced-workspace .room-workspace-heading{padding:0 0 12px;margin-bottom:12px;}.room-advanced-workspace .room-workspace-metrics{margin:0 0 14px;}
 @media(max-width:760px){#entity-dialog.room-advanced-workspace:not(.control-view){width:calc(100vw - 16px);}}
+
+/* Shared room control and compact advanced disclosure layout. */
+.zone-measurement-source{display:block;min-height:1.2em;}
+.room-workspace-cards.room-overview-layout{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;}
+.room-overview-control,.room-overview-settings,.room-shared-control{min-width:0;}
+.room-overview-settings{display:grid;gap:12px;}
+.room-workspace-card.room-workspace-disclosure{display:block;padding:0;overflow:hidden;}
+.room-workspace-disclosure>summary{cursor:pointer;display:flex;align-items:center;gap:8px;list-style:none;padding:12px;font-weight:600;color:var(--ink);font-size:.92rem;}
+.room-workspace-disclosure>summary::-webkit-details-marker{display:none;}
+.room-workspace-disclosure>summary::after{content:'';margin-left:auto;width:7px;height:7px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(45deg);}
+.room-workspace-disclosure[open]>summary::after{transform:rotate(225deg);}
+.room-workspace-disclosure>summary .status-icon{color:var(--accent);flex-shrink:0;}
+.room-workspace-card-body{display:grid;gap:8px;padding:0 12px 12px;min-width:0;}
+.room-workspace-card-body>button{font-size:.75rem;}
+.room-workspace-summary>.room-workspace-disclosure{margin-bottom:12px;}
+.room-workspace-summary>.room-workspace-disclosure>summary{padding:4px 0 8px;}
+.room-workspace-summary .room-workspace-summary-list{margin-bottom:0;}
+.room-shared-control[inert]{opacity:.65;}
+.room-overview-control[hidden],.room-overview-settings[hidden],.room-workspace-card[hidden]{display:none!important;}
+@media(max-width:980px){.room-workspace-cards.room-overview-layout{grid-template-columns:1fr;}}

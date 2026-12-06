@@ -1,3 +1,8 @@
+# v0.5.47.3-dev
+
+- Shared room/zone tile source row and setpoint formatting; keep known setpoints visible without inventing calculated demand. Label actual room measurement provenance and configured manual fallback explicitly.
+- Reuse the normal temperature control in Advanced Overview beside collapsible configuration groups; persist disclosure preferences per browser, user and environment. Prevent conflicting dial writes and unsaved configuration changes. No change to demand calculation, physical control authorization or schema.
+
 # v0.5.47.2-dev
 
 - Separate normal room Control/Trend popup from advanced room configuration; advanced opens directly for the selected room, with History including audit events and Performance in its own tab. Keep the approved settings/summary layout and shared controls.

@@ -64,7 +64,7 @@ final class Rooms
         // Explicit legacy zone -> room links are retained by topology normalization.
         foreach($normalized['links'] as $l)if($l['kind']==='serves'&&isset($rooms[$l['to']])&&str_starts_with($nodes[$l['from']]['source']??'','tado-zone:')){$zid=substr($nodes[$l['from']]['source'],10);if(isset($zones[$zid]))$zoneRooms[$zid][$l['to']]=true;}
         foreach($zoneRooms as $zid=>$assigned)foreach(array_keys($assigned) as $rid){if(!isset($zones[$zid]))continue;$z=$zones[$zid];$rooms[$rid]['zones'][$zid]=$z;
-            foreach(['temperature','humidity'] as $f){$localSource=($z[$f.'_source']??'')==='hap';$available=empty($z[$f.'_retained'])&&($localSource||(($z['provider_enabled']??true)&&($z['connectivity']??null)==='ONLINE'&&empty($z['data_stale'])));$rooms[$rid]['sources'][$f]['zone:'.$zid]=self::source('zone:'.$zid,'Tado zone · '.$z['name'].($localSource?' (HAP)':' (Cloud)'),$z[$f]??null,$z[$f.'_at']??null,$available,300,['zone_id'=>$zid]);}}
+            foreach(['temperature','humidity'] as $f){$localSource=($z[$f.'_source']??'')==='hap';$available=empty($z[$f.'_retained'])&&($localSource||(($z['provider_enabled']??true)&&($z['connectivity']??null)==='ONLINE'&&empty($z['data_stale'])));$rooms[$rid]['sources'][$f]['zone:'.$zid]=self::source('zone:'.$zid,'Tado zone · '.$z['name'].($localSource?' (HAP)':' (Cloud)'),$z[$f]??null,$z[$f.'_at']??null,$available,300,['zone_id'=>$zid,'source_type'=>$localSource?'hap':'cloud']);}}
         foreach($layout['devices'] as $d){$serial=$d['serial']??null;if(!$serial)continue;$assigned=array_values(array_filter($d['assignments'],static fn($id)=>isset($rooms[$id])));
             foreach($assigned as $rid){$r=&$rooms[$rid];$r['assigned_device_ids'][]=$d['id'];$members=array_keys($deviceZones[$serial]??[]);
                 $cloud=$deviceBySerial[$serial]??[];
@@ -75,12 +75,12 @@ final class Rooms
                 if(!empty($d['hap'])){
                     // Integrated devices must use the conflict-checked Cloud/HAP merge, not a raw bridge winner.
                     $observation=$cloud? (count($cloud)===1?($cloud[0]['hap']??[]):[]) : $d;
-                    foreach(['temperature','humidity'] as $f)$r['sources'][$f]['device:'.$d['id']]=self::source('device:'.$d['id'],$d['name'].' · HAP',$observation[$f]??null,$observation['field_observed_at'][$f]??$observation['observed_at']??null,!empty($observation)&&!empty($d['fresh'])&&empty($d['missing']),300,['device_id'=>$d['id'],'zone_ids'=>$members]);
+                    foreach(['temperature','humidity'] as $f)$r['sources'][$f]['device:'.$d['id']]=self::source('device:'.$d['id'],$d['name'].' · HAP',$observation[$f]??null,$observation['field_observed_at'][$f]??$observation['observed_at']??null,!empty($observation)&&!empty($d['fresh'])&&empty($d['missing']),300,['device_id'=>$d['id'],'zone_ids'=>$members,'source_type'=>'hap']);
                 }
                 foreach($d['metrics']??[] as $c){$field=array_search($c['quantity']??null,self::FIELDS,true);if($field===false)continue;
                     $role=$c['configured_role']??$c['measurement_role']??'';if($role!==''&&!in_array($role,['room_temperature','room_humidity','air_co2'],true))continue;
                     if($field==='temperature'&&preg_match('/(?:setpoint|target)/i',($c['component_key']??'').' '.($c['name']??'')))continue;
-                    $key='channel:'.$c['id'];$r['sources'][$field][$key]=self::source($key,$d['name'].' · '.$c['name'],$c['latest_value']??null,$c['observed_at']??null,!empty($d['fresh']),(int)$c['max_age_seconds'],['device_id'=>$d['id']]);}
+                    $key='channel:'.$c['id'];$r['sources'][$field][$key]=self::source($key,$d['name'].' · '.$c['name'],$c['latest_value']??null,$c['observed_at']??null,!empty($d['fresh']),(int)$c['max_age_seconds'],['device_id'=>$d['id'],'source_type'=>'channel']);}
                 unset($r);
             }
         }
@@ -91,7 +91,7 @@ final class Rooms
                 if(!isset($localChannels[$c['id']]))continue;[$device,$metric]=$localChannels[$c['id']];$role=$metric['configured_role']??'';if($role!==''&&$role!==$l['role'])continue;
                 if($f==='temperature'&&preg_match('/(?:setpoint|target)/i',($c['component_key']??'').' '.($c['name']??'')))continue;$available=!empty($device['fresh']);
             }
-            $key='channel:'.$c['id'];$rooms[$l['to']]['sources'][$f][$key]=self::source($key,$c['name'],$c['latest_value'],$c['observed_at'],$available,min((int)$c['max_age_seconds'],(int)($l['max_age_seconds']??$c['max_age_seconds'])));}
+            $key='channel:'.$c['id'];$rooms[$l['to']]['sources'][$f][$key]=self::source($key,$c['name'],$c['latest_value'],$c['observed_at'],$available,min((int)$c['max_age_seconds'],(int)($l['max_age_seconds']??$c['max_age_seconds'])),['source_type'=>'channel']);}
         return $rooms;
     }
     public static function validateSelection(array $r,array $s,bool $allowUnavailable=false): void {
@@ -104,10 +104,10 @@ final class Rooms
             $expiry=$c['observed_at']+min($age,$c['max_age_seconds']);if($expiry<=$now)continue;
             [$min,$max]=match($field){'temperature'=>[-30,60],'humidity'=>[0,100],default=>[0,100000]};if($c['value']<$min||$c['value']>$max)continue;
             $valid[]=$c+['valid_until'=>$expiry];}
-        if(!$valid)return ['value'=>null,'observed_at'=>null,'valid_until'=>null,'sources'=>[]];
+        if(!$valid)return ['value'=>null,'observed_at'=>null,'valid_until'=>null,'sources'=>[],'source_types'=>[]];
         if($method==='latest'){usort($valid,static fn($a,$b)=>($b['observed_at']<=>$a['observed_at'])?:strcmp($a['id'],$b['id']));$valid=[$valid[0]];}
         $values=array_column($valid,'value');$value=$method==='highest'?max($values):array_sum($values)/count($values);
-        return ['value'=>round($value,3),'observed_at'=>min(array_column($valid,'observed_at')),'valid_until'=>min(array_column($valid,'valid_until')),'sources'=>array_column($valid,'id')];
+        return ['value'=>round($value,3),'observed_at'=>min(array_column($valid,'observed_at')),'valid_until'=>min(array_column($valid,'valid_until')),'sources'=>array_column($valid,'id'),'source_types'=>array_values(array_unique(array_map(static fn($c)=>$c['source_type']??'channel',$valid)))];
     }
     private static function zoneFresh(array $z,int $now,int $age): bool {
         $at=$z['cache_at']??0;return ($z['provider_enabled']??true)&&($z['connectivity']??null)==='ONLINE'&&$at>0&&$at<=$now&&$at+$age>$now;

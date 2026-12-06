@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.47.2-dev",
+  "version": "0.5.47.3-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.47.1-dev",
-  "previous_adapted_version": "0.5.47.1-dev",
+  "application_baseline": "0.5.47.2-dev",
+  "previous_adapted_version": "0.5.47.2-dev",
   "schema_revision": 21,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Separate normal room Control/Trend popup from advanced room configuration; advanced opens directly for the selected room, with History including audit events and Performance in its own tab. Keep the approved settings/summary layout and shared controls. Dashboard edit mode with per-user/browser/environment room visibility, ordering within each floor, drag-and-drop and keyboard buttons, collapsible floors, and shared heating tile icons with truthful unknown demand. Presentation preferences do not change room regulation or API results. Compact room list by default with `?verbose=yes` for full data. Retain the three essential demand safety fields and use verbose in the frontend. No demand calculation or schema changes. Homey P1: close the WebSocket on failed polls as well as successful ones, expose control-frame and close diagnostics; silent streams remain a hardware acceptance blocker. No arbitrary timeout increase or parser bypass.",
-  "source_archive_sha256": "aa33a96a07b8f97aafbc4b66054547a96c6c626c55077dadfb1ffc7cd4e8cb0d"
+  "notes": "Shared room/zone tile source row and setpoint formatting; keep known setpoints visible without inventing calculated demand. Label actual room measurement provenance and configured manual fallback explicitly. Reuse the normal temperature control in Advanced Overview beside collapsible configuration groups; persist disclosure preferences per browser, user and environment. Prevent conflicting dial writes and unsaved configuration changes. No change to demand calculation, physical control authorization or schema.",
+  "source_archive_sha256": "adc88e538da10b36c9691712567b6e0c5ab4cf5a443784964c769e78466ce965"
 }

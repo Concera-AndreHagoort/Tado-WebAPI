@@ -69,7 +69,7 @@ vm.runInContext("let generation=1, providerSequence=0, inventorySequence=0, home
 (async()=>{
     const scheduled=new Map(), writes=[]; let next=0;
     function el(tag,text='',cls='') {
-        return {tag,textContent:text,cls,children:[],dataset:{},value:'',disabled:false,
+        return {tag,textContent:text,cls,children:[],dataset:{},value:'',disabled:false,isConnected:true,
             append(...children){this.children.push(...children);},prepend(x){this.children.unshift(x);},setAttribute(){},
             querySelector(tag){return this.children.find(x=>x.tag===tag);},contains(x){return this.children.includes(x);},
             get valueAsNumber(){return this.value.trim()===''?NaN:Number(this.value);},blur(){this.onblur?.();}};
@@ -90,6 +90,7 @@ vm.runInContext("let generation=1, providerSequence=0, inventorySequence=0, home
     let fn=[...scheduled.values()][0]; scheduled.clear(); await fn(); assert.equal(writes[0].temperature,21.7);
     input.onfocus(); input.value='21.75'; input.oninput(); input.blur(); assert.equal(scheduled.size,0); assert.equal(input.value,'21.7');
     input.onfocus(); input.value='22.2'; input.oninput(); input.onkeydown({key:'Escape',preventDefault(){},stopPropagation(){}}); assert.equal(scheduled.size,0); assert.equal(input.value,'21.7');
+    plus.onclick();fn=[...scheduled.values()][0];scheduled.clear();panel.isConnected=false;await fn();assert.equal(writes.length,1,'Detached dial must not send a delayed control command');
     console.log('Editable thermostat and tenth-degree button tests passed (synthetic DOM)');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
