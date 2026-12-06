@@ -1,0 +1,7 @@
+{
+  "name": "climate-gateway/passkey-dependency",
+  "description": "Optional server-side WebAuthn verifier for Climate Gateway",
+  "type": "project",
+  "require": { "php": ">=8.2", "lbuchs/webauthn": "2.2.0" },
+  "config": { "allow-plugins": false, "sort-packages": true }
+}

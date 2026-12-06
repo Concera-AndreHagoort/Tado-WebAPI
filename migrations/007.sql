@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS control_commands (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ tenant_id BIGINT UNSIGNED NOT NULL,
+ user_id BIGINT UNSIGNED NOT NULL,
+ zone_id VARCHAR(128) NOT NULL,
+ requested_at BIGINT UNSIGNED NOT NULL,
+ command_json TEXT NOT NULL,
+ status VARCHAR(24) NOT NULL,
+ INDEX (tenant_id, requested_at)
+) ENGINE=InnoDB;

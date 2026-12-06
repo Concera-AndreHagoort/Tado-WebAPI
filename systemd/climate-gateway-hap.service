@@ -1,0 +1,22 @@
+[Unit]
+Description=Climate Gateway optional HAP communication
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+UMask=0077
+StateDirectory=climate-gateway/hap
+StateDirectoryMode=0700
+RuntimeDirectory=climate-gateway-hap
+RuntimeDirectoryMode=0750
+ExecStart=/var/lib/climate-gateway/hap-venv/bin/python /var/www/vhosts/tado-gateway/by-chatgpt/httpdocs/climate-gateway/services/hap/service.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+[Install]
+WantedBy=multi-user.target

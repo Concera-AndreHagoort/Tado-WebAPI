@@ -1,0 +1,3 @@
+# Upgrade to 0.3.1-dev
+
+Schema-compatible maintenance release. Use deployment script v3. No setup or migration required. The dashboard hides the simulator and refreshes local inventory every five seconds while visible. The dashboard refresh button requests forced cloud discovery (admin only). Device cards show provider connection timestamps, not uptime. Historical availability and TIR require persistent history and are not implemented in this release. Cloud synchronization remains manual. Verify a changed setpoint against the original tado app after forced discovery; the upstream freshness issue has not been reproduced locally.

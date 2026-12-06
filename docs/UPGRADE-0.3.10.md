@@ -1,0 +1,3 @@
+# Upgrade to 0.3.10-dev
+
+No migration beyond 005 is required. Verify the archive checksum and use the existing upgrade script. Trend replaces Graphs, with automatic period selection, a full-viewport modal and 60-second local history refresh while visible. Temperature and humidity are shown independently of comfort KPI eligibility; stale and offline observations are excluded. Devices retain connectivity trends because individual sensor history is not available. Legend visibility is retained in the current session. The fullscreen implementation uses the viewport rather than the native browser fullscreen API.

@@ -1,0 +1,474 @@
+#!/usr/bin/env python3
+"""Install or upgrade isolated Climate Control environments from complete ZIP releases.
+
+Only ZIPs immediately inside the source folder are considered. @fossils is never
+searched. Packages are copied once to a private staging directory and the copied
+bytes are checked before any release code runs. SHA-256 checks transfer integrity;
+the configured source folder remains a trusted release input, not a signature.
+"""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+PROTOCOL = 1
+LAUNCHER_VERSION = "1.2.2"
+DEFAULT_SOURCE = Path("/home/concera/tado/chatgpt")
+DEFAULT_BASE = Path("/var/www/vhosts/tado-gateway/by-chatgpt/httpdocs")
+CONFIG = Path("/etc/climate-control/upgrade.json")
+INSTALLED = Path("/usr/local/sbin/climate-control-upgrade")
+NAME = re.compile(r"climate-gateway-v(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?(-dev)?\.zip\Z")
+MAX_BYTES = 256 * 1024 * 1024
+MAX_ENTRIES = 10000
+# Pin the bytes while this reviewed launcher starts, before any long-running hook.
+LAUNCHER_BYTES = Path(__file__).read_bytes()
+
+
+class ReleaseError(Exception):
+    pass
+
+
+def fail(message):
+    raise ReleaseError(message)
+
+
+def protected_read(path, limit=65536):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            fail(f"Expected a root-owned regular file without group/other write: {path}")
+        if info.st_size > limit:
+            fail(f"Configuration file is too large: {path}")
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            return handle.read(limit + 1)
+    finally:
+        os.close(fd)
+
+
+def settings():
+    if not CONFIG.exists():
+        return {"source": str(DEFAULT_SOURCE), "base": str(DEFAULT_BASE)}
+    config = json.loads(protected_read(CONFIG))
+    if not isinstance(config, dict):
+        fail("Invalid upgrade settings")
+    for key in ("source", "base"):
+        if not isinstance(config.get(key), str) or not Path(config[key]).is_absolute():
+            fail(f"Invalid {key} in upgrade settings")
+    return config
+
+
+def candidates(source):
+    # iterdir deliberately does not recurse into @fossils or extracted releases.
+    results = []
+    for path in source.iterdir():
+        match = NAME.fullmatch(path.name)
+        if match:
+            # A final version sorts after a development version of the same number.
+            key = tuple(int(match[i] or 0) for i in (1, 2, 3, 4)) + (not bool(match[5]),)
+            results.append((key, path.name))
+    return [name for _, name in sorted(results, reverse=True)]
+
+
+def version_of(name):
+    match = NAME.fullmatch(name)
+    if not match:
+        fail("Invalid release filename")
+    return ".".join(match[i] for i in (1, 2, 3, 4) if match[i] is not None) + (match[5] or "")
+
+
+def read_member(directory_fd, name, maximum, owner):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory_fd)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > maximum:
+            fail(f"Expected a bounded regular file: {name}")
+        if info.st_uid not in (0, owner) or info.st_mode & 0o022:
+            fail(f"Release input is writable by another user/group: {name}")
+        return fd
+    except Exception:
+        os.close(fd)
+        raise
+
+
+def snapshot_archive(source, name, target):
+    """Pin the source directory and each opened file; hash only the staged bytes."""
+    directory_fd = os.open(source, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        directory_info = os.fstat(directory_fd)
+        if directory_info.st_mode & 0o022:
+            fail("The source folder must not be group/world writable")
+        owner = directory_info.st_uid
+        for parent in source.parents:
+            info = parent.stat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid not in (0, owner) or info.st_mode & 0o022:
+                fail(f"Source ancestor must be protected and owned by root or the source owner: {parent}")
+        checksum_fd = read_member(directory_fd, name + ".sha256", 4096, owner)
+        with os.fdopen(checksum_fd, "rb") as handle:
+            raw = handle.read(4097).decode("ascii")
+        parts = raw.strip().split()
+        if len(parts) != 2 or not re.fullmatch(r"[0-9a-f]{64}", parts[0]) or parts[1] != name:
+            fail(f"Invalid checksum file for {name}")
+        archive_fd = read_member(directory_fd, name, MAX_BYTES, owner)
+        digest = hashlib.sha256()
+        count = 0
+        with os.fdopen(archive_fd, "rb") as handle, target.open("xb") as output:
+            os.chmod(target, 0o600)
+            while True:
+                block = handle.read(1024 * 1024)
+                if not block:
+                    break
+                count += len(block)
+                if count > MAX_BYTES:
+                    fail("Archive exceeds the compressed size limit")
+                digest.update(block)
+                output.write(block)
+        if digest.hexdigest() != parts[0]:
+            fail(f"Checksum mismatch: {name}")
+        return digest.hexdigest()
+    finally:
+        os.close(directory_fd)
+
+
+def extract_archive(archive, destination, original_name):
+    destination.mkdir(mode=0o700)
+    with zipfile.ZipFile(archive) as package:
+        seen = set()
+        total = 0
+        for item in package.infolist():
+            name = item.filename
+            path = PurePosixPath(name)
+            parts = name.rstrip("/").split("/")
+            if not name or path.is_absolute() or "\\" in name or any(x in ("", ".", "..") for x in parts) or "\x00" in name:
+                fail("Unsafe ZIP path")
+            canonical = str(path)
+            if canonical in seen:
+                fail("Duplicate ZIP path")
+            seen.add(canonical)
+            kind = stat.S_IFMT(item.external_attr >> 16)
+            if kind not in (0, stat.S_IFREG, stat.S_IFDIR) or item.flag_bits & 1:
+                fail("ZIP links, special files and encrypted entries are not supported")
+            if kind == stat.S_IFDIR and not item.is_dir():
+                fail("Inconsistent ZIP directory entry")
+            total += item.file_size
+            if total > MAX_BYTES or len(seen) > MAX_ENTRIES:
+                fail("ZIP exceeds extraction limits")
+        for item in package.infolist():
+            output = destination.joinpath(*PurePosixPath(item.filename).parts)
+            if item.is_dir():
+                output.mkdir(parents=True, exist_ok=True, mode=0o700)
+                continue
+            output.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            count = 0
+            with package.open(item) as handle, output.open("xb") as written:
+                os.chmod(output, 0o600)
+                while True:
+                    data = handle.read(1024 * 1024)
+                    if not data:
+                        break
+                    count += len(data)
+                    if count > item.file_size:
+                        fail("ZIP entry exceeds its declared size")
+                    written.write(data)
+    manifest_path = destination / "release.json"
+    if not manifest_path.is_file() or manifest_path.stat().st_size > 65536:
+        fail("Missing or oversized release manifest")
+    manifest = json.loads(manifest_path.read_text())
+    if not isinstance(manifest, dict) or manifest.get("protocol") != PROTOCOL:
+        fail("Unsupported release protocol")
+    if manifest.get("version") != version_of(original_name):
+        fail("Release filename and manifest version differ")
+    if manifest.get("deployable") is not True:
+        fail("This archive is preparation material, not a deployable release")
+    if not isinstance(manifest.get("targets"), list) or not set(manifest["targets"]).issubset({"production", "beta"}):
+        fail("Invalid deployment targets")
+    for required in ("application/public/index.php", "application/src/Environment.php", "deploy.sh"):
+        if not (destination / required).is_file():
+            fail(f"Incomplete release: {required}")
+    return manifest
+
+
+def select_release(source, stage, target, version=None):
+    names = candidates(source)
+    if version:
+        if not re.fullmatch(r"\d+\.\d+\.\d+(?:\.\d+)?(?:-dev)?", version):
+            fail("Invalid version")
+        names = [name for name in names if version_of(name) == version or ("-" not in version and version_of(name) == version + "-dev")]
+    for index, name in enumerate(names):
+        archive = stage / f"{target}-{index}.zip"
+        digest = snapshot_archive(source, name, archive)
+        package = stage / f"{target}-{index}"
+        manifest = extract_archive(archive, package, name)
+        if target in manifest["targets"]:
+            return {"root": package, "name": name, "manifest": manifest, "sha256": digest}
+    fail(f"No compatible {target} ZIP found directly inside {source}")
+
+
+def install_launcher(source, base):
+    """Install a protected permanent command after explicit --install-command."""
+    if os.geteuid() != 0:
+        fail("Run --install-command as root")
+    for directory in (CONFIG.parent, INSTALLED.parent):
+        directory.mkdir(mode=0o755, parents=True, exist_ok=True)
+        info = directory.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            fail(f"Unprotected installation directory: {directory}")
+    data = LAUNCHER_BYTES
+    with tempfile.NamedTemporaryFile(dir=INSTALLED.parent, prefix=".climate-upgrade-", delete=False) as handle:
+        temporary = Path(handle.name)
+        handle.write(data)
+        os.fchmod(handle.fileno(), 0o755)
+    os.replace(temporary, INSTALLED)
+    config = {"source": str(source), "base": str(base), "launcher_version": LAUNCHER_VERSION}
+    with tempfile.NamedTemporaryFile(dir=CONFIG.parent, prefix=".upgrade-", delete=False, mode="w") as handle:
+        temporary = Path(handle.name)
+        json.dump(config, handle, indent=2)
+        handle.write("\n")
+        os.fchmod(handle.fileno(), 0o600)
+    os.replace(temporary, CONFIG)
+    print(f"Installed {INSTALLED}; release source: {source}")
+
+
+GITHUB_CONFIG = Path("/etc/climate-control/upgrade-github.conf")
+LEGACY_GITHUB_CONFIG = Path("/etc/climate-gateway/upgrade-github.conf")
+
+
+def github_config():
+    # The existence of a protected two-line configuration is the administrator's opt-in.
+    for path in (GITHUB_CONFIG, LEGACY_GITHUB_CONFIG):
+        if path.exists() or path.is_symlink():
+            return path
+    return None
+
+
+def should_publish(arguments, configured):
+    return (arguments.target == "beta" and not (arguments.initialize or arguments.fresh_start or arguments.plan or arguments.check or arguments.no_publish)
+            and (arguments.publish or configured))
+
+
+def stage_publication(package, checkout):
+    """Only copy complete release source; never copy live configuration or remove a missing LICENSE."""
+    application = package["root"] / "application"
+    app_paths = ["src", "public", "docs", "tests", "bin", "systemd", "migrations", "services", "dependencies", "README.md", "VALIDATION.md", "install.sh", "migrate.sh", "config.example.php", "LICENSE", "LICENSE.md"]
+    deployment_paths = ["deployment", "climate-control-upgrade", "deploy.sh", "fresh.sh", "release.json", "START-HERE.md", "START-FRESH.md", "tools", "validation", "AGENTS.md", "DEVELOPMENT.md", "README.md", "fresh-helper-validation.json"]
+    staged = []
+    for root, names in ((application, app_paths), (package["root"], deployment_paths)):
+        for name in names:
+            new, old = root / name, checkout / name
+            if not new.exists():
+                continue  # preserve repository-only files, including its existing license
+            if old.is_dir() and not old.is_symlink():
+                shutil.rmtree(old)
+            elif old.exists() or old.is_symlink():
+                old.unlink()
+            if new.is_dir():
+                shutil.copytree(new, old, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            elif new.is_file():
+                shutil.copy2(new, old)
+            else:
+                fail("Unexpected publication source: " + name)
+            staged.append(name)
+    return staged
+
+
+def publish(package, env):
+    config = github_config()
+    if config is None:
+        fail("Publishing not configured. Create /etc/climate-control/upgrade-github.conf with the GitHub remote and branch on separate lines.")
+    lines = protected_read(config, 4096).decode().splitlines()
+    if len(lines) != 2:
+        fail("Publishing needs two lines in upgrade-github.conf: GitHub remote and branch")
+    remote, branch = lines
+    if not re.fullmatch(r"(?:git@github\.com:|https://github\.com/|github-climate-gateway:)[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?", remote):
+        fail("Unsupported GitHub remote; embedded credentials are not allowed")
+    env = dict(env, GIT_TERMINAL_PROMPT="0", GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=yes")
+    if remote.startswith("git@github.com:") and Path("/root/.ssh/id_ed25519_github").is_file():
+        env["GIT_SSH_COMMAND"] += " -i /root/.ssh/id_ed25519_github -o IdentitiesOnly=yes"
+    subprocess.run(["git", "check-ref-format", "--branch", branch], check=True, stdout=subprocess.DEVNULL, env=env)
+    with tempfile.TemporaryDirectory(prefix="climate-publish-") as temporary:
+        checkout = Path(temporary) / "repository"
+        subprocess.run(["git", "clone", "--single-branch", "--branch", branch, "--", remote, str(checkout)], env=env, check=True)
+        staged = stage_publication(package, checkout)
+        if not staged:
+            fail("No release source paths to publish")
+        subprocess.run(["git", "add", "-A", "--", *staged], cwd=checkout, env=env, check=True)
+        changed = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=checkout, env=env).returncode
+        if changed == 0:
+            print("GitHub already contains this release source")
+            return
+        if changed != 1:
+            fail("Cannot check staged Git changes")
+        subprocess.run(["git", "commit", "-m", "Release Climate Gateway " + package["manifest"]["version"]], cwd=checkout, env=env, check=True)
+        subprocess.run(["git", "push", "origin", "HEAD:refs/heads/" + branch], cwd=checkout, env=env, check=True)
+        print("Published application and deployment source to the configured GitHub branch")
+
+
+def parser():
+    result = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    result.add_argument("--source", type=Path, help="Release folder; default saved path or /home/concera/tado/chatgpt")
+    result.add_argument("--base", type=Path, help="Installation base; default saved path")
+    result.add_argument("--install-command", action="store_true", help="Install the permanent command and remember source/base")
+    result.add_argument("--initialize", action="store_true", help="Split legacy installation into production and beta")
+    result.add_argument("--fresh-start", action="store_true", help="Delete Climate Control data and reinstall BOTH environments; needs explicit --version and --apply")
+    result.add_argument("--admin-email", help="New administrator login for each fresh database; interactive apply prompts if omitted")
+    result.add_argument("--target", choices=("production", "beta"), default="beta")
+    result.add_argument("--version", help="Exact release version; production is always explicitly selected")
+    result.add_argument("--beta-version", help="Beta version for initial split; defaults to latest beta ZIP")
+    result.add_argument("--auto", "-a", action="store_true", help="Use the newest beta release in the source folder")
+    result.add_argument("--list", action="store_true", help="List top-level release archives")
+    result.add_argument("--check", action="store_true", help="Verify complete packages; execute no deployment code")
+    mode = result.add_mutually_exclusive_group()
+    mode.add_argument("--plan", action="store_true", help="Run host preflight without changing the installation")
+    mode.add_argument("--apply", action="store_true", help="Apply initial split; ordinary upgrades apply by default")
+    result.add_argument("--debug", "-d", action="store_true")
+    result.add_argument("--with-hap", action="store_true", help="Require the existing HAP runtime during deployment")
+    result.add_argument("--quiesced", action="store_true", help="Compatibility flag; automatic writer checks still apply")
+    publication = result.add_mutually_exclusive_group()
+    publication.add_argument("--publish", action="store_true", help="Publish beta source after a successful upgrade")
+    publication.add_argument("--publish-only", action="store_true", help="Publish beta source without installing")
+    publication.add_argument("--no-publish", action="store_true", help="Skip configured automatic publication for this run")
+    result.add_argument("--vhost-file", type=Path)
+    result.add_argument("--db-login-path")
+    result.add_argument("--db-host")
+    result.add_argument("--db-user")
+    result.add_argument("--db-port", type=int)
+    result.add_argument("--health-url", help="Public origin used for routed health checks")
+    result.add_argument("--health-address", help="Address used to reach that origin locally")
+    result.add_argument("--ca-file", type=Path, help="Trusted CA file for the existing HTTPS certificate")
+    result.add_argument("--legacy-config", type=Path)
+    result.add_argument("--drain-timeout", type=int)
+    result.add_argument("--launcher-version", action="version", version=LAUNCHER_VERSION)
+    return result
+
+
+def hook_command(arguments, source, base, selected, beta):
+    both = arguments.initialize or arguments.fresh_start
+    command = ["/bin/bash", str(selected["root"] / ("fresh.sh" if arguments.fresh_start else "deploy.sh")),
+               "--target", "production" if both else arguments.target,
+               "--version", selected["manifest"]["version"], "--base", str(base),
+               "--source", str(source), "--package-sha256", selected["sha256"]]
+    if arguments.fresh_start:
+        command += ["--fresh-start", "--beta-release", str(beta["root"]), "--beta-package-sha256", beta["sha256"]]
+        if arguments.admin_email:
+            command += ["--admin-email", arguments.admin_email]
+    elif arguments.initialize:
+        command += ["--initialize", "--beta-release", str(beta["root"]), "--beta-package-sha256", beta["sha256"]]
+    planning = arguments.plan or (both and not arguments.apply)
+    command.append("--plan" if planning else "--apply")
+    for flag in ("debug", "with_hap", "quiesced"):
+        if getattr(arguments, flag):
+            command.append("--" + flag.replace("_", "-"))
+    for flag in ("vhost_file", "db_login_path", "db_host", "db_user", "db_port", "health_url", "health_address", "ca_file", "legacy_config", "drain_timeout"):
+        value = getattr(arguments, flag)
+        if value is not None:
+            command += ["--" + flag.replace("_", "-"), str(value)]
+    return command, planning
+
+
+def main(argv=None):
+    arguments = parser().parse_args(argv)
+    # A reset must also work if an interrupted old installation left its saved
+    # settings unusable. Explicit fresh-start defaults never execute/read legacy
+    # application configuration or inherit an old deployment selection.
+    config = {"source": str(DEFAULT_SOURCE), "base": str(DEFAULT_BASE)} if arguments.fresh_start else settings()
+    source = (arguments.source or Path(config["source"])).resolve(strict=True)
+    base = (arguments.base or Path(config["base"])).absolute()
+    if arguments.install_command:
+        if arguments.fresh_start:
+            fail("--install-command cannot accompany --fresh-start")
+        install_launcher(source, base)
+        return 0
+    if arguments.list:
+        for name in candidates(source):
+            print(name)
+        return 0
+    if arguments.auto and (arguments.target != "beta" or arguments.version or arguments.initialize or arguments.fresh_start):
+        fail("--auto is beta-only and cannot be combined with --version, --initialize or --fresh-start")
+    if arguments.fresh_start and (arguments.initialize or arguments.beta_version or arguments.legacy_config):
+        fail("--fresh-start cannot inherit a legacy installation or select separate application versions")
+    if arguments.fresh_start and not arguments.version:
+        fail("--fresh-start requires an explicit --version for both environments")
+    if arguments.admin_email and not arguments.fresh_start:
+        fail("--admin-email is only valid with --fresh-start")
+    if not arguments.initialize and not arguments.fresh_start and not arguments.auto and not arguments.version:
+        fail("Use --fresh-start --version <version>, --initialize, --target <environment> --version <version>, or --auto")
+    if arguments.beta_version and not arguments.initialize:
+        fail("--beta-version is only valid with --initialize")
+    if (arguments.publish or arguments.publish_only) and (arguments.initialize or arguments.fresh_start or arguments.target != "beta" or arguments.plan or arguments.check):
+        fail("Publishing is an explicit beta operation; it cannot accompany initialization or a check/plan")
+    if not arguments.check and os.geteuid() != 0:
+        fail("Run host planning/deployment as root; --check and --list need no root")
+    os.umask(0o077)
+    env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root", "LANG": "C.UTF-8"}
+    with tempfile.TemporaryDirectory(prefix="climate-release-") as temporary:
+        stage = Path(temporary)
+        if arguments.fresh_start:
+            selected = select_release(source, stage, "production", arguments.version)
+            # One verified package must support both roles. Do not select a
+            # different archive between two snapshots of a writable source feed.
+            if "beta" not in selected["manifest"]["targets"]:
+                fail("Fresh start needs one complete release supporting production and beta")
+            if selected["manifest"].get("fresh_start_protocol") != 1:
+                fail("This release does not support a clean start; use the new clean-start bundle")
+            for required in ("fresh.sh", "deployment/fresh.py", "deployment/fresh-db-tools.php"):
+                if not (selected["root"] / required).is_file():
+                    fail("Incomplete fresh-start release: " + required)
+            beta = selected
+        elif arguments.initialize:
+            selected = select_release(source, stage, "production", arguments.version or "0.5.22-dev")
+            beta = select_release(source, stage, "beta", arguments.beta_version)
+        else:
+            selected = select_release(source, stage, arguments.target, arguments.version)
+            beta = None
+        for package in ((selected,) if beta is selected else (selected, beta)):
+            if package and (arguments.initialize or arguments.fresh_start or arguments.debug or arguments.check or arguments.plan):
+                print(f"Verified {package['name']} ({package['sha256'][:12]})", flush=True)
+        if arguments.check:
+            return 0
+        lock_fd = os.open("/run/lock/climate-control-upgrade.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        try:
+            lock_info = os.fstat(lock_fd)
+            if not stat.S_ISREG(lock_info.st_mode) or lock_info.st_uid != 0 or lock_info.st_mode & 0o077:
+                fail("Unprotected upgrade lock")
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                fail("Another Climate Control deployment is running")
+            if arguments.publish_only:
+                publish(selected, env)
+                return 0
+            command, planning = hook_command(arguments, source, base, selected, beta)
+            completed = subprocess.run(command, cwd=selected["root"], env=env)
+            if completed.returncode:
+                return completed.returncode
+            if not planning:
+                if arguments.initialize or arguments.fresh_start:
+                    install_launcher(source, base)
+                    print(f"Installed production {selected['manifest']['version']} and beta {beta['manifest']['version']}")
+                else:
+                    print(f"Installed version: {arguments.target} {selected['manifest']['version']}")
+                if should_publish(arguments, github_config() is not None):
+                    try:
+                        publish(selected, env)
+                    except (ReleaseError, OSError, ValueError, subprocess.CalledProcessError) as error:
+                        fail("Installation completed; GitHub publication failed (retry with --publish-only): " + str(error))
+            return 0
+        finally:
+            os.close(lock_fd)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (ReleaseError, OSError, ValueError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
+        print("ERROR:", error, file=sys.stderr)
+        sys.exit(1)

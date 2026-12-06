@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="no-referrer" name="referrer"/>
+  <meta content="width=device-width,initial-scale=1" name="viewport"/>
+  <meta name="theme-color" content="#111719"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <link rel="manifest" href="./manifest.php"/>
+  <link rel="icon" type="image/png" href="./icons/climate-192.png"/>
+  <link rel="apple-touch-icon" href="./icons/climate-180.png"/>
+  <script src="./pwa.js?v=0.5.54-dev" defer></script>
+  <title>
+   Climate Gateway
+  </title>
+  <link href="./style.css?v=0.5.54-dev" rel="stylesheet"/>
+ </head>
+ <body>
+  <main>
+   <header class="global-header">
+    <div>
+     <h1>
+      Climate Gateway
+     </h1>
+     <p class="deployment-context">
+      <span id="deployment-label">Climate management</span>
+     </p>
+    </div>
+    <button id="notification-open" type="button" aria-label="View notifications" hidden></button>
+    <button id="mobile-menu" type="button" aria-label="Menu" aria-expanded="false">☰</button>
+    <div class="actions">
+     <button id="dashboard-refresh" class="primary" hidden>↻ Refresh</button>
+     <button id="interface-mode" hidden>Advanced mode</button>
+     <button id="account-open" hidden>Account settings</button>
+     <button id="install-app" type="button" hidden>Install app</button>
+     <button id="theme">
+      Switch theme
+     </button>
+     <button hidden="" id="disconnect">
+      Sign out
+     </button>
+    </div>
+   </header>
+   <section class="panel" id="auth-form">
+    <h2>Sign in</h2>
+    <label class="remember-login" for="remember-login"><input id="remember-login" type="checkbox" checked/> Keep me signed in on this device</label>
+    <p class="muted remember-note">Only use this option on a trusted device.</p>
+    <form id="password-login" class="account-form">
+     <label for="login-email">Email</label>
+     <input id="login-email" type="email" autocomplete="username" required maxlength="254"/>
+     <label for="login-password">Password</label>
+     <input id="login-password" type="password" autocomplete="current-password" required maxlength="1024"/>
+     <button id="password-connect" class="primary" type="submit">Sign in</button>
+    </form>
+    <button id="passkey-connect" type="button" hidden>Sign in with a passkey</button>
+    <details id="api-key-login">
+     <summary>Sign in with an API key</summary>
+     <label for="key">API key</label>
+     <input autocomplete="off" id="key" type="password"/>
+     <button id="connect" type="button">Connect</button>
+    </details>
+   </section>
+   <dialog id="install-dialog" aria-labelledby="install-title">
+    <h2 id="install-title">Install Climate Gateway</h2>
+    <p id="install-message" role="status"></p>
+    <pre id="install-diagnostics" class="muted" aria-live="polite"></pre>
+    <p class="muted">A missing browser prompt does not prove installation is unsupported. Try the browser menu. If it only offers a shortcut, check the diagnostics and browser settings.</p>
+    <form method="dialog"><button type="submit">Close</button></form>
+   </dialog>
+   <dialog id="account-dialog" aria-labelledby="account-title">
+    <div class="account-heading"><h2 id="account-title">Account settings</h2><button id="account-close" type="button" aria-label="Close account settings">×</button></div>
+    <p id="account-identity" class="muted"></p>
+    <section id="account-homes"><h3>Visible homes</h3><div id="account-home-options"></div></section>
+    <form id="account-password" class="account-form">
+     <h3>Change password</h3>
+     <label for="account-current">Current password</label><input id="account-current" type="password" autocomplete="current-password" required maxlength="1024"/>
+     <label for="account-new">New password</label><input id="account-new" type="password" autocomplete="new-password" required minlength="14" maxlength="1024"/>
+     <label for="account-confirm">Confirm new password</label><input id="account-confirm" type="password" autocomplete="new-password" required minlength="14" maxlength="1024"/>
+     <small>Changing your password signs out all browser sessions. Existing integration API keys remain separate.</small>
+     <button class="primary" type="submit">Change password</button>
+    </form>
+    <section id="account-passkeys" hidden>
+     <h3>Passkeys</h3>
+     <p id="passkey-note" class="muted">Use your device's fingerprint, face recognition, PIN or security key to sign in.</p>
+     <div id="passkey-list"></div>
+     <label for="passkey-password">Current password (to add or remove a passkey)</label><input id="passkey-password" type="password" autocomplete="current-password" maxlength="1024"/>
+     <form id="passkey-register" class="account-form">
+      <label for="passkey-name">Passkey name</label><input id="passkey-name" maxlength="80" value="My passkey" required/>
+      <button type="submit" class="primary">Add passkey</button>
+     </form>
+    </section>
+    <section id="account-admin" hidden>
+     <h3>User administration</h3>
+     <p class="muted">Manage accounts in this installation. Changes require your administrator password.</p>
+     <label for="admin-current">Your administrator password</label><input id="admin-current" type="password" autocomplete="current-password" maxlength="1024"/>
+     <div id="account-users"></div>
+     <form id="account-create" class="account-form">
+      <h3>Add user</h3>
+      <label for="new-user-email">Email</label><input id="new-user-email" type="email" autocomplete="off" maxlength="254" required/>
+      <label for="new-user-password">Initial password</label><input id="new-user-password" type="password" autocomplete="new-password" minlength="14" maxlength="1024" required/>
+      <label for="new-user-role">Role</label><select id="new-user-role"><option value="viewer">Viewer</option><option value="operator">Operator</option><option value="admin">Administrator</option></select>
+      <button class="primary" type="submit">Add user</button>
+     </form>
+    </section>
+    <p id="account-message" role="status" aria-live="polite"></p>
+   </dialog>
+   <p id="status" role="status">
+   </p>
+   <nav aria-label="Main navigation" hidden="" id="navigation">
+    <button aria-current="page" data-page="dashboard">
+     Dashboard
+    </button>
+    <button data-page="topology" hidden>Device Management</button>
+    
+    <button data-page="providers">
+     Providers
+    </button>
+    <button data-page="notifications" type="button"><span id="notification-tab-icon" hidden></span>Notifications</button>
+    <button data-page="audit" hidden>Audit</button>
+    <button data-page="api">
+     API Explorer
+    </button>
+   </nav>
+   <section hidden="" id="dashboard">
+    <div class="room-dashboard-heading"><h2>Rooms</h2><div id="room-dashboard-actions" class="room-dashboard-actions"></div></div>
+    <p id="room-status" class="muted" role="status"></p>
+    <section id="rooms" hidden></section>
+
+   </section>
+   <section hidden id="topology">
+    <div class="page-heading device-management-heading"><h2>Device Management</h2><div class="topology-toolbar"><button id="measurement-open" class="topo-action" type="button" hidden>Measurement channels</button><button id="topology-full-width" class="topo-action" type="button" aria-pressed="false">Full-width devices</button><button id="topology-refresh" type="button">Refresh</button></div></div>
+    <div id="device-overview" class="page-overview"></div>
+    <p id="device-overview-note" class="muted" hidden></p>
+    <p id="topology-status" role="status" aria-live="polite"></p>
+    <div class="topology-layout physical-layout">
+      <section class="topology-panel topology-locations"><div class="page-heading topology-locations-header"><h3>Locations</h3><div class="topology-toolbar"><button id="topology-new" type="button">+ Home</button><button id="topology-new-floor" type="button" disabled>+ Floor</button><button id="topology-new-room" type="button" disabled>+ Room</button></div></div><div id="topology-tree"></div></section>
+      <section class="topology-panel" id="topology-editor" aria-label="Selected location or devices">
+        <section id="device-browser"><h3 id="device-browser-title">All devices</h3><div id="topology-assignment-filters" class="topo-filters"></div>
+          <div id="device-filters" class="device-filters"><input id="device-search" placeholder="Search devices…" aria-label="Search devices"><div class="device-filter-selects"><select id="device-type-filter" aria-label="Device type"><option value="all">All device types</option></select><select id="device-provider-filter" aria-label="Provider"><option value="all">All providers</option></select><select id="device-status-filter" aria-label="Connectivity"><option value="all">All connection states</option><option value="Online">Online</option><option value="Offline">Offline</option><option value="Unknown">Unknown</option></select></div><div class="device-filter-actions"><button id="device-expand" type="button">Expand all</button><button id="device-collapse" type="button">Collapse all</button></div></div>
+          <section id="device-list"></section><div id="topology-review"></div>
+        </section>
+        <section id="topology-location-editor" hidden></section>
+      </section>
+    </div>
+   </section>
+   <dialog id="measurement-dialog" aria-labelledby="measurement-title">
+    <div class="entity-heading"><h2 id="measurement-title">Measurement channels</h2><button id="measurement-close" type="button" aria-label="Close measurements">×</button></div>
+    <p class="muted">Assign individual sensor channels to rooms. Lower priority numbers are preferred; stale sources are skipped. Native room readings have priority 100. Physical room control uses the measurement sources selected in its Configuration tab.</p>
+    <details><summary>Register external channel</summary><form id="measurement-register">
+      <label for="measurement-provider">Provider</label><input id="measurement-provider" value="shelly" required maxlength="40">
+      <label for="measurement-device">Device identifier</label><input id="measurement-device" required maxlength="128" placeholder="shelly-device-id">
+      <label for="measurement-component">Component identifier</label><input id="measurement-component" required maxlength="80" placeholder="temperature:100">
+      <label for="measurement-name">Display name</label><input id="measurement-name" required maxlength="150" placeholder="Kitchen floor sensor">
+      <label for="measurement-quantity">Measurement type</label><select id="measurement-quantity" required></select>
+      <button type="submit">Register channel</button>
+    </form></details><p id="measurement-message" role="status"></p><div id="measurement-list"></div>
+   </dialog>
+   <dialog id="topology-drop-dialog" aria-labelledby="topology-drop-title"><h2 id="topology-drop-title">Assign or move device</h2><div id="topology-drop-body"></div></dialog>
+   <dialog id="entity-dialog" aria-labelledby="entity-title">
+   <div class="entity-heading"><span id="entity-device-picture" hidden></span><h2 id="entity-title"></h2><button id="entity-close" type="button" aria-label="Close popup" title="Close">×</button></div>
+   <nav aria-label="Entity details" id="entity-tabs"><button data-detail="control">Control</button><button data-detail="graphs">Trend</button><button data-detail="metrics">Performance</button><button data-detail="configuration">Configuration</button><button data-detail="tile" hidden>Device tile</button><button data-detail="connections" hidden>Connections</button><button data-detail="topology" hidden>Topology</button><button data-detail="raw" hidden>Raw data</button><button data-detail="notifications" hidden><span id="device-notification-tab-icon" hidden></span>Notifications</button><button data-detail="audit" hidden>Audit</button></nav>
+   <section id="entity-control"></section><section id="entity-room-config" hidden aria-label="Room configuration"></section><section id="entity-device-name" hidden aria-label="Device name"></section><section id="entity-topology" hidden aria-label="Linked topology"></section><section id="entity-connections" hidden aria-label="Device connections"></section><section id="entity-tile" hidden aria-label="Device tile configuration"></section><section id="entity-raw" hidden aria-label="Raw device data"></section><section id="entity-notifications" hidden aria-label="Device notifications"></section>
+   <section hidden id="performance">
+    
+    <div class="panel">
+     <select id="performance-entity" hidden aria-label="Selected entity"></select>
+     <div id="trend-toolbar"><select id="performance-days" aria-label="Time range"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440" selected>24 hours</option><option value="10080">7 days</option><option value="43200">30 days</option></select><div id="trend-periods" aria-label="Time range"></div><button id="trend-full" type="button" aria-label="Fullscreen trend" title="Fullscreen trend">⛶</button></div>
+     <div id="entity-config"><h3 class="detail-section-title">Temperature tolerance</h3><p class="muted">Define the acceptable temperature range around the target temperature.</p><div id="tolerance-visual"></div><div class="metrics"><div><label for="performance-lower">Lower tolerance (°C)</label><input id="performance-lower" type="number" min="0" max="5" step="0.1" value="0.2"></div><div><label for="performance-upper">Upper tolerance (°C)</label><input id="performance-upper" type="number" min="0" max="5" step="0.1" value="0.2"></div></div>
+     <h3 class="detail-section-title separated">Performance settings</h3><label for="comfort-minimum">Minimum comfort setpoint (°C)</label><input id="comfort-minimum" type="number" min="0" max="30" step="0.1" value="10"><p class="field-help">Lower targets are excluded from comfort calculations.</p><label for="settling">Settling exclusion (minutes)</label><input id="settling" type="number" min="0" max="1440" value="30" step="1"><p class="field-help">Exclude the settling period following target temperature changes.</p><h3 class="detail-section-title separated">Configuration scope</h3><label for="tolerance-scope" class="visually-hidden">Save settings at level</label><select id="tolerance-scope"><option value="entity">Selected room</option><option value="home">Home</option><option value="tenant">Tenant</option></select><div id="tolerance-scopes" class="detail-segments"></div><p class="field-help">Settings can be inherited from the home or tenant.</p><div class="configuration-actions"><button id="tolerance-reset">Reset to inherited</button><button id="tolerance-load">Load saved</button><button id="tolerance-save">Save settings</button></div><p id="tolerance-status" role="status"></p><details id="prediction-settings"><summary>Heating prediction &amp; power demand</summary><p class="field-help">Uses the configured lower temperature tolerance above. Settings apply to this room only.</p><label><input type="checkbox" id="pred-enabled"> Enable predictions</label><label><input type="checkbox" id="pred-demand_enabled"> Enable calculated power demand</label><label><input type="checkbox" id="pred-use_prediction"> Use predictions for power demand</label><label for="pred-minimum_minutes">Minimum consistent history (minutes)</label><input id="pred-minimum_minutes" type="number" min="5" max="360" step="1"><label for="pred-demand_band">Heating demand band (°C)</label><input id="pred-demand_band" type="number" min="0.1" max="10" step="0.1"><label for="pred-prediction_horizon">Prediction horizon (hours)</label><input id="pred-prediction_horizon" type="number" min="1" max="4" step="1"><label for="pred-prediction_influence">Prediction influence (%)</label><input id="pred-prediction_influence" type="number" min="0" max="100" step="1"><details><summary>Advanced settings</summary><label for="pred-minimum_samples">Minimum measurements</label><input id="pred-minimum_samples" type="number" min="3" max="100" step="1"><label for="pred-window_minutes">Maximum history window (minutes)</label><input id="pred-window_minutes" type="number" min="15" max="360" step="1"><label for="pred-gap_minutes">Maximum measurement gap (minutes)</label><input id="pred-gap_minutes" type="number" min="1" max="120" step="1"></details><div class="configuration-actions"><button type="button" id="pred-reset">Restore defaults</button><button type="button" id="pred-save">Save prediction settings</button></div><p id="pred-status" role="status"></p></details></div>
+     <p id="report-note" class="muted">Report overrides are temporary until saved. Device temperature reporting requires individual sensor data. Unknown and inactive periods are excluded from TIR.</p>
+    </div>
+    <div id="performance-result" class="panel" role="status"></div>
+    <div id="trend-view"><div id="trend-values"></div><canvas id="performance-chart" width="900" height="480" aria-label="Historical temperature, humidity, heating demand or connectivity trend"></canvas><div id="trend-legend"></div><div id="trend-forecast-summary" hidden></div><div id="trend-audit-events" class="audit-events"></div><p id="trend-status" role="status">Live · 60s</p></div>
+   </section>
+   <section id="entity-audit" hidden><div class="detail-section-heading"><h3>Activity history</h3><button id="entity-audit-refresh" type="button" aria-label="Refresh audit history" title="Refresh audit history">↻</button></div><div id="entity-audit-events" class="audit-events" role="status"></div><button id="entity-audit-more" hidden>Load more</button></section>
+   </dialog>
+   <section hidden="" id="providers">
+    <h2>
+     Connected providers
+    </h2><button id="provider-add-open" class="page-primary" type="button" hidden>+ Add provider</button>
+    <div id="provider-cards"></div><p id="provider-feedback" role="status"></p></section>
+   <dialog id="provider-dialog" aria-labelledby="provider-dialog-title">
+   <div class="entity-heading"><h2 id="provider-dialog-title">Manage provider</h2><button id="provider-close" type="button" aria-label="Close popup">×</button></div>
+   <section hidden id="tado">
+     <div id="provider-details">
+     <select id="provider-account" hidden aria-label="Provider account"></select><div id="provider-admin"><div id="provider-choice" hidden><button id="provider-cloud-choice" class="hap-card cloud-choice" type="button"><span id="provider-cloud-icon"></span><span><strong>Tado · Cloud API</strong><small>Connect using your Tado account</small></span><span aria-hidden="true">›</span></button></div>
+     <div id="provider-name-form"><div id="cloud-setup-guide"></div><p id="provider-type" class="muted">Tado · Cloud API</p><label>Provider name <input id="provider-name" maxlength="150"/></label><button id="provider-cloud-back" type="button" hidden>Back</button><button id="provider-add" class="page-primary" type="button">Connect provider</button><button id="provider-save" class="page-primary" type="button">Save name</button></div><div id="hap-add-slot"></div><div id="provider-existing"><div id="provider-diagnostics"></div><div class="provider-enabled-row"><div><strong>Provider enabled</strong><p class="muted">Pause monitoring and cloud requests without disconnecting.</p></div><button id="provider-toggle" type="button" class="provider-switch" role="switch" aria-label="Provider enabled" aria-checked="true"><span></span></button></div>
+     <div id="hap-manage-slot"><details id="hap-panel"><summary>Local communication (HAP) — experimental</summary>
+     <div id="hap-content">
+       <div id="hap-discovery"><div class="hap-heading"><strong id="hap-heading-title">Discovered local devices (HAP)</strong><button id="hap-discover" type="button" aria-label="Refresh local devices">Refresh</button></div>
+       <div id="hap-cards"></div></div>
+       <div id="hap-pair-form" hidden><div id="hap-selected" class="hap-card"></div><label id="hap-name-label">Provider name <input id="hap-name" maxlength="150"/></label><label>HomeKit setup code <input id="hap-pin" type="password" autocomplete="off" inputmode="numeric" placeholder="XXX-XX-XXX" maxlength="10"/></label><div id="hap-setup-guide"></div><div class="actions"><button id="hap-back" type="button">Back</button><button id="hap-pair" class="page-primary" type="button">Connect</button></div></div>
+       <p id="hap-message" role="status"></p><div id="hap-measurements"></div><details id="hap-raw" hidden><summary>View raw HAP response</summary><pre id="hap-data"></pre></details>
+     </div></details></div>
+     <div id="provider-cloud-details"><p id="tado-status" role="status">
+     </p>
+     <div class="metrics">
+      <div>
+       <span>
+        Local daily quota
+       </span>
+       <strong id="quota-text">
+        —
+       </strong>
+       <small id="sync-reset"></small><progress id="quota" max="90" value="0">
+       </progress>
+      </div>
+      <div>
+       <span>
+        Refresh interval
+       </span>
+       <strong id="interval">
+        —
+       </strong>
+      </div>
+      <div>
+       <span>
+        Last discovery (local time)
+       </span>
+       <strong id="last-discovery">
+        —
+       </strong>
+      </div>
+     </div>
+     <div class="sync-settings"><h3>Synchronization settings</h3><label>Daily API request limit <input id="sync-budget" type="number" min="1" max="1000000" step="1" /></label><label>Refresh interval (seconds) <input id="sync-interval" type="number" min="60" max="86400" step="1" /></label><button id="sync-save" type="button" class="page-primary">Save settings</button><p class="muted">Local limit; upstream Tado quota may be shared. Automatic polling checks every minute.</p><p id="sync-settings-status" role="status"></p></div>
+     <div class="actions">
+      <button id="tado-start">
+       Connect Tado
+      </button>
+      <button id="tado-poll">
+       Check authorization
+      </button>
+      <button id="tado-refresh">
+       Refresh
+      </button>
+      <button id="tado-force">
+       Force discovery
+      </button>
+      <button class="provider-danger" id="tado-disconnect" type="button">Disconnect provider</button>
+     </div>
+     <div id="provider-disconnect-confirm" class="provider-health-warning" hidden>
+       <strong>Disconnect this provider?</strong><p>Stored authorization and cached inventory will be removed. Historical observations are retained.</p>
+       <div class="actions"><button id="provider-disconnect-cancel" type="button">Cancel</button><button id="provider-disconnect-yes" class="provider-danger" type="button">Confirm disconnect</button></div>
+     </div>
+     <a hidden="" id="tado-link" rel="noopener noreferrer" target="_blank">
+      Authorize at tado
+     </a>
+
+     <details>
+      <summary>
+       Discovery response
+      </summary>
+      <pre id="tado-data"></pre>
+     </details>
+     </div></div><p id="tado-message" role="status"></p></div>
+     </div><section id="home-settings" hidden><h4>Visible homes</h4><p class="muted">Select homes to display. Hidden homes are still monitored.</p><div id="home-options"></div><p id="home-message" role="status"></p></section>
+    </section>
+   </dialog>
+   <section hidden id="notifications">
+    <div class="page-heading"><h2>Notifications</h2><button id="notification-refresh" type="button">Refresh notifications</button></div>
+    <div class="notification-filters"><label>Severity<select id="notification-severity"><option value="">All severities</option><option value="critical">Critical</option><option value="error">Error</option><option value="warning">Warning</option><option value="info">Information</option></select></label><label>Source<select id="notification-source"><option value="">All sources</option><option value="provider">Providers</option><option value="device">Devices</option><option value="system">Climate Gateway</option></select></label><label>Status<select id="notification-status"><option value="active">Active</option><option value="resolved">Resolved</option><option value="">All notifications</option></select></label></div>
+    <div id="notification-summary" class="muted" role="status" aria-live="polite"></div>
+    <div id="notification-list" class="notification-list"></div>
+   </section>
+   <section hidden id="audit"><div class="page-heading"><h2>Activity history</h2></div><div class="audit-filters"><label>Home<select id="audit-home"><option value="">All homes</option></select></label>
+     <label>Period<select id="audit-period"><option value="0">All time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label>
+     <label>Origin<select id="audit-origin"><option value="">All origins</option><option value="gateway_webapp">WebApp</option><option value="gateway_api">Gateway API</option><option value="external_provider">External provider</option><option value="unknown">Unknown</option></select></label>
+     <label>Action<select id="audit-action"><option value="">All actions</option><option value="command_intent">Command intent</option><option value="command_result">Command result</option><option value="setting_observed">Observed setting</option><option value="device_observed">Device state change</option><option value="provider_settings">Provider settings</option><option value="topology_change">Topology configuration</option><option value="tolerance_save">Save tolerance</option><option value="tolerance_reset">Reset tolerance</option><option value="simulator_setpoint">Simulator setpoint</option><option value="simulator_mode">Simulator mode</option></select></label>
+     <label>Outcome<select id="audit-outcome"><option value="">All outcomes</option><option value="requested">Requested</option><option value="verified">Verified</option><option value="unconfirmed">Unconfirmed</option><option value="observed">Observed</option><option value="applied">Applied</option></select></label>
+     <button id="audit-refresh">Refresh audit</button>
+    </div><div id="audit-events" class="audit-events" role="status"></div><button id="audit-more" hidden>Load more</button></section>
+   <section hidden="" id="api">
+    <div class="page-heading"><h2>API Explorer</h2><span class="authenticated">✓ Authenticated</span></div>
+    <p class="muted">
+     Requests use your current Climate Gateway credentials.
+    </p>
+    <div class="panel api-request"><h3>Request</h3>
+     <label for="endpoint">
+      Endpoint
+     </label>
+     <select id="endpoint">
+      <option value="/api/v1/homes" data-method="GET">GET /api/v1/homes</option>
+      <option value="/api/v1/providers" data-method="GET">GET /api/v1/providers</option>
+      <option value="/api/v1/inventory" data-method="GET">GET /api/v1/inventory</option>
+      <option value="/api/v1/zones" data-method="GET">GET /api/v1/zones</option>
+      <option value="/api/v1/floors" data-method="GET">GET /api/v1/floors</option>
+      <option value="/api/v1/rooms" data-method="GET">GET /api/v1/rooms</option>
+      <option value="/api/v1/rooms?verbose=yes" data-method="GET">GET /api/v1/rooms?verbose=yes</option>
+      <option value="/api/v1/devices" data-method="GET">GET /api/v1/devices</option>
+      <option value="/api/v1/system/health" data-method="GET">GET /api/v1/system/health</option>
+     </select>
+     <div class="request">
+      <div>
+       <label for="method">
+        Method
+       </label>
+       <select id="method">
+        <option>
+         GET
+        </option>
+        <option>
+         POST
+        </option>
+        <option>
+         PUT
+        </option>
+        <option>
+         PATCH
+        </option>
+        <option>
+         DELETE
+        </option>
+       </select>
+      </div>
+      <div>
+       <label for="custom-path">
+        API path
+       </label>
+       <input id="custom-path" placeholder="/api/v1/zones"/>
+      </div>
+     </div>
+     <div hidden="" id="body-field">
+      <label for="body">
+       JSON request body (optional)
+      </label>
+      <textarea id="body" rows="5" spellcheck="false"></textarea>
+     </div>
+     <button class="primary" id="execute">
+      Execute request
+     </button>
+    </div>
+    <div class="panel response">
+     <div class="actions">
+      <h3>
+       Response
+      </h3>
+      <span id="response-meta" role="status">
+      </span>
+      <button id="copy" disabled>
+       Copy JSON
+      </button>
+     </div>
+     <pre id="response"></pre>
+    </div>
+   </section>
+   <dialog id="app-action-dialog" aria-labelledby="app-action-title" aria-describedby="app-action-message">
+    <form id="app-action-form" novalidate>
+     <div class="app-action-heading">
+      <span id="app-action-icon" class="app-action-emblem" aria-hidden="true"></span>
+      <div class="app-action-heading-text"><h2 id="app-action-title"></h2><small id="app-action-context" class="muted"></small></div>
+      <button id="app-action-close" type="button" class="app-action-close" aria-label="Close dialog">×</button>
+     </div>
+     <p id="app-action-message"></p>
+     <div id="app-action-body"></div>
+     <div class="app-action-footer">
+      <button id="app-action-cancel" type="button" class="topo-action"><span>Cancel</span></button>
+      <button id="app-action-submit" type="submit" class="topo-action app-action-primary">OK</button>
+     </div>
+    </form>
+   </dialog>
+   <footer>
+    Climate Gateway · v0.5.54-dev · <a href="./INSTALL.html" target="_blank" rel="noopener noreferrer">Installation manual</a>
+   </footer>
+  </main>
+  <script src="./app.js?v=0.5.54-dev">
+  </script>
+ </body>
+</html>

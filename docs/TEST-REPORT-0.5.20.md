@@ -1,0 +1,3 @@
+# 0.5.20-dev test report
+
+Baseline: 0.5.19-dev. PHP lint: 44 files passed. All 17 top-level PHP suites and both integration JavaScript scripts passed. Added tests for matching and differing bridge identity, stale source, duplicate sources, and original HAP bridge serial extraction. Simulated main-page browser suite passed in desktop dark/light and mobile dark; verifies Cloud/HAP labels and mismatch text. No live HAP or database testing performed. No changes to service, schema, pairing or monitoring. Failed snapshots and disabled providers are excluded; historical sources from valid snapshots are labeled last known. Cloud home membership does not prove radio pairing. Existing conservative measurement selection unchanged.
