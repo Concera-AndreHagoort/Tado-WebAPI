@@ -6,7 +6,7 @@ This release improves formatting and method documentation but does not certify P
 
 ## Release acceptance requirements (from 0.5.26)
 
-Every release must ship current `docs/INSTALL.md` and `public/INSTALL.html` for Debian 12/13; update dependencies, configuration, migration requirements, CLI tools, upgrade notes and acceptance report. Keep private tools under `bin/tools/`, never under `public/`; maintain interactive root-only administrator recovery. Never claim real-device authentication, PWA, or fresh-install support based solely on mocked tests. Report outstanding integration and acceptance tests explicitly.
+Keep stable `docs/INSTALL.md` and `public/INSTALL.html` current when dependencies, configuration, migration requirements or CLI tools change. Use one changelog and automatically generated validation report; permanent rules are in the release root `AGENTS.md`. Keep private tools under `bin/tools/`, never under `public/`; maintain interactive root-only administrator recovery. Never claim real-device authentication, PWA, or fresh-install support based solely on mocked tests. Report outstanding integration and acceptance tests explicitly.
 
 ## Provider integration safety
 

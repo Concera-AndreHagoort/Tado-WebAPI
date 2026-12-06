@@ -972,3 +972,13 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 #entity-dialog:not(.zone-detail):not(.trend-fullscreen){--detail-width:680px}#entity-dialog:not(.zone-detail) #entity-tabs{flex-wrap:wrap;row-gap:12px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px}#entity-dialog:not(.zone-detail)[data-view=topology]{--detail-width:900px}
 #entity-tile>select{margin:12px 0}.tile-choice-layout{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:12px 0}.tile-choice-list,.tile-choice-preview{min-width:0;display:grid;align-content:start;gap:10px}.tile-choice{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}.tile-choice input{width:auto}.tile-order-row{display:flex;align-items:center;gap:6px}.tile-order-row span{flex:1;min-width:0;overflow-wrap:anywhere}.tile-order-row button{padding:4px 8px;min-width:28px}.tile-order-row[draggable=true]{cursor:grab}
 @media(max-width:520px){.tile-choice-layout{grid-template-columns:1fr}.device-overview-card{gap:12px;padding:12px}.device-overview-card .device-overview-image{height:120px}.device-primary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Physical room control uses the existing entity dialog and chart. */
+#entity-room-config .room-settings-form{display:grid;gap:12px;min-width:0}
+.room-setting-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+.room-setting-grid label,.room-setting-group>label,.room-priority-list>label{display:grid;gap:6px;min-width:0}
+.room-setting-group{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px}
+#entity-room-config label.room-source-option{display:flex;align-items:flex-start;gap:8px;overflow-wrap:anywhere;min-width:0}
+.room-source-option input{width:auto;flex:none;margin-top:3px}
+.room-priority-list{display:grid;gap:8px}
+#rooms .zone-tile small{overflow-wrap:anywhere}
+#rooms{margin-bottom:20px}

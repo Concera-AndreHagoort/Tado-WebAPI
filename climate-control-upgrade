@@ -21,7 +21,7 @@ import tempfile
 import zipfile
 
 PROTOCOL = 1
-LAUNCHER_VERSION = "1.2.0"
+LAUNCHER_VERSION = "1.2.1"
 DEFAULT_SOURCE = Path("/home/concera/tado/chatgpt")
 DEFAULT_BASE = Path("/var/www/vhosts/tado-gateway/by-chatgpt/httpdocs")
 CONFIG = Path("/etc/climate-control/upgrade.json")
@@ -259,7 +259,7 @@ def stage_publication(package, checkout):
     """Only copy complete release source; never copy live configuration or remove a missing LICENSE."""
     application = package["root"] / "application"
     app_paths = ["src", "public", "docs", "tests", "bin", "systemd", "migrations", "services", "dependencies", "README.md", "VALIDATION.md", "install.sh", "migrate.sh", "config.example.php", "LICENSE", "LICENSE.md"]
-    deployment_paths = ["deployment", "climate-control-upgrade", "deploy.sh", "fresh.sh", "release.json", "START-HERE.md"]
+    deployment_paths = ["deployment", "climate-control-upgrade", "deploy.sh", "fresh.sh", "release.json", "START-HERE.md", "START-FRESH.md", "tools", "validation", "AGENTS.md", "DEVELOPMENT.md", "README.md", "fresh-helper-validation.json"]
     staged = []
     for root, names in ((application, app_paths), (package["root"], deployment_paths)):
         for name in names:

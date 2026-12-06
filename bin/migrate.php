@@ -191,7 +191,23 @@ try {
         if($mode!=='--upgrade'){echo "Migration 020 required: local provider failure count.\n";exit(in_array($mode,['--dry-run','--status'],true)?0:1);}
         $db->exec('ALTER TABLE local_provider_settings ADD COLUMN consecutive_failures INT UNSIGNED NOT NULL DEFAULT 0');
     }
-    echo "Required schema present for 0.5.43-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
+    $stage='inspecting migration 021';
+    $tables021=['room_control_settings'=>['tenant_id','room_id','revision','settings_json','sync_json'],'room_control_samples'=>['tenant_id','room_id','observed_at','sample_json']];
+    $inspect021=static function()use($db,$tables021):array{
+        $missing=[];
+        foreach($tables021 as $table=>$expected){
+            try{$columns=$db->query('SHOW COLUMNS FROM `'.$table.'`')->fetchAll(PDO::FETCH_COLUMN);}
+            catch(PDOException $e){if((int)($e->errorInfo[1]??0)!==1146)throw $e;$missing[]=$table;continue;}
+            if(array_diff($expected,$columns))throw new RuntimeException('Invalid '.$table.' schema');
+        }return $missing;
+    };
+    if($inspect021()){
+        if($mode!=='--upgrade'){echo "Migration 021 required: physical room control and history.\n";exit(in_array($mode,['--dry-run','--status'],true)?0:1);}
+        foreach(explode(';',file_get_contents(__DIR__.'/../migrations/021.sql')) as $sql)if(trim($sql)!=='')$db->exec($sql);
+        if($inspect021())throw new RuntimeException('Incomplete migration 021');
+        echo "Migration 021 applied.\n";
+    }
+    echo "Required schema present for 0.5.45-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException

@@ -6,7 +6,7 @@ use Climate\Core;
 use Climate\MonitorRunner;
 use Climate\Tado;
 
-foreach (['Core', 'ProviderConfig', 'Tado', 'Inventory', 'Monitoring', 'MonitorRunner', 'Audit', 'LocalProviders'] as $class) {
+foreach (['Core', 'ProviderConfig', 'Tado', 'Inventory', 'Monitoring', 'MonitorRunner', 'Audit', 'LocalProviders', 'Rooms'] as $class) {
     require_once __DIR__ . '/../src/' . $class . '.php';
 }
 $log = static fn(string $message) => fwrite(STDERR, $message . "\n");
@@ -14,7 +14,10 @@ try {
     $db = Core::db();
     $config = Climate\ProviderConfig::load(require Climate\Environment::configFile());
     $localResult=Climate\LocalProviders::monitor($db,$log);
-    if (!$config['enabled']) exit($localResult);
+    $recordRooms=static function()use($db,$log):int{
+        $failed=0;foreach($db->query('SELECT DISTINCT tenant_id FROM room_control_settings')->fetchAll(PDO::FETCH_COLUMN) as $tenant){try{Climate\Rooms::record($db,(string)$tenant,time());}catch(Throwable $e){$failed=1;$log('ERROR: Room monitoring failed for tenant '.(string)$tenant.': '.MonitorRunner::reason($e));}}return $failed;
+    };
+    if (!$config['enabled']) exit(max($localResult,$recordRooms()));
     $stateDir = Climate\Environment::monitorState();
     $stateDir = $stateDir && is_dir($stateDir) && is_writable($stateDir) ? $stateDir : null;
     if($stateDir!==null)file_put_contents($stateDir.'/cloud-monitor-heartbeat',(string)time(),LOCK_EX);
@@ -27,7 +30,8 @@ try {
             throw $error;
         }
     };
-    exit(max($localResult,MonitorRunner::run($accounts, $refresh, $log, $config['daily_request_limit'], time(), $stateDir)));
+    $cloudResult=MonitorRunner::run($accounts, $refresh, $log, $config['daily_request_limit'], time(), $stateDir);
+    exit(max($localResult,$cloudResult,$recordRooms()));
 } catch (Throwable $error) {
     $log('ERROR: Monitoring initialization failed: ' . MonitorRunner::reason($error));
     exit(1);

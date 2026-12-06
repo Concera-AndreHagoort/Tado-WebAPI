@@ -1,3 +1,3 @@
-# Climate Gateway 0.5.43-dev
+# Climate Gateway application
 
-Capability-based device readings, customizable tiles, product-style illustrations, consistent Overview and periodic P1 polling improvements. Additive migration 020. See [upgrade guide](docs/UPGRADE-0.5.43.md) and VALIDATION.md.
+See `docs/CHANGELOG.md` for releases, `docs/INSTALL.md` for installation and provider configuration, `docs/API_GUIDE.md` for the API, and `docs/ROADMAP.md` for planned work. The complete release root contains the development tools, canonical release manifest, permanent rules and generated validation report. Use the normal beta-first upgrade; do not reset existing installations.

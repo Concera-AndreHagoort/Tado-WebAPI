@@ -9,11 +9,11 @@
   <link rel="manifest" href="./manifest.php"/>
   <link rel="icon" type="image/png" href="./icons/climate-192.png"/>
   <link rel="apple-touch-icon" href="./icons/climate-180.png"/>
-  <script src="./pwa.js?v=0.5.43-dev" defer></script>
+  <script src="./pwa.js?v=0.5.45-dev" defer></script>
   <title>
    Climate Gateway
   </title>
-  <link href="./style.css?v=0.5.43-dev" rel="stylesheet"/>
+  <link href="./style.css?v=0.5.45-dev" rel="stylesheet"/>
  </head>
  <body>
   <main>
@@ -122,15 +122,16 @@
     </button>
    </nav>
    <section hidden="" id="dashboard">
-    <h2>
-     Heating zones
-    </h2>
+    <h2>Rooms</h2>
+    <p id="room-status" class="muted" role="status"></p>
+    <section id="rooms" hidden></section>
+    <h2>Provider heating zones</h2>
+    <p class="muted">Legacy provider-level control and diagnostics. Configure physical rooms for CoCoS demand.</p>
 
 
     <div id="provider-warning" class="provider-health-warning" role="status" hidden></div><p id="inventory-sync" class="muted" role="status"></p>
     <div id="zone-overview" class="page-overview"></div><section id="inventory"></section>
-    <section id="rooms" hidden>
-    </section>
+
    </section>
    <section hidden id="topology">
     <div class="page-heading"><h2>Topology</h2><button id="topology-refresh" type="button">Refresh</button></div>
@@ -143,7 +144,7 @@
    <section hidden id="devices"><h2>Devices</h2><div class="configuration-actions"><button id="measurement-open" type="button" hidden>Measurement channels</button></div><div id="device-overview" class="page-overview"></div><div id="device-filters" class="device-filters"><input id="device-search" placeholder="Search devices…" aria-label="Search devices"><select id="device-type-filter" aria-label="Device type"><option value="all">All device types</option></select><button id="device-expand" type="button">Expand all</button><button id="device-collapse" type="button">Collapse all</button></div><section id="device-list"></section></section>
    <dialog id="measurement-dialog" aria-labelledby="measurement-title">
     <div class="entity-heading"><h2 id="measurement-title">Measurement channels</h2><button id="measurement-close" type="button" aria-label="Close measurements">×</button></div>
-    <p class="muted">Assign individual sensor channels to rooms. Lower priority numbers are preferred; stale sources are skipped. Native room readings have priority 100. Existing thermostat controls are unchanged.</p>
+    <p class="muted">Assign individual sensor channels to rooms. Lower priority numbers are preferred; stale sources are skipped. Native room readings have priority 100. Physical room control uses the measurement sources selected in its Configuration tab.</p>
     <details><summary>Register external channel</summary><form id="measurement-register">
       <label for="measurement-provider">Provider</label><input id="measurement-provider" value="shelly" required maxlength="40">
       <label for="measurement-device">Device identifier</label><input id="measurement-device" required maxlength="128" placeholder="shelly-device-id">
@@ -157,7 +158,7 @@
    <dialog id="entity-dialog" aria-labelledby="entity-title">
    <div class="entity-heading"><span id="entity-device-picture" hidden></span><h2 id="entity-title"></h2><button id="entity-close" type="button" aria-label="Close popup" title="Close">×</button></div>
    <nav aria-label="Entity details" id="entity-tabs"><button data-detail="control">Control</button><button data-detail="graphs">Trend</button><button data-detail="metrics">Performance</button><button data-detail="configuration">Configuration</button><button data-detail="tile" hidden>Device tile</button><button data-detail="connections" hidden>Connections</button><button data-detail="topology" hidden>Topology</button><button data-detail="raw" hidden>Raw data</button><button data-detail="audit" hidden>Audit</button></nav>
-   <section id="entity-control"></section><section id="entity-device-name" hidden aria-label="Device name"></section><section id="entity-topology" hidden aria-label="Linked topology"></section><section id="entity-connections" hidden aria-label="Device connections"></section><section id="entity-tile" hidden aria-label="Device tile configuration"></section><section id="entity-raw" hidden aria-label="Raw device data"></section>
+   <section id="entity-control"></section><section id="entity-room-config" hidden aria-label="Room configuration"></section><section id="entity-device-name" hidden aria-label="Device name"></section><section id="entity-topology" hidden aria-label="Linked topology"></section><section id="entity-connections" hidden aria-label="Device connections"></section><section id="entity-tile" hidden aria-label="Device tile configuration"></section><section id="entity-raw" hidden aria-label="Raw device data"></section>
    <section hidden id="performance">
     
     <div class="panel">
@@ -275,6 +276,7 @@
       <option value="/api/v1/providers" data-method="GET">GET /api/v1/providers</option>
       <option value="/api/v1/inventory" data-method="GET">GET /api/v1/inventory</option>
       <option value="/api/v1/zones" data-method="GET">GET /api/v1/zones</option>
+      <option value="/api/v1/rooms" data-method="GET">GET /api/v1/rooms</option>
       <option value="/api/v1/devices" data-method="GET">GET /api/v1/devices</option>
       <option value="/api/v1/system/health" data-method="GET">GET /api/v1/system/health</option>
      </select>
@@ -348,10 +350,10 @@
     </form>
    </dialog>
    <footer>
-    Climate Gateway · v0.5.43-dev · <a href="./INSTALL.html" target="_blank" rel="noopener noreferrer">Installation manual</a>
+    Climate Gateway · v0.5.45-dev · <a href="./INSTALL.html" target="_blank" rel="noopener noreferrer">Installation manual</a>
    </footer>
   </main>
-  <script src="./app.js?v=0.5.43-dev">
+  <script src="./app.js?v=0.5.45-dev">
   </script>
  </body>
 </html>

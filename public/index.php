@@ -24,6 +24,7 @@ require __DIR__ . '/../src/Measurements.php';
 require_once __DIR__ . '/../src/LocalProviders.php';
 require_once __DIR__ . '/../src/DeviceTiles.php';
 require __DIR__ . '/../src/Topology.php';
+require_once __DIR__ . '/../src/Rooms.php';
 use Climate\BrowserSession;
 use Climate\Core;
 use Climate\UserAccounts;
@@ -182,7 +183,10 @@ try {
             $hap=Climate\HapConnections::scope($homes,Climate\HapInventory::snapshots(Climate\Accounts::rows($db,$tenant),$tenant));
             if (($body['history']??false)===true) $homes=array_merge($homes,Climate\Topology::historicalHomes($db,$tenant));
         }
-        reply(Climate\Topology::mutate($db,$tenant,$body,Climate\Audit::context($user,true,$_SERVER),array_column($channels,'quantity','id'),$homes,$hap));
+        $lock=Climate\Rooms::lockName($tenant);$q=$db->prepare('SELECT GET_LOCK(?,5)');$q->execute([$lock]);if((int)$q->fetchColumn()!==1)fail(409,'Room settings busy; retry');
+        try{$result=Climate\Topology::mutate($db,$tenant,$body,Climate\Audit::context($user,true,$_SERVER),array_column($channels,'quantity','id'),$homes,$hap);}
+        finally{$db->prepare('SELECT RELEASE_LOCK(?)')->execute([$lock]);}
+        reply($result);
     }
     if ($path==='/api/v1/user/profile') {
         if ($method!=='GET') fail(405,'Method not allowed');
@@ -239,6 +243,30 @@ try {
         $filters=Climate\Audit::filters($_GET);
         if (($_GET['visible_only'] ?? '') === '1') $filters['hidden_homes']=Climate\Accounts::hidden($db,(string)$user['user_id']);
         reply(Climate\Audit::read($db,(string)$tenant,$home,$scope,$entity,$cursor,$filters));
+    }
+    if ($path==='/api/v1/rooms' || preg_match('~^/api/v1/rooms/([a-f0-9]{32})(?:/(demand|history|configuration|setpoint|mode))?$~D',$path,$roomMatch)) {
+        $tenant=(string)$tenant;$now=time();$id=$roomMatch[1]??null;$action=$roomMatch[2]??null;
+        $config=require Climate\Environment::configFile();$physical=Climate\Rooms::physicalAllowed($config);
+        if($method==='GET'){
+            if($action==='configuration')reply(Climate\Rooms::configuration($db,$tenant,$id,$now));
+            if($action==='history'){
+                $minutes=$_GET['minutes']??'1440';if(!in_array($minutes,['15','30','60','360','720','1440','10080','43200'],true))fail(422,'Invalid reporting period');
+                $start=$now-(int)$minutes*60;$report=Climate\Rooms::history($db,$tenant,$id,$start,$now);
+                if(Climate\Audit::canRead($user['role']))$report['audit']=Climate\Audit::read($db,$tenant,'','room',$id,null,['from'=>$start,'to'=>$now]);
+                reply($report);
+            }
+            if(!in_array($action,[null,'demand'],true))fail(405,'Method not allowed');
+            $rooms=Climate\Rooms::list($db,$tenant,$now,$id);
+            foreach($rooms as &$room){$room['physical_control_enabled']=$physical;$room['actuation_allowed']=$physical&&$room['demand_valid']&&in_array($room['sync']['status']??'',['not_required','verified'],true);$room['control_enabled']=$room['enabled']&&in_array($user['role'],['admin','operator'],true);}unset($room);
+            if($id===null)reply(['rooms'=>$rooms,'calculated_at'=>$now,'environment'=>$environment,'physical_control_enabled'=>$physical]);
+            if(!$rooms)fail(404,'Room not found');
+            if($action==='demand')reply(array_intersect_key($rooms[0],array_flip(['id','mode','power','heating_demand','heating_demand_source','heating_demand_at','power_demand','predicted_power_demand','power_demand_details','demand_valid','demand_reason','observed_at','observed_at_unix','valid_until','valid_until_unix','calculated_at','physical_control_enabled','actuation_allowed','sync'])));
+            reply($rooms[0]);
+        }
+        if($method!=='PUT'||!in_array($action,['configuration','setpoint','mode'],true))fail(405,'Method not allowed');
+        if($action==='configuration'&&$user['role']!=='admin')fail(403,'Administrator credentials required');
+        if(!in_array($user['role'],['admin','operator'],true))fail(403,'Forbidden');
+        reply(Climate\Rooms::update($db,$tenant,$id,$action,accountBody(65536),$user,$auditContext,$config));
     }
     $zoneCommand = preg_match('~^/api/v1/zones/([^/]+)/(setpoint|mode)$~D', $path, $commandMatch);
     if (($path === '/api/v1/control' || $zoneCommand) && $method === 'PUT') {
@@ -606,7 +634,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.43-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.45-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\AccountException $e) {

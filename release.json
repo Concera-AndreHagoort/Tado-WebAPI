@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.43-dev",
+  "version": "0.5.45-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.42-dev",
-  "previous_adapted_version": "0.5.42-dev",
-  "source_archive_sha256": "ac0e88ddd2853bdc9058fb9200bdd6d1559f4ca1b599517c97916664ad2f573c",
-  "schema_revision": 20,
+  "application_baseline": "0.5.44-dev",
+  "previous_adapted_version": "0.5.44-dev",
+  "schema_revision": 21,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Capability-based primary readings, persistent device tile configuration, product-style illustrations, consistent device overview and bounded periodic P1 polling; additive schema 020."
+  "notes": "Physical topology rooms are now the primary heating-control entities, with independent setpoints, modes, temperature limits, asymmetric tolerances, settling exclusion and configurable fresh measurement sources. Tenant-scoped room API and demand output for CoCoS, ordered reported thermostat demand, selected Tado zone synchronization, explicit production opt-in and fail-closed freshness. Reuse the existing thermostat control and trend/performance chart for room history, demand and prediction. New rooms are disabled until configured. Existing provider controls remain available for compatibility. Additive schema 021; provider bugs and device-tile simplification deferred to 0.5.46/0.5.47.",
+  "source_archive_sha256": "9a918e05407e3e6475d22bf7216ac917f57092f935bc91eaaf02e665c2dfb459"
 }

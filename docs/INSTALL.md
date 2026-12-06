@@ -1,6 +1,6 @@
-# Climate Gateway v0.5.42-dev - beta upgrade
+# Climate Gateway — normal beta upgrade
 
-Full data-preserving release based on v0.5.41-dev. Additive migration 019 creates `provider_raw_snapshots` for cached responses and separate forecast snapshots. No reset or launcher update. Leave production unchanged while testing beta.
+Use the current manifest and changelog for version-specific changes. The standard upgrade preserves data. Leave production unchanged while testing beta.
 
 ## Install
 
@@ -8,11 +8,11 @@ Copy the ZIP and SHA256 file into the existing release source folder, then run:
 
 ```bash
 cd /home/concera/tado/chatgpt
-sha256sum -c climate-gateway-v0.5.42-dev.zip.sha256
+sha256sum -c climate-gateway-v<VERSION>.zip.sha256
 climate-control-upgrade --auto
 ```
 
-The existing launcher and deployment hooks back up the target environment, apply the schema migration and verify monitoring infrastructure. Pairing credentials, users, configuration, assignments and historical data are retained by the normal upgrade path. No new service, PHP XML extension or manual package installation is required; XML conversion uses the existing system Python 3 standard library. The existing PHP cURL extension is required. Do not invoke the historical fresh-start helper on an existing installation. Follow installer recovery instructions if migration fails; do not restore an old SQL dump automatically.
+Replace `<VERSION>` with the actual version. The existing launcher and deployment hooks back up the target environment, apply the schema migration and verify monitoring infrastructure. Pairing credentials, users, configuration, assignments and historical data are retained by the normal upgrade path. No new service, PHP XML extension or manual package installation is required; XML conversion uses the existing system Python 3 standard library. The existing PHP cURL extension is required. Do not invoke the historical fresh-start helper on an existing installation. Follow installer recovery instructions if migration fails; do not restore an old SQL dump automatically.
 
 ## Generic HTTP API provider
 
@@ -52,3 +52,7 @@ The administrator-only **Raw data** tab in the shared device popup shows the cac
 ## Beta acceptance
 
 Verify the live migration, `climate-control-upgrade --auto`, provider test/save/monitoring using a known read-only API and then a real weather endpoint. Check that the mapped values and units match the provider, timestamps are correct, history advances, and forecasts appear separately. Confirm device filtering, persistent collapse across actual browser reloads, raw Cloud/HAP selection and existing Homey/Shelly operation. Live PHP cURL transport, MySQL migration, systemd deployment and physical devices were not tested in this build environment. The preceding v0.5.41 HAP limitations and manual matching follow-up remain unchanged.
+
+## Device tile preferences and Homey P1
+
+See `UPGRADE-0.5.43.md` for measurement selection, daily energy estimates and P1 polling details.

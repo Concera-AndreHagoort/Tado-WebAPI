@@ -53,3 +53,7 @@ Future patch assignments remain proposals. Original acceptance criteria and post
 | 0.6.0 | Integrated multi-provider climate intelligence milestone |
 
 CoCoS remains responsible for heating and ventilation execution. The WTW (parallel heat recovery source with variable fan speed), Intergas Xtreme boiler, P1 meter and Shelly WTW power measurement inform future analysis. OpenTherm hardware and command execution belong to a separate future OpenTherm API project, not Climate Gateway. Existing long-term objectives remain planned.
+
+## Development workflow
+
+0.5.44-dev: automate test, release and validation workflow; maintain stable rules and one changelog. Future work: finish manual HAP mapping and measurement fallback, integrate forecast/energy data into heating analytics, validate live provider and migration behavior. Historical patch assignments above are proposals, not the current release history; see CHANGELOG.md for implemented features.

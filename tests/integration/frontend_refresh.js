@@ -21,7 +21,7 @@ const context = vm.createContext({
     renderEntityControl:(kind,entity)=>{calls.push(['render',kind,entity.target_temperature]);elements['entity-control'].dataset.snapshot=JSON.stringify(entity);},
     console
 });
-vm.runInContext(`let generation=1, sessionActive=true, pendingWrites=0, writeRefresh=Promise.resolve(), detailTab='configuration';\n` + section('async function request(', '/** Create a DOM') + section('function refreshOpenEntity(', '/** Only advanced mode'),context);
+vm.runInContext(`let generation=1, sessionActive=true, pendingWrites=0, writeRefresh=Promise.resolve(), detailTab='configuration', popupRoom=null;\n` + section('async function request(', '/** Create a DOM') + section('function refreshOpenEntity(', '/** Only advanced mode'),context);
 const run = code => vm.runInContext(code,context);
 (async()=>{
     await run("request('/api/v1/control','PUT',{zone_id:'z'})");
@@ -44,6 +44,7 @@ const run = code => vm.runInContext(code,context);
     elements['entity-control'].dataset.editPending='true';
     run("refreshOpenEntity([{id:'1',zones:[{id:'z',target_temperature:22}]}],true,null)"); assert.equal(calls.length,0);
     run("refreshOpenEntity([{id:'1',zones:[{id:'z',target_temperature:22}]}],true,{body:{zone_id:'z'},data:{status:'verified'}})"); assert.equal(calls.length,1);
+    calls.length=0;run("popupRoom={id:'physical-room'};refreshOpenEntity([{id:'1',zones:[{id:'z',target_temperature:25}]}],true,{body:{zone_id:'z'},data:{status:'verified'}})");assert.equal(calls.length,0); // A legacy zone refresh must not overwrite a physical room popup.
     console.log('Frontend refresh tests passed (synthetic API and DOM)');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 

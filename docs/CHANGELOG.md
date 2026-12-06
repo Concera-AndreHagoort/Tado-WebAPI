@@ -1,3 +1,17 @@
+# v0.5.45-dev
+
+- Physical topology rooms are now the primary heating-control entities, with independent setpoints, modes, temperature limits, asymmetric tolerances, settling exclusion and configurable fresh measurement sources.
+- Tenant-scoped room API and demand output for CoCoS, ordered reported thermostat demand, selected Tado zone synchronization, explicit production opt-in and fail-closed freshness.
+- Reuse the existing thermostat control and trend/performance chart for room history, demand and prediction. New rooms are disabled until configured. Existing provider controls remain available for compatibility.
+- Additive schema 021; provider bugs and device-tile simplification deferred to 0.5.46/0.5.47.
+
+# v0.5.44-dev
+
+- Maintenance release: automated non-live tests, targeted browser tests, version mirrors, full ZIP creation and checksum validation.
+- Canonical manifest, stable documentation and permanent development rules; support full ZIP and existing flat Git source layouts.
+- Optional launcher 1.2.1 publishes workflow files to Git when configured.
+- No application behavior changes or schema migration; schema remains 020.
+
 # v0.5.43-dev
 
 - Capability-based primary device readings, user-selected order and persistent tenant-scoped configuration.
