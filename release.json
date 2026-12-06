@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.36-dev",
+  "version": "0.5.37-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.35-dev",
-  "previous_adapted_version": "0.5.35-dev",
-  "source_archive_sha256": "403b05c316dae943297a8fe46c74641b2e7c79a3151784dc7cf6edf24747347d",
+  "application_baseline": "0.5.36-dev",
+  "previous_adapted_version": "0.5.36-dev",
+  "source_archive_sha256": "21a90c86b3ceb8c59dfe89d28926822e6f62779acedf6fc91ade8f46e4792b56",
   "schema_revision": 16,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Data-preserving release: collapsible Dashboard provider home/floor groups with per-user and per-environment browser-local preferences. All groups initially expanded. No schema or launcher changes."
+  "notes": "Data-preserving styling release: remove vertical hierarchy connector lines from the Locations tree in both themes and at all viewport widths. No layout, navigation, schema or launcher changes."
 }

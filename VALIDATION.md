@@ -1,14 +1,15 @@
-# Climate Gateway 0.5.36-dev - validation
+# Climate Gateway 0.5.37-dev - validation
 
-Based on the full v0.5.35-dev archive, verified SHA256 403b05c316dae943297a8fe46c74641b2e7c79a3151784dc7cf6edf24747347d. No database schema or launcher changes.
+Based on the full v0.5.36-dev archive, verified SHA256 21a90c86b3ceb8c59dfe89d28926822e6f62779acedf6fc91ade8f46e4792b56. No database or launcher changes.
 
-## Current release checks
+## Checks
 
-- All 27 PHP unit suites passed. PHP syntax check of the modified API endpoint and JavaScript syntax check passed.
-- All five existing JavaScript fixture suites passed.
-- New Chromium Dashboard collapse fixture passed at 1280px in light and dark mode and 390px in dark mode. Checked default expansion, independent collapsing, zone counts, refresh retention, preference restoration after simulated account reinitialization, renamed and newly added groups, environment and user separation, keyboard operation, invalid stored JSON, storage write failure, viewport width and no modifying API calls.
-- Existing main-page Chromium design fixture passed in light and dark desktop and dark mobile layouts, covering Dashboard, Devices, Providers, Audit and API Explorer.
+- Removed the two CSS rules that generate vertical hierarchy guides (desktop rule and mobile position override). All other CSS is unchanged.
+- All 27 PHP unit suites and five JavaScript fixture suites passed. PHP syntax checks of the versioned entry points and JavaScript syntax check passed.
+- Real Chromium topology fixture passed at 1280px in light mode and 390px in dark mode, with an explicit computed pseudo-element assertion that no tree row has a vertical connector. Existing creation, duplication and assignment tests passed.
+- Pointer drag, shared styling, paths and bridge-only floors passed in both desktop themes. Device popup and independent scroll pane regression checks passed.
+- Dashboard collapse fixture passed at desktop light/dark and mobile dark sizes, using simulated storage.
 
-## Decisions and limitations
+## Limitations
 
-The existing Dashboard uses provider homes as groups (including the current floor-like homes). It is not converted to the independent physical topology in this release. Collapsing affects presentation only; summaries and monitoring are unchanged. Provider warnings remain visible. Collapsed IDs are stored locally under a per-environment/per-user key. The preferences API adds an authenticated user_id field to establish that scope; no credentials are stored. No cross-browser synchronization. If localStorage is unavailable, the in-memory state works until sign-out/reload. Browser fixture used simulated localStorage and API data; actual navigation was blocked by the environment policy. Browser restart persistence, live deployment, MySQL and real provider communication were not tested. No GitHub push or production change was performed. Previous HAP pairing issue remains unresolved.
+Browser fixtures use synthetic provider data and a PHP topology model, not the live server. Real deployment, browser restart persistence and HAP communication were not tested. No GitHub push or production change performed. Earlier HAP pairing limitation remains unresolved.

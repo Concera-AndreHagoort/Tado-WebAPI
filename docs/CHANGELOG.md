@@ -1,3 +1,8 @@
+# v0.5.37-dev
+
+- Remove vertical hierarchy connector lines from the Topology Locations tree in light and dark mode, on desktop and mobile. Preserve indentation, row styling, navigation and behavior.
+- No database or launcher changes.
+
 # v0.5.36-dev
 
 - Dashboard provider home/floor groups can be expanded and collapsed by clicking the header or using a keyboard. All groups start expanded.

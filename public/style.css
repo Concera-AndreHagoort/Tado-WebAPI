@@ -860,7 +860,6 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .topo-action-danger .status-icon{color:#df8985;}
 :root[data-theme=light] .topo-action-danger .status-icon{color:#a82432;}
 .topo-tree-row{margin:.12rem 0;position:relative;}
-.topo-tree-row:not([data-kind=home]):not([data-kind=unassigned])::before{content:'';position:absolute;left:calc(var(--depth)*.85rem - .35rem);top:-.12rem;bottom:-.12rem;border-left:1px solid var(--line);pointer-events:none;}
 .topo-tree-row[data-kind=home] .topo-tree-label{font-size:.98rem;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--panel));padding:.55rem .45rem;}
 .topo-tree-row[data-kind=floor] .topo-tree-label{font-weight:650;background:var(--panel);padding:.45rem;}
 .topo-tree-row[data-kind=room] .topo-tree-label{font-weight:550;}
@@ -875,7 +874,7 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .topo-tree-row[data-kind=unassigned] .topo-tree-label>.status-icon{color:#c59349;}
 .topo-tree-label.topo-selected{background:color-mix(in srgb,var(--accent) 14%,var(--bg));}
 .topo-tree-label:hover{background:var(--panel);}
-@media(max-width:720px){.topo-tree-row:not([data-kind=home]):not([data-kind=unassigned])::before{left:calc(var(--depth)*.55rem - .22rem);}.topo-tree-count{white-space:normal;}.topo-action{padding:7px 8px;}.topology-toolbar{gap:4px;}}
+@media(max-width:720px){.topo-tree-count{white-space:normal;}.topo-action{padding:7px 8px;}.topology-toolbar{gap:4px;}}
 .topo-tree-count+.topo-grip{margin-left:0;}
 
 /* Dashboard group folding uses the existing theme and leaves other page headings unchanged. */

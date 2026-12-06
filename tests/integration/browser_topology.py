@@ -21,6 +21,8 @@ with sync_playwright() as p:
         page.set_content(application_html(root));page.add_style_tag(content=(root/'style.css').read_text());page.evaluate("() => {window.fetch=async()=>({ok:false,status:401,json:async()=>({title:'fixture'})});}")
         page.add_script_tag(content=(root/'app.js').read_text())
         page.evaluate('''async theme=>{document.documentElement.dataset.theme=theme;advanced=true;userRole='admin';sessionActive=true;authUI(true);applyMode();rawRequest=async(path,method='GET',body)=>({data:await window.fixtureTopology(method==='POST'?body:null)});showPage('topology');await loadTopology();}''',theme)
+        rows=page.locator('#topology-tree .topo-tree-row');assert rows.count()>5
+        assert rows.evaluate_all("els=>els.every(e=>{const s=getComputedStyle(e,'::before');return s.content==='none'&&s.borderLeftWidth==='0px';})")
         expect(page.locator('#topology-editor > h3')).to_have_text('All devices');expect(page.locator('#topology-tree')).not_to_contain_text('All devices');expect(page.locator('#topology-editor .device-card')).to_have_count(2)
         page.locator('#topology-editor button').filter(has_text='Assigned (0)').click();expect(page.locator('#topology-editor .device-card')).to_have_count(0)
         page.locator('#topology-editor button').filter(has_text='All (2)').click();expect(page.locator('#topology-editor .device-card')).to_have_count(2)
