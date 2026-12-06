@@ -1,15 +1,16 @@
-# Climate Gateway 0.5.34-dev - validation
+# Climate Gateway 0.5.35-dev - validation
 
-Full data-preserving release based on the verified v0.5.33-dev ZIP (all original extracted files matched the archive). Schema remains 016. No PHP topology model, SQL migration or deployment launcher changes.
+Full data-preserving release, based on the v0.5.34-dev ZIP with verified SHA256 c29f8e8af49d87f8a43426624047b709d067efe8cb935a375a91e24157a77c37. Schema revision 016. No PHP topology model, migration or deployment launcher changes.
 
-## Passed in this revision
+## Current release checks
 
-- 27 PHP unit suites, using PHP 8.4.24 CLI, including physical topology and multi-assignment model tests.
-- Five JavaScript fixture suites and JavaScript syntax check; both version-stamped PHP entry points passed syntax checks. The minimal local discovery DOM fixture was updated to exercise the newly attached device popup handler.
-- Chromium pointer drag tests in light and dark mode at 1440px: first assignment from tile and tree; Assign retains existing links; Move from a multi-linked card replaces the selected source only; Cancel and drop on an already linked location make no changes. Internet Bridge floor assignment and ordinary-device rejection remain correct.
-- Same shared device popup from Devices, a topology tree entry and a topology tile; linked location paths, individual removal, adding links and retention of cloud device history tabs in fixtures. Overview cards have no assignment select elements. Checked viewport bounds after resizing to 650px height and computed card colours across all tabs.
-- Physical topology browser fixture passed at 1280px light and 390px dark; keyboard/touch alternative uses the popup. Existing main-page fixture passed at 1280px light/dark and 390px dark. Local HAP inventory regression passed at 1280px and 390px with 11 distinct accessories.
+- All 27 PHP unit suites and all five JavaScript fixture suites passed. JavaScript syntax checked.
+- Chromium desktop physical topology fixture passed at 1280px in light mode, and mobile fixture at 390px in dark mode. Real PHP pure topology model backs fixture writes. Checked new Home, Floor and Room creation and parent selection, disabled invalid child actions, saved selection, hierarchy typography, matching action metrics and SVG icons, fixed creation toolbar, duplication and room movement.
+- Desktop pointer drag fixture passed in light and dark mode. Verified shared device popup from Devices, Topology tree and Topology tiles, default collapsed assignment pane, two-column assignment grid when collapsed, single column when expanded, branch folding, plus and drag-to-assign, individual removal, duplicate rejection, retention of other links, independent scroll areas and resized viewport. No physical assignment path on device tiles. Existing provider paths, bridge-only floor eligibility, Assign/Move/Cancel and shared theme palette regressions passed.
+- Main-page Chromium design fixture passed at 1280px light/dark and 390px dark. Local HAP-only inventory fixture passed at 1280px and 390px with 11 distinct accessories. Inspected desktop light/dark screenshots of the location editor.
 
-## Limits and design decisions
+## Design decisions and limitations
 
-First assignment is direct because there is no existing link to move. The prompt applies to an already assigned device. Move removes only its chosen source link, not every existing link. A drop onto an existing location is a no-op. The selected location editor retains its Add device option; the All devices overview is drag-only for direct assignment and the shared popup remains an alternative. On narrow screens the two independently bounded panes stack. Linked topology uses existing advanced administrator permissions. A device lacking an available provider-history selection uses the same overview popup without trend/performance/audit tabs; no fabricated history. No live server, physical touch/bridge, MySQL deployment, or GitHub publication test was performed. Previous release validation documents remain historical evidence only.
+Labelled topology actions use one shared style with icons; compact tree and icon-only controls retain their purpose-specific geometry. Non-topology tabs were deliberately not restyled, preserving approved designs. The creation buttons infer parents from selected homes, floors or rooms; with no suitable selection, child creation is disabled. Browser fixtures use simulated provider data and the real pure PHP model, not a live MySQL deployment. No real touchscreen, bridge, server upgrade or GitHub push was tested. Existing production remains unchanged. Prior release reports are historical evidence, not new deployment tests.
+
+Beta HAP connection issue reported during packaging: the service and its pairing store are isolated by environment; the existing discovery UI disallows initial pairing of an already-paired bridge. This release does not change the HAP pairing workflow. The exact live failure has not been diagnosed. No bridge reset or production credential reuse was performed.

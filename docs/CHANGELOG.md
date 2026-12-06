@@ -1,3 +1,11 @@
+# v0.5.35-dev
+
+- Dedicated device Topology tab, shared across Devices and Topology entry points. Available locations tree collapsed by default; expand to add locations by drag-and-drop or plus. Individual links can be removed; duplicate links prevented.
+- Responsive assignment grid, independent scroll panes, physical parent paths, existing global themes and mobile location panel.
+- Remove physical location paths from device tiles. Provider identity and all assignment data remain unchanged.
+- Distinct home/floor/room/device styles, hierarchy guides, secondary serial numbers and counts. Fixed creation toolbar with context-sensitive Home, Floor and Room actions. Shared labelled action styling and icons in topology and device assignment popup.
+- No database or launcher changes.
+
 # v0.5.34-dev
 
 - Use the existing device details popup for Devices and all device entries in Topology, including HAP-only entries. Show and manage Linked topology in the Overview tab for advanced-mode administrators.

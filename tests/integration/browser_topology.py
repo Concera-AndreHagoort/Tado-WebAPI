@@ -28,12 +28,30 @@ with sync_playwright() as p:
         if width>500:
             src=page.locator('#topology-tree .topo-tree-row').filter(has_text='Kitchen sensor');dst=page.locator('#topology-tree .topo-tree-row').filter(has_text='Kitchen').filter(has_not_text='sensor');src.drag_to(dst)
         else:
-            tile=page.locator('#topology-editor .device-card').filter(has_text='Kitchen sensor');tile.click();popup=page.locator('#entity-dialog');popup.get_by_label('Link to location').select_option('r0');popup.get_by_role('button',name='Add link',exact=True).click();page.wait_for_function('!topologyBusy');popup.get_by_role('button',name='Close popup').click()
+            tile=page.locator('#topology-editor .device-card').filter(has_text='Kitchen sensor');tile.click();popup=page.locator('#entity-dialog');popup.get_by_role('button',name='Topology',exact=True).click();popup.get_by_role('button',name='Expand available locations').click();popup.get_by_role('button',name='Add link to Building / ET0 / Kitchen').click();page.wait_for_function('!topologyBusy');popup.get_by_role('button',name='Close popup').click()
         expect(page.locator('#topology-tree')).to_contain_text('Unassigned devices (1)');assert writes[-1]['op']=='physical_assign'
         page.locator('#topology-tree .topo-tree-label').filter(has_text='Kitchen').filter(has_not_text='sensor').click();expect(page.locator('#topology-editor .device-card')).to_have_count(1)
         page.get_by_role('button',name='Duplicate',exact=True).click();page.locator('.topo-duplicate input[type=checkbox]').check();page.locator('.topo-duplicate button[type=submit]').click();expect(page.locator('#topology-tree')).to_contain_text('Kitchen (copy)');assert writes[-1]['devices']
         if width>500:
             src=page.locator('#topology-tree .topo-tree-row').filter(has_text='Living').filter(has_not_text='sensor');dst=page.locator('#topology-tree .topo-tree-row').filter(has_text='ET1');src.drag_to(dst);expect(page.locator('#topology-status')).to_contain_text('Saved');assert writes[-1]['op']=='physical_move'
+        # Creation toolbar is context-sensitive and uses the same labelled action styles as the editor.
+        tree=page.locator('#topology-tree');toolbar=page.locator('.topology-locations-header');editor=page.locator('#topology-editor')
+        page.evaluate("topoSelect(null)");expect(toolbar.get_by_role('button',name='+ Floor',exact=True)).to_be_disabled();expect(toolbar.get_by_role('button',name='+ Room',exact=True)).to_be_disabled()
+        tree.get_by_role('button',name='Building',exact=True).click();expect(toolbar.get_by_role('button',name='+ Floor',exact=True)).to_be_enabled();expect(toolbar.get_by_role('button',name='+ Room',exact=True)).to_be_disabled()
+        page.once('dialog',lambda dialog:dialog.accept('New floor'));toolbar.get_by_role('button',name='+ Floor',exact=True).click();page.wait_for_function('!topologyBusy');assert writes[-1]['type']=='floor' and writes[-1]['parent']=='home';expect(editor.locator('h3').first).to_have_text('New floor')
+        floor_id=next(x['id'] for x in data['doc']['nodes'] if x['name']=='New floor');expect(toolbar.get_by_role('button',name='+ Room',exact=True)).to_be_enabled()
+        page.once('dialog',lambda dialog:dialog.accept('New room'));toolbar.get_by_role('button',name='+ Room',exact=True).click();page.wait_for_function('!topologyBusy');assert writes[-1]['type']=='room' and writes[-1]['parent']==floor_id;expect(editor.locator('h3').first).to_have_text('New room')
+        expect(editor.get_by_role('button',name='Save',exact=True).locator('svg')).to_have_count(1);expect(editor.get_by_role('button',name='Duplicate',exact=True).locator('svg')).to_have_count(1);expect(editor.get_by_role('button',name='Delete',exact=True).locator('svg')).to_have_count(1)
+        styles=page.evaluate("""()=>[document.querySelector('#topology-new'),...document.querySelectorAll('.topo-editor-heading .topo-action')].map(e=>{const s=getComputedStyle(e);return ['minHeight','padding','borderRadius','borderTopWidth','backgroundColor','fontSize'].map(k=>s[k]);})""");assert all(x==styles[0] for x in styles),styles
+        assert tree.locator('[data-kind=home] .topo-tree-label').first.evaluate("e=>Number(getComputedStyle(e).fontWeight)")>tree.locator('[data-kind=room] .topo-tree-label').first.evaluate("e=>Number(getComputedStyle(e).fontWeight)")
+        if width>500:
+            page.set_viewport_size({'width':1280,'height':650});page.locator('.topology-locations').evaluate('e=>e.scrollTop=e.scrollHeight');assert toolbar.evaluate("e=>e.getBoundingClientRect().top>=e.closest('.topology-panel').getBoundingClientRect().top-2")
+            page.set_viewport_size({'width':1280,'height':1000});page.locator('.topology-locations').evaluate('e=>e.scrollTop=0')
+            tree.get_by_role('button',name='Kitchen',exact=True).click()
+            if os.environ.get('CLIMATE_SCREENSHOT_DIR'):
+                directory=Path(os.environ['CLIMATE_SCREENSHOT_DIR']);directory.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(directory/'light.png'));page.evaluate("document.documentElement.dataset.theme='dark'");page.screenshot(path=str(directory/'dark.png'));page.evaluate("document.documentElement.dataset.theme='light'")
+        page.once('dialog',lambda dialog:dialog.accept('New home'));toolbar.get_by_role('button',name='+ Home',exact=True).click();page.wait_for_function('!topologyBusy');assert writes[-1]['type']=='home' and writes[-1]['parent'] is None;expect(editor.locator('h3').first).to_have_text('New home')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1');assert not errors,errors
         print(f'Physical topology browser fixture passed ({width}px, {theme})');page.close()
     browser.close()

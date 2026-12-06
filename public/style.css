@@ -795,7 +795,8 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 
 /* Topology viewport: independent scroll areas; no change to global tile palette. */
 .physical-layout .topology-panel{height:var(--topology-height,65vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;box-sizing:border-box;min-height:0;}
-#entity-topology{border-top:1px solid var(--line);margin-top:16px;padding-top:12px;display:grid;gap:8px;}
+#entity-device-name{border-top:1px solid var(--line);margin-top:16px;padding-top:12px;display:grid;gap:8px;}
+#entity-topology{min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:8px;flex:1;}
 #entity-topology[hidden]{display:none;}
 #topology-drop-body{display:flex;flex-wrap:wrap;gap:8px;}
 #topology-drop-body p,#topology-drop-body label,#topology-drop-body select{flex-basis:100%;}
@@ -803,3 +804,76 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 #topology-drop-dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;width:min(540px,calc(100vw - 16px));max-width:540px;max-height:calc(100dvh - 16px);margin:auto;padding:16px;overflow:auto;box-sizing:border-box;}
 #topology-drop-dialog::backdrop{background:#0009;}
 #topology-drop-dialog h2{font-size:1.08rem;margin-bottom:12px;}
+
+/* Dedicated device topology tab; use only the global theme tokens. */
+#entity-dialog[data-view=topology]{--detail-width:900px;height:min(880px,calc(100dvh - 32px));max-height:calc(100dvh - 16px);overflow:hidden;}
+#entity-dialog[data-view=topology][open]{display:flex;flex-direction:column;}
+#entity-dialog[data-view=topology] #entity-tabs{flex:none;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px;}
+.popup-topology-layout{display:grid;grid-template-columns:minmax(0,1fr) 32px;gap:12px;min-height:0;}
+.popup-topology-layout.expanded{grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);}
+.popup-assigned-pane,.popup-location-pane{min-width:0;min-height:0;display:flex;flex-direction:column;gap:12px;}
+.popup-assigned-pane h3,.popup-location-pane h3{font-size:1rem;color:var(--accent);margin:0;}
+.popup-assigned-scroll,.popup-location-scroll{overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;min-height:0;flex:1;padding:2px 6px 6px 2px;}
+.popup-assigned-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-content:start;}
+.popup-topology-layout.expanded .popup-assigned-grid{grid-template-columns:minmax(0,1fr);}
+.popup-assignment-tile{background:var(--panel);color:var(--ink);border-radius:8px;padding:12px;min-width:0;overflow-wrap:anywhere;}
+.popup-assignment-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--accent);}
+.popup-assignment-tile small{display:block;color:var(--muted);font-size:.75rem;line-height:1.4;}
+.popup-assignment-empty{grid-column:1/-1;text-align:center;padding:24px 8px;}
+.popup-location-pane{border-left:1px solid var(--line);padding-left:12px;}
+.popup-location-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:none;}
+.popup-location-toggle,.popup-topology-icon,.popup-location-fold{border:0;background:transparent;color:var(--muted);padding:4px;min-width:26px;min-height:26px;flex:none;cursor:pointer;}
+.popup-topology-icon:hover,.popup-location-toggle:hover,.popup-location-fold:hover{color:var(--accent);background:var(--panel);}
+.popup-topology-icon .status-icon{width:18px;height:18px;}
+.popup-topology-layout:not(.expanded) .popup-location-pane{padding-left:0;}
+.popup-topology-layout:not(.expanded) .popup-location-heading{flex-direction:column;justify-content:center;height:100%;position:relative;cursor:pointer;}
+.popup-topology-layout:not(.expanded) .popup-location-heading h3{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;pointer-events:none;}
+.popup-topology-layout:not(.expanded) .popup-location-toggle{position:absolute;inset:0;width:100%;height:100%;background:transparent;color:transparent;}
+.popup-topology-layout:not(.expanded) .popup-location-toggle::before{content:'‹';position:absolute;top:calc(50% - 155px);left:0;right:0;color:var(--accent);}
+.popup-location-row{display:flex;align-items:center;gap:4px;min-width:0;padding:5px 0 5px calc(var(--depth)*12px);}
+.popup-location-label{display:flex;gap:7px;align-items:center;flex:1;min-width:0;overflow-wrap:anywhere;font-size:.85rem;}
+.popup-location-label .status-icon{flex:none;}
+.popup-location-fold,.popup-location-indent{width:24px;flex:none;}
+.popup-location-check{color:var(--accent);font-weight:600;padding:4px 8px;}
+.popup-topology-footer{border-top:1px solid var(--line);padding-top:10px;text-align:center;font-size:.75rem;display:grid;gap:4px;min-height:30px;}
+.popup-topology-footer .linked-topology-status:empty{display:none;}
+@media(max-width:600px){
+ #entity-dialog[data-view=topology]{height:calc(100dvh - 16px);padding:12px;}
+ #entity-dialog[data-view=topology] #entity-tabs{flex-wrap:wrap;row-gap:10px;}
+ .popup-topology-layout{gap:6px;grid-template-columns:minmax(0,1fr) 28px;}
+ .popup-topology-layout.expanded{grid-template-columns:minmax(0,1fr);}
+ .popup-topology-layout.expanded .popup-assigned-pane{display:none;}
+ .popup-topology-layout.expanded .popup-location-pane{border:0;padding:0;}
+ .popup-assigned-grid{grid-template-columns:minmax(0,1fr);}
+ .popup-location-row{padding-left:calc(var(--depth)*9px);}
+ .popup-topology-layout:not(.expanded) .popup-location-heading h3{font-size:.85rem;}
+}
+
+/* Physical location hierarchy: shared theme tokens, no new tile palette. */
+.topology-locations-header{position:sticky;top:-1rem;z-index:3;background:var(--bg);padding:.8rem 0 .65rem;margin:-.8rem 0 .5rem;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);}
+.topology-locations-header h3,.topo-editor-heading h3{margin:0;}
+.topology-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.topo-editor-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;}
+.topo-action{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:.85rem;line-height:1.2;background:var(--input);color:var(--ink);white-space:nowrap;}
+.topo-action .status-icon{width:16px;height:16px;flex:none;color:var(--accent);}
+.topo-action:hover:not(:disabled){background:var(--panel);border-color:var(--accent);}
+.topo-action-danger .status-icon{color:#df8985;}
+:root[data-theme=light] .topo-action-danger .status-icon{color:#a82432;}
+.topo-tree-row{margin:.12rem 0;position:relative;}
+.topo-tree-row:not([data-kind=home]):not([data-kind=unassigned])::before{content:'';position:absolute;left:calc(var(--depth)*.85rem - .35rem);top:-.12rem;bottom:-.12rem;border-left:1px solid var(--line);pointer-events:none;}
+.topo-tree-row[data-kind=home] .topo-tree-label{font-size:.98rem;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--panel));padding:.55rem .45rem;}
+.topo-tree-row[data-kind=floor] .topo-tree-label{font-weight:650;background:var(--panel);padding:.45rem;}
+.topo-tree-row[data-kind=room] .topo-tree-label{font-weight:550;}
+.topo-tree-row[data-kind=home] .topo-tree-label>.status-icon{width:22px;height:22px;}
+.topo-tree-row[data-kind=floor] .topo-tree-label>.status-icon{width:19px;height:19px;color:var(--accent);}
+.topo-tree-row[data-kind=room] .topo-tree-label>.status-icon{color:var(--accent);}
+.topo-tree-row[data-kind=device] .topo-tree-label{font-size:.78rem;color:var(--muted);}
+.topo-device-tree-text>span{color:var(--ink);}
+.topo-tree-count{font-weight:400;font-size:.68rem;color:var(--muted);margin-left:auto;text-align:right;white-space:nowrap;}
+.topo-tree-row[data-kind=unassigned]{border-top:1px solid var(--line);padding-top:.6rem;margin-top:.7rem;}
+.topo-tree-row[data-kind=unassigned] .topo-tree-label{background:var(--panel);font-weight:650;}
+.topo-tree-row[data-kind=unassigned] .topo-tree-label>.status-icon{color:#c59349;}
+.topo-tree-label.topo-selected{background:color-mix(in srgb,var(--accent) 14%,var(--bg));}
+.topo-tree-label:hover{background:var(--panel);}
+@media(max-width:720px){.topo-tree-row:not([data-kind=home]):not([data-kind=unassigned])::before{left:calc(var(--depth)*.55rem - .22rem);}.topo-tree-count{white-space:normal;}.topo-action{padding:7px 8px;}.topology-toolbar{gap:4px;}}
+.topo-tree-count+.topo-grip{margin-left:0;}
