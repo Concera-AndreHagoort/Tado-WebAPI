@@ -1,3 +1,7 @@
+# v0.5.45.2-dev
+
+Share the existing Heating Zones CSS between physical room and zone tiles, including panel backgrounds, status colours and bars, spacing, typography and responsive layout. Add browser regression coverage comparing computed styles for all five states. Room demand and control behavior unchanged; schema remains 021.
+
 # v0.5.45.1-dev
 
 - Recognize enabled Shelly thermostat components from cached status; expose explicit room synchronization targets, with local identity and verification checks. Binary output stays distinct from numerical demand. Manual setpoints only; beta never writes. No change to relay or schedule configuration.

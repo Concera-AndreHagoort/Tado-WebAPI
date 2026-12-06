@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.45.1-dev",
+  "version": "0.5.45.2-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.45-dev",
-  "previous_adapted_version": "0.5.45-dev",
+  "application_baseline": "0.5.45.1-dev",
+  "previous_adapted_version": "0.5.45.1-dev",
   "schema_revision": 21,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Recognize enabled Shelly thermostat components from cached status; expose explicit room synchronization targets, with local identity and verification checks. Binary output stays distinct from numerical demand. Manual setpoints only; beta never writes. No change to relay or schedule configuration. Reuse the Heating Zones tile renderer and grid for physical rooms; place the independent synchronization selector near the room setpoint settings. Launcher 1.2.2 supports four-part hotfix versions. No migration; schema remains 021. Provider bugs remain planned for 0.5.46 and device tile simplification for 0.5.47.",
-  "source_archive_sha256": "0c7286f4c44e1e5bb4606f9b2ecedd7ff3e5ec9fae81ea46354b8effdb6f67f4"
+  "notes": "Share the existing Heating Zones CSS between physical room and zone tiles, including panel backgrounds, status colours and bars, spacing, typography and responsive layout. Add browser regression coverage comparing computed styles for all five states. Room demand and control behavior unchanged; schema remains 021.",
+  "source_archive_sha256": "82573dfd0d4443118f2531251b3c14135a9c9e76b075c7d11f5412417fe5c168"
 }
