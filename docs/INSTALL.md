@@ -1,23 +1,23 @@
-# Climate Gateway 0.5.34-dev - normal upgrade
+# Climate Gateway 0.5.39-dev - normal upgrade
 
-Full release based on the verified v0.5.33-dev archive. Schema revision remains 016. Do not run a fresh start or change the databases. Existing GitHub configuration and launcher are unchanged.
+Full data-preserving release based on v0.5.38-dev. Schema remains 016. Do not reset the installation or databases. No launcher update is required.
 
 ## Upgrade beta
 
-Copy the release ZIP and checksum into `/home/concera/tado/chatgpt`:
+Copy the complete ZIP and checksum into `/home/concera/tado/chatgpt`:
 
 ```bash
 cd /home/concera/tado/chatgpt
-sha256sum -c climate-gateway-v0.5.34-dev.zip.sha256
-climate-control-upgrade --target beta --version 0.5.34-dev
+sha256sum -c climate-gateway-v0.5.39-dev.zip.sha256
+climate-control-upgrade --auto
 ```
 
-`climate-control-upgrade --auto` can also install this release if it is the newest eligible archive. Reload the browser after the upgrade; asset URLs have a new version. Production is unchanged.
+A normal upgrade now verifies or provisions the HAP Python runtime and enables the selected environment's HAP daemon, HAP monitoring timer and cloud monitoring timer. Missing Python dependencies may require access to configured package repositories. The existing PHP/MySQL/Apache infrastructure must be available. The installer checks the HAP JSON socket as www-data. An exact same-release rerun verifies and repairs the monitoring infrastructure without reinstalling application data; healthy services are not restarted. Explicitly paused provider accounts remain paused; systemd monitoring timers are enabled on normal upgrades. A usable existing root-protected runtime can be reused without modification; new runtimes are provisioned separately. No pairing or unpairing operations are performed by the installer.
 
 ## Acceptance checks
 
-- Open a device in Devices, from a topology tree entry, or from a topology card. All use the same popup. Linked topology lists full physical location paths with individual remove actions and a picker to add a link; advanced administrator permissions still apply.
-- Assign an unassigned device by dragging it from the tree or overview to a valid location. Drag an already linked device to another location: Assign retains links; Move replaces the source link; Cancel changes nothing. From a card with multiple links, choose the source to move. A drop onto an existing location is a no-op.
-- The overview cards have no assignment dropdown or redundant Details button. A selected location retains its Add device option. Devices can also be linked from the popup as an accessible alternative.
-- Both panes scroll independently and fit available desktop viewport height; edge scrolling works during drags. On narrow screens they stack. Internet Bridges may be assigned to floors; ordinary devices may not. Device cards keep the v0.5.33 palette.
-- No new migration. Verify on beta before promoting to production. For the existing launcher/GitHub setup see `application/docs/UPGRADE-0.5.32.md`.
+- Run the upgrade and check `systemctl status climate-control-beta-hap.service --no-pager` and `systemctl list-timers --all 'climate-control-*' --no-pager`.
+- Open Providers > Add provider and refresh discovery. A bridge already paired outside beta may be visible but cannot be paired again by PIN. Separate controller enrollment and controller revocation are not implemented in this release. Do not reset or unpair production bridges.
+- Verify the spacing above the first provider card, between the action buttons and around separators in light and dark modes. No new navigation or palette.
+- Repeat `climate-control-upgrade --auto` and verify healthy beta units are not restarted. Production remains unchanged.
+- Keep production and beta databases, configuration, HAP credentials and measurements. Existing GitHub publication configuration is retained.

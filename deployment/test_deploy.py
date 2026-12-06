@@ -256,16 +256,126 @@ SSLCertificateKeyFile /tls/climate.key
     def test_existing_database_ddl_prevents_automatic_route_downgrade(self):
         self._failure_recovery(existing_ddl=True,expected_restore=False)
 
-    def test_timer_enabled_and_active_states_are_preserved_independently(self):
-        self.engine.info={'beta':{'hap':False}}
-        for enabled,active in [(False,False),(False,True),(True,False),(True,True)]:
-            self.runner.calls.clear(); self.engine.runtime_resumed=False
-            self.engine.units={'climate-control-beta-monitor.timer':{'enabled':enabled,'active':active}}
-            self.engine.resume()
-            commands=[args for args,_ in self.runner.calls]
-            self.assertIn(['systemctl','enable' if enabled else 'disable','climate-control-beta-monitor.timer'],commands)
-            self.assertEqual(['systemctl','start','climate-control-beta-monitor.timer'] in commands,active)
-            self.assertEqual(self.engine.runtime_resumed,active)
+    def test_ordinary_upgrade_enables_target_monitoring_without_flag(self):
+        self.engine.info={'beta':{'hap':True}}
+        self.engine.units={}
+        self.engine.wait_hap=lambda target: self.assertEqual(target,'beta')
+        self.engine.verify_monitor_units=lambda target: self.assertEqual(target,'beta')
+        self.assertFalse(self.args.with_hap)
+        self.engine.resume()
+        commands=[args for args,_ in self.runner.calls]
+        for suffix in ('hap.service','hap-monitor.timer','monitor.timer'):
+            name='climate-control-beta-'+suffix
+            self.assertIn(['systemctl','enable',name],commands)
+            self.assertIn(['systemctl','start',name],commands)
+        self.assertFalse(any('production' in ' '.join(cmd) for cmd in commands))
+        self.assertTrue(self.engine.runtime_resumed)
+
+    def test_legacy_initial_split_retains_cloud_schedule_policy(self):
+        self.args.initialize=True
+        self.engine.info={'production':{'hap':False},'beta':{'hap':False}}
+        self.engine.units={name:{'enabled':False} for name in deploy.LEGACY_UNITS}
+        self.engine.resume()
+        commands=[args for args,_ in self.runner.calls]
+        self.assertIn(['systemctl','enable','climate-control-production-monitor.timer'],commands)
+        self.assertIn(['systemctl','disable','climate-control-beta-monitor.timer'],commands)
+        self.assertNotIn(['systemctl','start','climate-control-beta-monitor.timer'],commands)
+
+    def repair_fixture(self, active):
+        self.engine.info={'beta':{'installed':str(self.base/'beta/current')}}
+        self.engine.inventory={'environments':{'beta':{'hap':True},'production':{'hap':True}}}
+        self.engine.fpm_probe=lambda t:self.assertEqual(t,'beta')
+        self.engine.http_probe=lambda t:self.assertEqual(t,'beta')
+        self.engine.wait_hap=lambda t:self.assertEqual(t,'beta')
+        runtime=self.root/'runtime';self.engine.ensure_hap_runtime=lambda t:runtime
+        unit_dir=self.root/'units';unit_dir.mkdir()
+        units=deploy.render_units('beta',self.base,self.engine.php,runtime)
+        statuses={name:{'enabled':active,'active':active,'state':'active' if active else 'failed'} for name in units}
+        if active:
+            for name,body in units.items(): (unit_dir/name).write_text(body)
+        self.engine.unit_status=lambda name:statuses[name]
+        original=self.runner.run
+        def run(args,**kw):
+            value=original(args,**kw)
+            if args[0]=='systemctl' and len(args)==3:
+                name=args[2]
+                if args[1]=='enable':statuses[name]['enabled']=True
+                if args[1] in ('start','restart'):statuses[name].update(active=True,state='active')
+            return value
+        self.runner.run=run
+        return unit_dir,units
+
+    def test_same_version_repair_creates_missing_units_and_starts_failed_services(self):
+        unit_dir,units=self.repair_fixture(False)
+        with patch.object(deploy,'UNIT_DIR',unit_dir),patch.object(deploy,'root_protected'):
+            self.engine.repair_current()
+        self.assertEqual(set(p.name for p in unit_dir.iterdir()),set(units))
+        commands=[args for args,_ in self.runner.calls]
+        for suffix in ('hap.service','hap-monitor.timer','monitor.timer'):
+            name='climate-control-beta-'+suffix
+            self.assertIn(['systemctl','enable',name],commands)
+            self.assertIn(['systemctl','reset-failed',name],commands)
+            self.assertIn(['systemctl','start',name],commands)
+        self.assertIn(['systemctl','daemon-reload'],commands)
+        self.assertFalse(any('production' in ' '.join(cmd) for cmd in commands))
+        self.assertFalse(any('--upgrade' in cmd for cmd in commands))
+
+    def test_same_version_healthy_repair_never_restarts_or_reloads(self):
+        unit_dir,_=self.repair_fixture(True)
+        with patch.object(deploy,'UNIT_DIR',unit_dir),patch.object(deploy,'root_protected'):
+            self.engine.repair_current()
+        self.assertFalse(any(args[0]=='systemctl' for args,_ in self.runner.calls))
+
+    def test_same_version_socket_failure_restarts_only_target_hap_once(self):
+        unit_dir,_=self.repair_fixture(True)
+        attempts=[]
+        def wait(target):
+            attempts.append(target)
+            if len(attempts)==1: raise deploy.Failure('fixture socket error')
+        self.engine.wait_hap=wait
+        with patch.object(deploy,'UNIT_DIR',unit_dir),patch.object(deploy,'root_protected'):
+            self.engine.repair_current()
+        self.assertEqual(attempts,['beta','beta'])
+        self.assertEqual([args for args,_ in self.runner.calls if args[0]=='systemctl'],[['systemctl','restart','climate-control-beta-hap.service']])
+
+    def test_healthy_shared_runtime_reused_without_modification(self):
+        state=self.root/'state'; (state/'beta').mkdir(parents=True)
+        legacy=Path('/var/lib/climate-gateway/hap-venv')
+        self.engine.hap_runtime_healthy=lambda path:path==legacy
+        with patch.object(deploy,'STATE',state),patch.object(deploy,'root_protected'):
+            self.assertEqual(self.engine.ensure_hap_runtime('beta'),legacy)
+        self.assertEqual(self.runner.calls,[])
+        self.assertEqual(list((state/'beta').iterdir()),[])
+
+    def test_missing_runtime_provisioned_in_target_only(self):
+        state=self.root/'state'; (state/'beta').mkdir(parents=True);(state/'production').mkdir()
+        (state/'production'/'sentinel').write_text('keep')
+        dest=state/'beta'/'hap-venv'
+        self.engine.hap_runtime_healthy=lambda path:path==dest and (dest/'installed').exists()
+        original=self.runner.run
+        def run(args,**kw):
+            value=original(args,**kw)
+            if 'venv' in args: (dest/'bin').mkdir(exist_ok=True)
+            if 'install' in args and 'pip' in args: (dest/'installed').write_text('ready')
+            return value
+        self.runner.run=run
+        with patch.object(deploy,'STATE',state),patch.object(deploy,'root_protected'),patch.object(deploy.os,'chown'):
+            self.assertEqual(self.engine.ensure_hap_runtime('beta'),dest)
+        self.assertEqual((state/'production'/'sentinel').read_text(),'keep')
+        self.assertTrue((dest/'installed').exists())
+        self.assertFalse(any('production' in ' '.join(cmd) for cmd,_ in self.runner.calls))
+
+    def test_runtime_install_failure_keeps_existing_runtime_and_pairing(self):
+        state=self.root/'state'; (state/'beta'/'hap').mkdir(parents=True)
+        (state/'beta'/'hap'/'pairings.json').write_text('unchanged')
+        original=state/'beta'/'hap-venv';original.mkdir();(original/'keep').write_text('keep')
+        self.engine.hap_runtime_healthy=lambda path:False
+        self.runner.run=lambda args,**kw: (_ for _ in ()).throw(deploy.Failure('fixture failed'))
+        with patch.object(deploy,'STATE',state),patch.object(deploy,'root_protected'):
+            with self.assertRaises(deploy.Failure): self.engine.ensure_hap_runtime('beta')
+        self.assertEqual((original/'keep').read_text(),'keep')
+        self.assertEqual((state/'beta'/'hap'/'pairings.json').read_text(),'unchanged')
+        self.assertEqual(sorted(p.name for p in (state/'beta').iterdir()),['hap','hap-venv'])
 
     def _failure_recovery(self,existing_ddl,expected_restore):
         self.engine.args.initialize=True; self.engine.args.target='production'

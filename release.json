@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.38-dev",
+  "version": "0.5.39-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.37-dev",
-  "previous_adapted_version": "0.5.37-dev",
-  "source_archive_sha256": "fe56d29d9f2e4275cd024ab313b7d24559f04b2b45ad3fc2f63915202a82e999",
+  "application_baseline": "0.5.38-dev",
+  "previous_adapted_version": "0.5.38-dev",
+  "source_archive_sha256": "ca46088fbe782b5c900717d68e37cb25f31a0bbda54d360dc3f69e9fbdf2b393",
   "schema_revision": 16,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Data-preserving UI release: replace all application-owned native browser alert, confirmation and input dialogs with one themed modal, including topology creation, duplication and destructive actions, provider actions and passkey removal. Add regression tests. No schema or launcher changes."
+  "notes": "Data-preserving normal upgrades automatically provision and validate HAP and monitoring, including same-version repair; shared action spacing and clearer HAP socket errors. Schema and launcher protocol unchanged."
 }

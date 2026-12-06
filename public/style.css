@@ -917,3 +917,19 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 #app-action-submit.app-action-danger { background:var(--action-danger); border-color:var(--action-danger); color:var(--action-danger-ink); }
 #app-action-submit:disabled { opacity:.5; cursor:not-allowed; }
 @media (max-width:480px) { #app-action-dialog { padding:16px; } .app-action-footer button { flex:1; } }
+
+/* Shared action spacing. Keep compact tree controls and theme tokens unchanged. */
+.actions,.configuration-actions,.app-action-footer{gap:12px;}
+.page-heading,.entity-heading,.detail-section-heading{gap:12px;}
+#provider-add-open{margin-bottom:16px;}
+#provider-cards{gap:16px;}
+.provider-card-details{gap:20px;margin-top:20px;padding-top:20px;}
+.provider-card-details>.provider-stats:first-child{border-top:0;padding-top:0;}
+.provider-card-actions{gap:12px;padding-top:16px;}
+#provider-dialog .hap-heading{gap:12px;margin-top:16px;margin-bottom:16px;}
+#provider-dialog #hap-add-slot{margin-top:16px;padding-top:4px;}
+.topology-toolbar{gap:8px;}
+.topo-editor-heading{gap:12px;margin-bottom:16px;}
+#devices>.configuration-actions{margin-bottom:16px;}
+@media(max-width:720px){.topology-toolbar{gap:6px;}}
+@media(max-width:480px){.provider-card-actions{gap:12px;}.provider-card-actions small{flex-basis:100%;}}

@@ -1,3 +1,3 @@
-# Climate Gateway 0.5.38-dev
+# Climate Gateway 0.5.39-dev
 
-Full production/beta application release based on v0.5.37-dev. Replace native JavaScript dialogs with themed application modals. Existing layout, navigation, themes, functionality and stored data are retained. No schema migration or launcher change. See [upgrade guide](docs/UPGRADE-0.5.38.md) and VALIDATION.md.
+Full production/beta application release based on v0.5.38-dev. Improved action spacing, automatic HAP provisioning and monitoring repair on normal upgrades. No schema or launcher changes. See [upgrade guide](docs/UPGRADE-0.5.39.md) and VALIDATION.md.

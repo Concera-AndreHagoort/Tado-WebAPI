@@ -9,8 +9,14 @@ final class Hap
 {
     public static function call(string $tenant, string $account, array $body): array
     {
-        $socket = @stream_socket_client('unix://' . Environment::hapSocket(), $errno, $error, 2);
-        if (!$socket) throw new \DomainException('Local HAP component is not installed or running');
+        $path = Environment::hapSocket();
+        $socket = @stream_socket_client('unix://' . $path, $errno, $error, 2);
+        if (!$socket) {
+            if ($errno === 13) throw new \DomainException('Local HAP communication failed: socket permission denied.');
+            if ($errno === 2) throw new \DomainException('Local HAP socket is missing. The service may be stopped or not installed.');
+            if ($errno === 111) throw new \DomainException('Local HAP socket refused the connection. The service may be stopped.');
+            throw new \DomainException('Local HAP communication failed. Check the service and socket.');
+        }
         try {
             stream_set_timeout($socket, 55);
             $body['scope'] = $tenant . '-' . $account;

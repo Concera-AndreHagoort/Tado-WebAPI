@@ -1,3 +1,11 @@
+# v0.5.39-dev
+
+- Increase action spacing and provider toolbar/card separation in both themes.
+- Provision HAP runtime and start the target environment monitoring infrastructure during ordinary upgrades, without `--with-hap`.
+- Verify and repair monitoring on exact same-version reruns without reinstalling or unnecessarily restarting healthy services.
+- Improve HAP socket diagnostics. Existing pairings remain untouched; additional controller enrollment is not implemented.
+- No database or launcher protocol changes.
+
 # v0.5.38-dev
 
 - Replace all native JavaScript alert, confirm and prompt call sites with one themed application dialog.

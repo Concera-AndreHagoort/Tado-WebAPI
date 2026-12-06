@@ -1,3 +1,7 @@
+## Normal upgrade behavior from v0.5.39-dev
+
+`climate-control-upgrade --auto` provisions and verifies HAP and both monitoring timers for beta. An explicit production upgrade does the same for production only. Same-release reruns check and repair infrastructure; existing pairing stores are never reset. The historical explicit fresh-start helper remains unchanged and is not intended for updating existing installations.
+
 # Climate Control deployment hooks
 
 Use the permanent `climate-control-upgrade` launcher. It copies and verifies each

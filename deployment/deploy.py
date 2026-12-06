@@ -31,6 +31,7 @@ PRIVATE = Path('/etc/climate-control')
 STATE = Path('/var/lib/climate-control')
 BACKUPS = Path('/var/backups/climate-control')
 APACHE = Path('/etc/apache2/climate-control')
+UNIT_DIR = Path('/etc/systemd/system')
 LEGACY_UNITS = ['climate-gateway-monitor.timer','climate-gateway-monitor.service','climate-gateway-hap-monitor.timer','climate-gateway-hap-monitor.service','climate-gateway-hap.service']
 ENVIRONMENTS = ('production','beta')
 VERSION = re.compile(r'0\.\d+\.\d+(?:-dev)?\Z')
@@ -321,6 +322,7 @@ class Engine:
         self.info={}; self.metadata={}; self.vhosts={}; self.saved={}; self.units={}; self.changed_database=False
         self.existing_database_changed=False; self.runtime_resumed=False; self.original_links={}
         self.already_installed=False
+        self.venv=None
         self.backup=None; self.admin_temp=None; self.mysql_prefix=[]; self.dump_prefix=[]
         self.mysql=shutil.which('mysql'); self.dump=shutil.which('mysqldump'); self.php=shutil.which('php')
         self.phase='preflight'; self.inventory={}
@@ -375,6 +377,7 @@ class Engine:
     def preflight(self):
         a=self.args
         self.already_installed=False
+        self.venv=None
         self.info={}; self.metadata={}; self.vhosts={}; self.units={}; self.inventory={}
         if os.geteuid()!=0: fail('Run the deployment plan/apply as root so private configuration can be checked')
         if not self.base.is_absolute() or re.search(r'[\s"\'\\;$]',str(self.base)): fail('Base path must be an absolute simple path')
@@ -430,7 +433,10 @@ class Engine:
             if self.info[a.target]['schema']<installed['schema']: fail('Automatic schema downgrade is prohibited')
             if self.validate_current_installation():
                 self.already_installed=True
-                return {'operation':'already-installed','environment':a.target,'version':a.version,'installed':installed['installed'],'package_sha256':a.package_sha256,'status':'exact package is already active; no deployment changes needed'}
+                self.info[a.target]['installed']=installed['installed']
+                self.find_vhosts()
+                self.http_probe(a.target)
+                return {'operation':'verify-and-repair','environment':a.target,'version':a.version,'installed':installed['installed'],'package_sha256':a.package_sha256,'status':'exact package is active; apply verifies schema and repairs missing monitoring units or HAP runtime without reinstalling application data'}
             self.selected_units=[f'climate-control-{a.target}-'+suffix for suffix in ['monitor.timer','monitor.service','hap-monitor.timer','hap-monitor.service','hap.service']]
         server_uuid,server_version=self.db_auth()
         if not re.match(r'^8\.(0|4)\.',server_version): fail('This deployment requires the existing MySQL/Percona 8.0 or 8.4 server')
@@ -450,9 +456,12 @@ class Engine:
             if self.sql("SELECT COUNT(*) FROM mysql.user WHERE User='climate_production';").strip()!='0': fail('Fresh production database user already exists')
         self.venv=None
         legacy_hap=Path('/var/lib/climate-gateway/hap')
-        existing_hap=any(self.unit_status(name)['active'] for name in self.selected_units if name.endswith('-hap.service'))
+        existing_hap=a.initialize and any(self.unit_status(name)['active'] for name in self.selected_units if name.endswith('-hap.service'))
         hap_requested=a.with_hap or existing_hap or (a.initialize and legacy_hap.is_dir())
-        if not a.initialize: hap_requested=hap_requested or bool(self.inventory['environments'][a.target].get('hap'))
+        # Ordinary upgrades provision HAP in the selected environment automatically.
+        if not a.initialize:
+            self.venv=STATE/a.target/'hap-venv'
+            hap_requested=False
         if hap_requested:
             self.venv=Path('/var/lib/climate-gateway/hap-venv')
             if not (self.venv/'bin/python').is_file(): fail('Existing HAP dependency environment missing; install its pinned dependencies before --with-hap')
@@ -475,7 +484,7 @@ class Engine:
         if unknown: fail('Unrecognized Climate writer units must be reviewed: '+', '.join(unknown))
         for name in self.selected_units:
             self.units[name]=self.unit_status(name)
-            if self.units[name]['state']=='failed': fail(f'Inspect failed service before deployment: {name}')
+            if self.units[name]['state']=='failed' and a.initialize: fail(f'Inspect failed service before deployment: {name}')
         for target,info in self.info.items():
             destination=self.base/target/'releases'/('climate-gateway_v'+info['version'])
             if destination.exists(): fail(f'Release destination already exists: {destination}; automatic overwrite is prohibited')
@@ -534,7 +543,7 @@ class Engine:
         if self.args.ca_file: root_protected(self.args.ca_file)
 
     def plan(self):
-        return {'operation':'initialize' if self.args.initialize else 'upgrade','base':str(self.base),'environments':{target:{'version':info['version'],'schema':info['schema'],'database':self.metadata[target]['database'],'url':self.health_url+('/beta/' if target=='beta' else '/'),'physical_control':'disabled initially' if target=='production' and self.args.initialize else ('always disabled' if target=='beta' else 'existing setting retained')} for target,info in self.info.items()},'vhost_files':[str(p) for p in self.vhosts],'php':self.php_version,'hap_dependency':str(self.venv) if self.venv else None,'cloud_beta_monitor':'disabled on initial split; existing schedule retained on later beta upgrades','backup_parent':str(BACKUPS),'quiescence':'scoped Apache maintenance gate, stop known writer units, wait for all application DB connections to drain','changes':['backup SQL, configuration, HAP state, active routes and service definitions','create a new production database only during initialization','preserve existing beta database and identity credentials','validate schema and isolated PHP-FPM pools before activation','check routed APIs and record immutable release pointers'],'status':'preflight passed; no deployment changes made'}
+        return {'operation':'initialize' if self.args.initialize else 'upgrade','base':str(self.base),'environments':{target:{'version':info['version'],'schema':info['schema'],'database':self.metadata[target]['database'],'url':self.health_url+('/beta/' if target=='beta' else '/'),'physical_control':'disabled initially' if target=='production' and self.args.initialize else ('always disabled' if target=='beta' else 'existing setting retained')} for target,info in self.info.items()},'vhost_files':[str(p) for p in self.vhosts],'php':self.php_version,'hap_dependency':('verify/reuse or provision isolated runtime for '+self.args.target) if not self.args.initialize else (str(self.venv) if self.venv else None),'cloud_beta_monitor':'disabled on initial split; enabled automatically on ordinary upgrades of the selected environment','backup_parent':str(BACKUPS),'quiescence':'scoped Apache maintenance gate, stop known writer units, wait for all application DB connections to drain','changes':['backup SQL, configuration, HAP state, active routes and service definitions','create a new production database only during initialization','preserve existing beta database and identity credentials','validate schema and isolated PHP-FPM pools before activation','check routed APIs and record immutable release pointers'],'status':'preflight passed; no deployment changes made'}
 
     def journal(self,phase,**extra):
         self.phase=phase
@@ -687,10 +696,124 @@ class Engine:
             probe=json.loads(self.helper_call('probe',PRIVATE/target/'config.php'))
             if probe['database']!=self.metadata[target]['database'] or probe['tables']<10: fail('Post-migration DB identity/schema check failed')
 
+    def hap_runtime_healthy(self, path):
+        # Do not execute from an untrusted/writable directory; the legacy runtime
+        # may be shared with production and is never modified by normal upgrades.
+        try:
+            if path.is_symlink() or not (path/'bin/python').is_file(): return False
+            root_protected(path,directory=True)
+            for parent in path.parents:
+                root_protected(parent,directory=True)
+            for child in (path/'bin',path/'lib'):
+                root_protected(child,directory=True)
+            requirements=(self.package/'application/services/hap/requirements.txt').read_text().strip()
+            if not re.fullmatch(r'aiohomekit==[0-9.]+',requirements): fail('Unsupported HAP requirements format')
+            version=requirements.split('==')[1]
+            self.command(['runuser','-u','www-data','--',path/'bin/python','-c',
+                          'import aiohomekit, zeroconf.asyncio, importlib.metadata as m, sys; sys.exit(m.version("aiohomekit") != sys.argv[1])',version],timeout=30)
+            self.command(['runuser','-u','www-data','--',path/'bin/python','-m','pip','check'],timeout=60)
+            return True
+        except (Failure,OSError,subprocess.TimeoutExpired): return False
+
+    def ensure_hap_runtime(self,target):
+        if target not in ENVIRONMENTS: fail('Invalid HAP environment')
+        parent=STATE/target
+        root_protected(STATE,directory=True); root_protected(parent,directory=True)
+        if parent.is_symlink() or STATE.is_symlink(): fail('Unexpected symbolic link in HAP runtime parent')
+        managed=parent/'hap-venv'
+        candidates=[managed,*sorted(parent.glob('hap-venv-*')),Path('/var/lib/climate-gateway/hap-venv')]
+        for path in candidates:
+            if self.hap_runtime_healthy(path): return path
+        # Never replace an existing environment, even if its imports fail. It
+        # may still be in use. Build in a new target-specific final path (venvs
+        # are not relocatable). An unsuccessful install leaves no active changes.
+        destination=managed if not (managed.exists() or managed.is_symlink()) else parent/('hap-venv-'+secrets.token_hex(6))
+        destination.mkdir(mode=0o700)
+        try:
+            env={**os.environ,'DEBIAN_FRONTEND':'noninteractive','PIP_CONFIG_FILE':'/dev/null','PIP_DISABLE_PIP_VERSION_CHECK':'1','PYTHONNOUSERSITE':'1'}
+            try:
+                self.command(['/usr/bin/python3','-m','venv',destination],env=env,timeout=120)
+            except Failure:
+                self.command(['apt-get','install','-y','--no-install-recommends','python3-venv'],env=env,timeout=600)
+                self.command(['/usr/bin/python3','-m','venv',destination],env=env,timeout=120)
+            self.command([destination/'bin/python','-m','pip','install','--no-input','--require-virtualenv','-r',self.package/'application/services/hap/requirements.txt'],env=env,timeout=900)
+            gid=grp.getgrnam('www-data').gr_gid
+            for child in [destination,*destination.rglob('*')]:
+                if child.is_symlink(): continue
+                if not (child.is_dir() or child.is_file()): fail('Unexpected special file in HAP runtime')
+                os.chown(child,0,gid)
+                child.chmod(0o750 if child.is_dir() or child.stat().st_mode&0o100 else 0o640)
+            if not self.hap_runtime_healthy(destination): fail('Installed HAP dependencies failed the www-data import or pip check')
+            return destination
+        except BaseException:
+            shutil.rmtree(destination)
+            raise
+
+    def hap_socket_probe(self,target):
+        # Test the real JSON protocol as the PHP worker, not merely the existence
+        # of a socket. The reserved tenant/account 0-0 only lists local aliases;
+        # no discovery, physical commands, pairing or credentials are returned.
+        code="""$s=@stream_socket_client('unix://'.$argv[1],$n,$e,2);if(!$s)exit(1);stream_set_timeout($s,55);fwrite($s,json_encode(['scope'=>'0-0','action'=>'accounts'])."\\n");$r=json_decode(fgets($s)?:'',true);fclose($s);exit(is_array($r['data']??null)?0:1);"""
+        try:
+            self.command(['runuser','-u','www-data','--',self.php,'-r',code,env_values(target,self.base)['CLIMATE_HAP_SOCKET']],timeout=60)
+        except (Failure,subprocess.TimeoutExpired):
+            fail(f'HAP socket protocol check failed as www-data for {target}; inspect climate-control-{target}-hap.service and socket permissions')
+
+    def wait_hap(self,target):
+        deadline=time.monotonic()+25
+        path=Path(env_values(target,self.base)['CLIMATE_HAP_SOCKET'])
+        while not path.is_socket():
+            if time.monotonic()>=deadline: fail(f'HAP socket not ready for {target}; inspect climate-control-{target}-hap.service')
+            time.sleep(.25)
+        self.hap_socket_probe(target)
+
+    def verify_monitor_units(self,target):
+        for suffix in ('hap.service','hap-monitor.timer','monitor.timer'):
+            name=f'climate-control-{target}-'+suffix
+            status=self.unit_status(name)
+            if not status['enabled'] or not status['active']: fail(f'{name} is not enabled and active')
+
+    def repair_current(self):
+        target=self.args.target; info=self.info[target]; prefix=f'climate-control-{target}'
+        # The immutable active receipt has already been checked. Do not copy
+        # files, run upgrades/DDL or stop the other environment for a repair.
+        self.command(['runuser','-u','www-data','--',self.php,Path(info['installed'])/'bin/migrate.php','--check'],env=self.environment(target))
+        self.fpm_probe(target)
+        self.venv=self.ensure_hap_runtime(target)
+        unit_dir=UNIT_DIR
+        changed=set()
+        for name,body in render_units(target,self.base,self.php,self.venv).items():
+            path=unit_dir/name
+            if path.is_symlink(): fail(f'Refusing to overwrite masked or linked unit {name}')
+            if path.exists(): root_protected(path)
+            if not path.exists() or path.read_text()!=body:
+                atomic_write(path,body,0o644); changed.add(name)
+        if changed: self.command(['systemctl','daemon-reload'])
+        def ensure(name,restart=False):
+            status=self.unit_status(name)
+            if not status['enabled']: self.command(['systemctl','enable',name])
+            if restart and status['active']: self.command(['systemctl','restart',name],timeout=330)
+            elif not status['active']:
+                if status['state']=='failed': self.command(['systemctl','reset-failed',name])
+                self.command(['systemctl','start',name],timeout=330)
+        hap=prefix+'-hap.service'
+        ensure(hap,hap in changed)
+        try: self.wait_hap(target)
+        except (Failure,subprocess.TimeoutExpired):
+            self.command(['systemctl','restart',hap],timeout=330)
+            self.wait_hap(target)
+        ensure(prefix+'-hap-monitor.timer',prefix+'-hap-monitor.timer' in changed)
+        ensure(prefix+'-monitor.timer',prefix+'-monitor.timer' in changed)
+        self.verify_monitor_units(target)
+        self.http_probe(target)
+        if not self.inventory['environments'][target].get('hap'):
+            self.inventory['environments'][target]['hap']=True
+            atomic_write(PRIVATE/'deployment.json',json.dumps(self.inventory,indent=2)+'\n')
+
     def configure_services(self):
         for target in self.info:
             self.update_file(Path('/etc/php')/self.php_version/'fpm/pool.d'/f'climate-control-{target}.conf',render_pool(target,self.php_version,self.base))
-            target_venv=self.venv if (target=='beta' or self.args.with_hap or (not self.args.initialize and self.inventory['environments'][target].get('hap'))) else None
+            target_venv=self.venv if (not self.args.initialize or target=='beta' or self.args.with_hap) else None
             for name,body in render_units(target,self.base,self.php,target_venv).items(): self.update_file(Path('/etc/systemd/system')/name,body)
             self.info[target]['hap']=bool(target_venv)
         self.command([self.fpm,'-t']); self.command(['systemctl','daemon-reload'])
@@ -752,24 +875,28 @@ try {if(PHP_VERSION_ID<80200 || !extension_loaded('pdo_mysql') || !extension_loa
             prefix=f'climate-control-{target}'
             if self.args.initialize:
                 cloud={'enabled':target=='production','active':target=='production'}
-            else: cloud=self.units[prefix+'-monitor.timer']
-            resume_unit(prefix+'-monitor.timer',cloud['enabled'],cloud['active'])
+            else: cloud={'enabled':True,'active':True}
+            if self.args.initialize: resume_unit(prefix+'-monitor.timer',cloud['enabled'],cloud['active'])
             if info['hap']:
                 previous='climate-gateway' if self.args.initialize else prefix
                 service=self.units.get(previous+'-hap.service',{})
                 timer=self.units.get(previous+'-hap-monitor.timer',{})
                 inherit=(target=='beta' and self.args.initialize) or not self.args.initialize
-                run_hap=self.args.with_hap or (inherit and service.get('active',False))
-                enable_hap=self.args.with_hap or (inherit and service.get('enabled',False))
-                run_timer=self.args.with_hap or (inherit and timer.get('active',False))
-                enable_timer=self.args.with_hap or (inherit and timer.get('enabled',False))
+                run_hap=not self.args.initialize or self.args.with_hap or (inherit and service.get('active',False))
+                enable_hap=not self.args.initialize or self.args.with_hap or (inherit and service.get('enabled',False))
+                run_timer=not self.args.initialize or self.args.with_hap or (inherit and timer.get('active',False))
+                enable_timer=not self.args.initialize or self.args.with_hap or (inherit and timer.get('enabled',False))
                 resume_unit(prefix+'-hap.service',enable_hap,run_hap)
-                if run_hap:
+                if run_hap and self.args.initialize:
                     deadline=time.monotonic()+20
                     while not Path(env_values(target,self.base)['CLIMATE_HAP_SOCKET']).exists():
                         if time.monotonic()>deadline: fail('HAP daemon did not create its isolated control socket')
                         time.sleep(.2)
+                if not self.args.initialize: self.wait_hap(target)
                 resume_unit(prefix+'-hap-monitor.timer',enable_timer,run_timer)
+            if not self.args.initialize:
+                resume_unit(prefix+'-monitor.timer',cloud['enabled'],cloud['active'])
+                self.verify_monitor_units(target)
         if self.args.initialize:
             for name in LEGACY_UNITS:
                 if self.units[name]['enabled']: self.command(['systemctl','disable',name])
@@ -829,6 +956,8 @@ State record: {PRIVATE/'deployment.json'}
 
     def apply(self):
         import pwd
+        if not self.args.initialize:
+            self.venv=self.ensure_hap_runtime(self.args.target)
         self.www_uid=pwd.getpwnam('www-data').pw_uid
         BACKUPS.mkdir(mode=0o700,parents=True,exist_ok=True); root_protected(BACKUPS,directory=True); BACKUPS.chmod(0o700)
         stamp=dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'-'+secrets.token_hex(3)
@@ -955,7 +1084,8 @@ def main(argv=None):
             # Re-run preflight after acquiring the lock: no stale plan can activate.
             engine.preflight()
             if engine.already_installed:
-                if args.debug: print(f'Already installed: {args.target} {args.version}; package digest matches the active receipt. No changes.')
+                engine.repair_current()
+                if args.debug: print(f'Active version verified: {args.target} {args.version}; monitoring operational.')
             else: engine.apply()
         return 0
     finally: engine.close()
