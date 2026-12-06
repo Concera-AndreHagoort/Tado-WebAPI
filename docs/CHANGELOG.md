@@ -1,3 +1,10 @@
+# v0.5.49-dev
+
+- Visible room enable switch and five demand strategies; new rooms enabled with calculated demand. Preserve existing explicit disable settings and all physical-control restrictions.
+- Device demand uses highest fresh numeric demand across unique, unambiguous assigned provider zones. Mixed strategies require both inputs. Missing data remains unavailable.
+- Per-room temperature correction in 0.1°C steps, applied after aggregation with discreet nonzero indicator. Use corrected temperatures for demand, trends, forecast, performance and floor averages; keep original readings and prior samples unchanged.
+- Continue disabled-room monitoring and diagnostic demand while excluding disabled rooms from effective regulation. Add regression and browser fixtures. No schema change.
+
 # v0.5.48-dev
 
 - Floor temperature and humidity averages, independent room inclusion settings, floor API and dashboard header summaries. Equal weighting of fresh room aggregates.

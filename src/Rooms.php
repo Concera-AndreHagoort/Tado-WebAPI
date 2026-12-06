@@ -17,7 +17,7 @@ require_once __DIR__.'/Audit.php';
 final class Rooms
 {
     const FIELDS=['temperature'=>'temperature','humidity'=>'humidity','air_quality'=>'co2'];
-    const DEFAULTS=['enabled'=>false,'target_temperature'=>20.0,'mode'=>'manual','timer_until'=>null,
+    const DEFAULTS=['enabled'=>true,'demand_strategy'=>'calculated','temperature_correction'=>0.0,'target_temperature'=>20.0,'mode'=>'manual','timer_until'=>null,
         'lower_tolerance'=>0.2,'upper_tolerance'=>0.2,'settling_minutes'=>30,'comfort_minimum'=>10.0,'maximum_setpoint'=>25.0,
         'max_age_seconds'=>300,'floor_include_temperature'=>true,'floor_include_humidity'=>true,'sources'=>['temperature'=>[],'humidity'=>[],'air_quality'=>[]],
         'aggregation'=>['temperature'=>'average','humidity'=>'average','air_quality'=>'average'],
@@ -36,6 +36,11 @@ final class Rooms
         $s=self::DEFAULTS;
         foreach($body as $k=>$v)if(!array_key_exists($k,$s))throw new \InvalidArgumentException('Unknown room setting: '.$k);
         $s=array_replace($s,$body);
+        // Preserve legacy explicit demand opt-outs, without retaining a hidden second enable switch.
+        if(!array_key_exists('demand_strategy',$body)&&($body['prediction']['demand_enabled']??true)===false)$s['enabled']=false;
+        if(!in_array($s['demand_strategy'],['devices','calculated','highest','average','lowest'],true))throw new \InvalidArgumentException('Invalid demand strategy');
+        $s['temperature_correction']=self::number($s['temperature_correction'],-5,5,'temperature_correction');
+        if(abs($s['temperature_correction']*10-round($s['temperature_correction']*10))>1e-8)throw new \InvalidArgumentException('Temperature correction must be in 0.1°C steps');
         if(!is_bool($s['floor_include_temperature'])||!is_bool($s['floor_include_humidity']))throw new \InvalidArgumentException('Invalid floor contribution');
         if(!is_bool($s['enabled'])||!in_array($s['mode'],['manual','schedule','off','timer'],true))throw new \InvalidArgumentException('Invalid room mode');
         if($s['timer_until']!==null&&(!is_int($s['timer_until'])||$s['timer_until']<1))throw new \InvalidArgumentException('Invalid timer');
@@ -47,7 +52,7 @@ final class Rooms
         foreach(['sources','aggregation'] as $k)if(!is_array($s[$k])||array_diff(array_keys($s[$k]),array_keys(self::FIELDS)))throw new \InvalidArgumentException('Invalid '.$k);
         foreach(self::FIELDS as $k=>$quantity){$s['sources'][$k]=self::ids($s['sources'][$k]??[]);$a=$s['aggregation'][$k]??'average';if(!in_array($a,['average','highest','latest'],true))throw new \InvalidArgumentException('Invalid aggregation');$s['aggregation'][$k]=$a;}
         foreach(['priority','setpoint_devices'] as $k)$s[$k]=self::ids($s[$k]);
-        if(!is_array($s['prediction']))throw new \InvalidArgumentException('Invalid prediction settings');$s['prediction']=PredictionSettings::validate($s['prediction']);
+        if(!is_array($s['prediction']))throw new \InvalidArgumentException('Invalid prediction settings');$s['prediction']=PredictionSettings::validate($s['prediction']);$s['prediction']['demand_enabled']=true;
         return $s;
     }
     private static function stamp(mixed $v): ?int { if(is_int($v))return $v>0?$v:null;if(!is_string($v)||$v==='')return null;$at=strtotime($v);return $at===false?null:$at; }
@@ -96,7 +101,7 @@ final class Rooms
         return $rooms;
     }
     public static function validateSelection(array $r,array $s,bool $allowUnavailable=false): void {
-        if($s['enabled']&&!$s['sources']['temperature'])throw new \InvalidArgumentException('Select a room temperature source before enabling demand');
+        // An enabled but unconfigured room has unavailable demand, not an unsafe default value.
         foreach(self::FIELDS as $f=>$quantity){$zoneIds=[];$deviceZones=[];foreach($s['sources'][$f] as $id){$c=$r['sources'][$f][$id]??null;if(!$c){if($allowUnavailable&&str_starts_with($id,'device:')&&in_array(substr($id,7),$r['assigned_device_ids'],true))continue;throw new \InvalidArgumentException('Source is not assigned to this room: '.$id);}if(isset($c['zone_id']))$zoneIds[]=$c['zone_id'];$deviceZones=array_merge($deviceZones,$c['zone_ids']??[]);}if(array_intersect($zoneIds,$deviceZones))throw new \InvalidArgumentException('Select either the Tado zone or its physical HAP sensor, not both');}
         foreach(['priority','setpoint_devices'] as $field)foreach($s[$field] as $id){$d=$r['thermostats'][$id]??null;if(!$d||($field==='setpoint_devices'&&!$d['control_supported']))throw new \InvalidArgumentException('Unsupported or ambiguous thermostat assignment: '.$id);}
     }
@@ -113,8 +118,34 @@ final class Rooms
     private static function zoneFresh(array $z,int $now,int $age): bool {
         $at=$z['cache_at']??0;return ($z['provider_enabled']??true)&&($z['connectivity']??null)==='ONLINE'&&$at>0&&$at<=$now&&$at+$age>$now;
     }
+    /** Provider percentages are zone observations, not additive per-device outputs. */
+    public static function deviceDemand(array $r,int $now,int $age): array {
+        $values=[];$expiries=[];$observations=[];
+        foreach($r['thermostats'] as $d){
+            // Shared/ambiguous assignments, binary Shelly outputs and unavailable providers do not supply a room percentage.
+            if(($d['provider']??'tado')!=='tado'||empty($d['control_supported']))continue;
+            $id=$d['zone_id']??null;$z=$id!==null?($r['zones'][$id]??null):null;
+            if(!$z||isset($values[$id])||!self::zoneFresh($z,$now,$age)||!empty($z['data_stale']))continue;
+            $at=self::stamp($z['heating_demand_at']??null);$v=$z['heating_demand']??null;
+            if($at===null||$at>$now||$at+$age<=$now||!is_numeric($v)||!is_finite((float)$v)||$v<0||$v>100)continue;
+            $values[$id]=(float)$v;$observations[]=$at;$expiries[]=min($at+$age,$z['cache_at']+$age);
+        }
+        return ['value'=>$values?max($values):null,'observed_at'=>$observations?min($observations):null,'valid_until'=>$expiries?min($expiries):null,'sources'=>array_keys($values)];
+    }
+    public static function effectiveDemand(string $strategy,?float $device,?float $calculated): ?float {
+        if($strategy==='devices')return $device;
+        if($strategy==='calculated')return $calculated;
+        // A combined strategy needs both valid inputs; never substitute zero for missing data.
+        if($device===null||$calculated===null)return null;
+        return match($strategy){'highest'=>max($device,$calculated),'lowest'=>min($device,$calculated),'average'=>($device+$calculated)/2,default=>null};
+    }
     public static function project(array $r,array $s,array $sync,int $now,array $history=[]): array {
         $measured=[];foreach(self::FIELDS as $f=>$quantity)$measured[$f]=self::aggregate($r['sources'][$f],$s['sources'][$f],$s['aggregation'][$f],$s['max_age_seconds'],$now,$f);
+        $correction=$s['temperature_correction']??0.0;
+        $uncorrected=$measured['temperature']['value'];
+        if($uncorrected!==null){$corrected=round($uncorrected+$correction,3);$measured['temperature']['value']=$corrected>=-30&&$corrected<=60?$corrected:null;}
+        $measured['temperature']['uncorrected_value']=$uncorrected;$measured['temperature']['correction']=$correction;
+        $strategy=$s['demand_strategy']??'calculated';$device=self::deviceDemand($r,$now,$s['max_age_seconds']);
         $mode=$s['mode'];if($mode==='timer'&&$s['timer_until']<=$now)$mode=$s['setpoint_devices']?'schedule':'off';
         $target=$s['target_temperature'];$scheduleZone=null;$reported=null;$reportedFrom=null;$demandAt=null;$seen=[];$reportedActive=null;
         foreach($s['priority'] as $id){$d=$r['thermostats'][$id]??null;if(($d['provider']??null)==='shelly'){if($reportedFrom===null&&!empty($d['online'])&&is_bool($d['thermostat_output'])&&$d['observed_at']>0&&$d['observed_at']<=$now&&$d['observed_at']+$s['max_age_seconds']>$now){$reportedActive=$d['thermostat_output'];$reportedFrom=$id;$demandAt=$d['observed_at'];}continue;}$z=$d?$r['zones'][$d['zone_id']]??null:null;if(!$z||isset($seen[$z['id']])||!self::zoneFresh($z,$now,$s['max_age_seconds']))continue;$seen[$z['id']]=true;
@@ -129,26 +160,39 @@ final class Rooms
         if($mode==='timer'&&$validUntil!==null)$validUntil=min($validUntil,$s['timer_until']);
         $syncOk=in_array($sync['status']??'not_requested',['not_requested','not_required','verified','physical_control_disabled'],true);
         $selectionOk=true;try{self::validateSelection($r,$s,true);}catch(\InvalidArgumentException $e){$selectionOk=false;}
-        $reason= !$s['enabled']?'room_disabled':(!$selectionOk?'invalid_source_or_actuator_selection':(!$syncOk?'setpoint_sync_unconfirmed':($t['value']===null?'temperature_unavailable':((!$effectiveOff&&$target===null)?'setpoint_unavailable':(!$s['prediction']['demand_enabled']?'demand_disabled':null)))));
-        $signature=hash('sha256',json_encode([$s['sources']['temperature'],$s['aggregation']['temperature'],$t['sources']],JSON_THROW_ON_ERROR));
+        $reason= !$s['enabled']?'room_disabled':(!$selectionOk?'invalid_source_or_actuator_selection':(!$syncOk?'setpoint_sync_unconfirmed':($t['value']===null?'temperature_unavailable':((!$effectiveOff&&$target===null)?'setpoint_unavailable':null))));
+        $signatureFields=[$s['sources']['temperature'],$s['aggregation']['temperature'],$t['sources']];
+        if((float)$correction!==0.0)$signatureFields[]=['temperature_correction'=>$correction];
+        $signature=hash('sha256',json_encode($signatureFields,JSON_THROW_ON_ERROR));
         $zone=['temperature'=>$t['value'],'temperature_at'=>$t['observed_at']?gmdate('c',$t['observed_at']):null,'target_temperature'=>$target,'power'=>$effectiveOff?'OFF':'ON','connectivity'=>$t['value']===null?'OFFLINE':'ONLINE','temperature_source'=>'room'];
-        $samples=[];foreach($history as $p){if(($p['source_signature']??null)!==$signature||empty($p['demand_valid'])||!isset($p['observed_at_unix'])){$samples[$p['sample_at']??0]=[];continue;}$samples[$p['observed_at_unix']]=['temperature'=>$p['temperature'],'temperature_at'=>gmdate('c',$p['observed_at_unix']),'target_temperature'=>$p['target_temperature'],'power'=>$p['power'],'connectivity'=>'ONLINE'];}
-        $prediction=$s['prediction'];$prediction['gap_minutes']=min($prediction['gap_minutes'],max(1,(int)ceil($s['max_age_seconds']/60)));
+        $samples=[];foreach($history as $p){if(($p['source_signature']??null)!==$signature||empty($p['measurement_valid']??$p['demand_valid'])||!isset($p['observed_at_unix'])){$samples[$p['sample_at']??0]=[];continue;}$samples[$p['observed_at_unix']]=['temperature'=>$p['temperature'],'temperature_at'=>gmdate('c',$p['observed_at_unix']),'target_temperature'=>$p['target_temperature'],'power'=>$p['power'],'connectivity'=>'ONLINE'];}
+        $prediction=$s['prediction'];$prediction['demand_enabled']=true;$prediction['gap_minutes']=min($prediction['gap_minutes'],max(1,(int)ceil($s['max_age_seconds']/60)));
         if($validUntil!==null&&$t['observed_at']!==null)$validUntil=min($validUntil,$t['observed_at']+$prediction['gap_minutes']*60);
         $forecast=Forecast::estimate($samples,$zone,$t['observed_at']??0,$now,$prediction);
         $enriched=PredictionHistory::enrich($zone,$forecast,$prediction,$s['lower_tolerance'],$now,$now);
-        $power=$reason===null?$enriched['power_demand']:null;
-        if($power!==null&&!$effectiveOff&&$target!==null&&$t['value']>$target+$s['upper_tolerance']){$power=0;$enriched['power_demand_details']['power_demand']=0;$enriched['power_demand_details']['upper_tolerance_guard']=true;}
-        if(($power===null||$validUntil===null||$validUntil<=$now)&&$reason===null)$reason='calculation_unavailable';
-        if($reason!==null)$power=null;
-        if($reason==='room_disabled')$enriched['power_demand_details']['advisory_power_demand']=(!$effectiveOff&&$target!==null&&$t['value']!==null&&$t['value']>$target+$s['upper_tolerance'])?0:$enriched['power_demand'];
-        if($reason!==null){foreach(['power_demand','current_demand','predicted_demand'] as $key)$enriched['power_demand_details'][$key]=null;foreach($enriched['temperature_forecast']['hours'] as &$point)$point['power_demand']=null;unset($point);}
+        $measurementValid=$selectionOk&&$t['value']!==null&&($effectiveOff||$target!==null)&&$validUntil!==null&&$validUntil>$now;
+        $calculated=$measurementValid?$enriched['power_demand']:null;
+        if($calculated!==null&&!$effectiveOff&&$target!==null&&$t['value']>$target+$s['upper_tolerance']){$calculated=0;$enriched['power_demand_details']['upper_tolerance_guard']=true;}
+        $selected=self::effectiveDemand($strategy,$device['value'],$calculated!==null?(float)$calculated:null);
+        // OFF remains a valid zero, regardless of demand strategy, with all room safety checks intact.
+        if($effectiveOff&&$measurementValid)$selected=0.0;
+        $effectiveUntil=$validUntil;
+        if(!$effectiveOff&&$strategy!=='calculated')$effectiveUntil=$effectiveUntil!==null&&$device['valid_until']!==null?min($effectiveUntil,$device['valid_until']):null;
+        if($reason===null&&(!$measurementValid||$selected===null||$effectiveUntil===null||$effectiveUntil<=$now))$reason=$strategy!=='calculated'&&!$effectiveOff&&$device['value']===null?'device_demand_unavailable':'calculation_unavailable';
+        $power=$reason===null?(int)round($selected):null;
+        $advisory=$reason==='room_disabled'&&$measurementValid&&$syncOk&&$selected!==null&&$effectiveUntil!==null&&$effectiveUntil>$now?(int)round($selected):null;
+        $enriched['power_demand_details']['strategy']=$strategy;
+        $enriched['power_demand_details']['calculated_demand']=$calculated;
+        $enriched['power_demand_details']['device_demand']=$device['value'];
+        $enriched['power_demand_details']['power_demand']=$power;
+        $enriched['power_demand_details']['advisory_power_demand']=$advisory;
+        if(!$measurementValid){foreach(['current_demand','predicted_demand'] as $key)$enriched['power_demand_details'][$key]=null;foreach($enriched['temperature_forecast']['hours'] as &$point)$point['power_demand']=null;unset($point);}
         return ['id'=>$r['id'],'name'=>$r['name'],'home'=>$r['home'],'home_id'=>$r['home_id'],'floor'=>$r['floor'],'floor_id'=>$r['floor_id'],
-            'temperature'=>$t['value'],'target_temperature'=>$target,'humidity'=>$measured['humidity']['value'],'air_quality'=>$measured['air_quality']['value'],'air_quality_unit'=>'ppm',
+            'temperature'=>$t['value'],'uncorrected_temperature'=>$uncorrected,'temperature_correction'=>$correction,'target_temperature'=>$target,'humidity'=>$measured['humidity']['value'],'air_quality'=>$measured['air_quality']['value'],'air_quality_unit'=>'ppm',
             'mode'=>strtoupper($mode),'power'=>$effectiveOff?'OFF':'ON','heating_demand'=>$reported,'heating_demand_source'=>$reportedFrom,'heating_demand_at'=>$demandAt,'thermostat_output'=>$reportedActive,
-            'power_demand'=>$power,'predicted_power_demand'=>$reason===null?$enriched['power_demand_details']['predicted_demand']:null,'power_demand_details'=>$enriched['power_demand_details'],
-            'demand_valid'=>$reason===null,'demand_reason'=>$reason,'advisory_power_demand'=>$reason==='room_disabled'&&$selectionOk&&$syncOk&&$validUntil!==null&&$validUntil>$now?$enriched['power_demand_details']['advisory_power_demand']??null:null,'floor_include_temperature'=>$s['floor_include_temperature'],'floor_include_humidity'=>$s['floor_include_humidity'],'online'=>$t['value']!==null,'observed_at'=>$t['observed_at']?gmdate('c',$t['observed_at']):null,'observed_at_unix'=>$t['observed_at'],
-            'valid_until'=>$reason===null&&$validUntil!==null?gmdate('c',$validUntil):null,'valid_until_unix'=>$reason===null?$validUntil:null,'calculated_at'=>$now,'measurements'=>$measured,
+            'enabled'=>$s['enabled'],'demand_strategy'=>$strategy,'device_demand'=>$device['value'],'device_demand_sources'=>$device['sources'],'device_demand_at'=>$device['observed_at'],'calculated_demand'=>$calculated,'measurement_valid'=>$measurementValid,'power_demand'=>$power,'predicted_power_demand'=>$reason===null?$enriched['power_demand_details']['predicted_demand']:null,'power_demand_details'=>$enriched['power_demand_details'],
+            'demand_valid'=>$reason===null,'demand_reason'=>$reason,'advisory_power_demand'=>$advisory,'floor_include_temperature'=>$s['floor_include_temperature'],'floor_include_humidity'=>$s['floor_include_humidity'],'online'=>$t['value']!==null,'observed_at'=>$t['observed_at']?gmdate('c',$t['observed_at']):null,'observed_at_unix'=>$t['observed_at'],
+            'valid_until'=>$reason===null&&$effectiveUntil!==null?gmdate('c',$effectiveUntil):null,'valid_until_unix'=>$reason===null?$effectiveUntil:null,'calculated_at'=>$now,'measurements'=>$measured,
             'temperature_forecast'=>$enriched['temperature_forecast'],'source_signature'=>$signature,'sync'=>$sync];
     }
     public static function context(\PDO $db,string $tenant,int $now): array {
@@ -168,7 +212,7 @@ final class Rooms
     /** Stable CoCoS list projection; never omit the demand safety fields. */
     public static function listResponse(array $rooms,bool $verbose): array {
         if($verbose)return $rooms;
-        $fields=array_flip(['id','name','home','home_id','floor','floor_id','temperature','target_temperature','humidity','air_quality','air_quality_unit','mode','power','heating_demand','heating_demand_source','heating_demand_at','thermostat_output','power_demand','predicted_power_demand','demand_valid','actuation_allowed','valid_until_unix']);
+        $fields=array_flip(['id','name','home','home_id','floor','floor_id','temperature','uncorrected_temperature','temperature_correction','target_temperature','humidity','air_quality','air_quality_unit','mode','power','enabled','demand_strategy','device_demand','calculated_demand','heating_demand','heating_demand_source','heating_demand_at','thermostat_output','power_demand','predicted_power_demand','demand_valid','actuation_allowed','valid_until_unix']);
         return array_map(static fn(array $room): array=>array_intersect_key($room,$fields),$rooms);
     }
     public static function list(\PDO $db,string $tenant,int $now,?string $id=null): array {
@@ -208,7 +252,7 @@ final class Rooms
             $s=self::settings(array_replace($s,$body));
             $targetChanged=$s['target_temperature']!==$previous['target_temperature'];
             if($targetChanged){$s['mode']='manual';$s['timer_until']=null;}
-            $command=$targetChanged||$s['setpoint_devices']!==$previous['setpoint_devices']||($s['enabled']&&!$previous['enabled']);
+            $command=$targetChanged||$s['setpoint_devices']!==$previous['setpoint_devices'];
             if($command&&$s['mode']==='timer')throw new \InvalidArgumentException('End timer mode before changing control targets');
         }else{
             if(array_diff(array_keys($body),['revision','mode','temperature','override','minutes'])||($action==='setpoint'&&!array_key_exists('temperature',$body)))throw new \InvalidArgumentException('Invalid room command');
@@ -264,7 +308,7 @@ final class Rooms
     /** Called by the existing environment monitor, including local-only installations. No provider writes. */
     public static function record(\PDO $db,string $tenant,int $now): void {
         $at=$now;$insert=$db->prepare('INSERT INTO room_control_samples(tenant_id,room_id,observed_at,sample_json) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE observed_at=observed_at');
-        foreach(self::list($db,$tenant,$now) as $r){if(!$r['enabled']&&$r['temperature']===null&&$r['humidity']===null&&$r['air_quality']===null)continue;$sample=array_intersect_key($r,array_flip(['temperature','target_temperature','humidity','air_quality','power','heating_demand','power_demand','demand_valid','observed_at_unix','valid_until_unix','source_signature','temperature_forecast']));
+        foreach(self::list($db,$tenant,$now) as $r){if((!$r['enabled']||$r['revision']===0)&&$r['temperature']===null&&$r['humidity']===null&&$r['air_quality']===null)continue;$sample=array_intersect_key($r,array_flip(['temperature','uncorrected_temperature','temperature_correction','target_temperature','humidity','air_quality','power','enabled','demand_strategy','heating_demand','device_demand','calculated_demand','power_demand','demand_valid','measurement_valid','observed_at_unix','valid_until_unix','source_signature','temperature_forecast']));
             // Store forecast history once per quarter-hour, not once per sample.
             if(intdiv($at,60)%15!==0)unset($sample['temperature_forecast']);$insert->execute([$tenant,$r['id'],$at,json_encode($sample,JSON_THROW_ON_ERROR)]);}
     }
@@ -276,9 +320,9 @@ final class Rooms
     public static function report(array $rows,array $r,array $s,int $start,int $end): array {
         $points=[];$observed=[];$history=[];$inactive=0;
         foreach($rows as $p){foreach($p['temperature_forecast']['hours']??[] as $h)if($h['at']>=$start&&$h['at']<=$end)$history[]=$h+['calculated_at'=>$p['sample_at']];if($p['sample_at']<$start)continue;
-            $at=$p['sample_at'];$t=$p['temperature'];$target=$p['target_temperature'];$active=($p['power']??null)==='ON'&&is_numeric($target)&&$target>=$s['comfort_minimum'];$valid=!empty($p['demand_valid'])&&is_numeric($t)&&is_numeric($target)&&$active;
+            $at=$p['sample_at'];$t=$p['temperature'];$target=$p['target_temperature'];$active=($p['power']??null)==='ON'&&is_numeric($target)&&$target>=$s['comfort_minimum'];$valid=!empty($p['measurement_valid']??$p['demand_valid'])&&is_numeric($t)&&is_numeric($target)&&$active;
             $state=$valid?($t<$target-$s['lower_tolerance']?'below':($t>$target+$s['upper_tolerance']?'above':'in_range')):null;
-            $points[]=['at'=>$at,'state'=>$state,'reason'=>!$active?'inactive':($valid?'valid':'unknown'),'temperature'=>$valid?$t:null,'target'=>$valid?$target:null,'demand'=>$p['power_demand'],'trend_temperature'=>$t,'trend_target'=>$target,'humidity'=>$p['humidity'],'trend_demand'=>$p['heating_demand'],'trend_power_demand'=>$p['power_demand']];$observed[]=['at'=>$at,'value'=>$state];}
+            $points[]=['at'=>$at,'state'=>$state,'reason'=>!$active?'inactive':($valid?'valid':'unknown'),'temperature'=>$valid?$t:null,'target'=>$valid?$target:null,'demand'=>$p['power_demand'],'trend_temperature'=>$t,'trend_target'=>$target,'humidity'=>$p['humidity'],'trend_demand'=>array_key_exists('device_demand',$p)?$p['device_demand']:$p['heating_demand'],'trend_power_demand'=>$p['power_demand'],'calculated_demand'=>$p['calculated_demand']??null,'uncorrected_temperature'=>$p['uncorrected_temperature']??$t,'temperature_correction'=>$p['temperature_correction']??0.0,'demand_strategy'=>$p['demand_strategy']??'calculated'];$observed[]=['at'=>$at,'value'=>$state];}
         for($i=0;$i+1<count($points);$i++)if($points[$i]['reason']==='inactive'&&$points[$i+1]['reason']==='inactive'&&$points[$i+1]['at']-$points[$i]['at']<=180)$inactive+=$points[$i+1]['at']-$points[$i]['at'];
         $m=Monitoring::summarize($observed,$start,$end);$m['inactive_seconds']=$inactive;$m['unclassified_seconds']=max(0,$m['unknown_seconds']-$inactive);
         return ['points'=>$points,'metrics'=>$m,'regulation'=>Regulation::calculate($points,$start,$end,'zone',$s['settling_minutes']*60),'start'=>$start,'end'=>$end,'lower'=>$s['lower_tolerance'],'upper'=>$s['upper_tolerance'],'temperature_forecast'=>$r['temperature_forecast'],'forecast_history'=>$history];

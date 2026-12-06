@@ -18,7 +18,7 @@ $r=R::candidates($doc,$inv,[],$local,[],$now)[$rid];
 ok(count($r['thermostats'])===3,'Assigned thermostats');ok(isset($r['sources']['temperature']['channel:temp'])&&!isset($r['sources']['temperature']['channel:target_temperature'],$r['sources']['temperature']['channel:out']),'Typed room sensor, not target or weather');
 $s=R::settings(['enabled'=>true,'target_temperature'=>21,'sources'=>['temperature'=>['zone:'.$a['id'],'channel:temp'],'humidity'=>['channel:humidity'],'air_quality'=>['channel:co2']],'priority'=>['d1','d3','d2'],'setpoint_devices'=>['d1','d2'],'prediction'=>['use_prediction'=>false]]);
 R::validateSelection($r,$s);ok(R::targets($r,$s)===[$a['id']],'One write per zone');
-$disabled=R::settings([]);$plan=R::prepareUpdate($r,$disabled,'setpoint',['revision'=>0,'temperature'=>22],$now);ok(!$plan['settings']['enabled']&&$plan['settings']['target_temperature']===22.0&&$plan['command']&&$plan['targets']===[],'Disabled/unconfigured room accepts a logical setpoint without enabling demand');
+$disabled=R::settings(['enabled'=>false]);$plan=R::prepareUpdate($r,$disabled,'setpoint',['revision'=>0,'temperature'=>22],$now);ok(!$plan['settings']['enabled']&&$plan['settings']['target_temperature']===22.0&&$plan['command']&&$plan['targets']===[],'Disabled/unconfigured room accepts a logical setpoint without enabling demand');
 $off=$s;$off['mode']='off';$plan=R::prepareUpdate($r,$off,'setpoint',['revision'=>1,'temperature'=>22],$now);ok($plan['settings']['mode']==='manual'&&$plan['targets']===[$a['id']],'Setpoint enters manual and deduplicates selected zone');
 $unavailable=$s;$unavailable['sources']['temperature']=['retired'];$unavailable['setpoint_devices']=['gone','d1'];$plan=R::prepareUpdate($r,$unavailable,'setpoint',['revision'=>1,'temperature'=>22],$now);ok($plan['targets']===[$a['id']]&&$plan['unavailable']===['gone']&&$plan['settings']['target_temperature']===22.0,'Unavailable targets do not block logical setpoint or other verified targets');
 reject(fn()=>R::prepareUpdate($r,$disabled,'setpoint',['revision'=>0,'temperature'=>30],$now),'Invalid disabled-room setpoint accepted');
@@ -31,7 +31,7 @@ $alt=$s;$alt['priority']=['d3','d1'];ok(R::project($r,$alt,[],$now)['heating_dem
 $stale=$r;$stale['zones'][$a['id']]['heating_demand_at']=gmdate('c',$now-301);ok(R::project($stale,$s,[],$now)['heating_demand']===85.0,'Priority fallback');
 $stale=$r;foreach($stale['sources']['temperature'] as &$v)$v['observed_at']=$now-301;unset($v);$p=R::project($stale,$s,[],$now);ok(!$p['demand_valid']&&$p['power_demand']===null&&$p['valid_until_unix']===null,'Stale data fails closed');
 $future=$r;foreach($future['sources']['temperature'] as &$v)$v['observed_at']=$now+1;unset($v);ok(!R::project($future,$s,[],$now)['demand_valid'],'Future samples rejected');
-ok(!R::project($r,R::settings([]),[],$now)['demand_valid'],'Default disabled');ok(!R::project($r,$s,['status'=>'unconfirmed'],$now)['demand_valid'],'Unconfirmed actuator withholding');
+ok(R::settings([])['enabled']&&R::settings([])['demand_strategy']==='calculated'&&R::settings([])['temperature_correction']===0.0,'New rooms default to enabled calculated demand without correction');ok(!R::project($r,R::settings([]),[],$now)['demand_valid'],'Unconfigured room fails closed');ok(!R::project($r,$s,['status'=>'unconfirmed'],$now)['demand_valid'],'Unconfirmed actuator withholding');
 $alt=$s;$alt['mode']='off';ok(R::project($r,$alt,[],$now)['power_demand']===0,'Off valid zero');$alt['mode']='timer';$alt['timer_until']=$now-1;$alt['setpoint_devices']=[];ok(R::project($r,$alt,[],$now)['mode']==='OFF','Local timer expires off');
 $alt=$s;$alt['sources']['temperature']=['channel:temp'];$alt['priority']=[];$alt['setpoint_devices']=[];ok(R::project($r,$alt,[],$now)['power_demand']===30,'Sensor-only room controls independent of Tado');
 $alt['target_temperature']=20;ok(R::project($r,$alt,[],$now)['power_demand']===0,'Warm room stops demand');
@@ -69,3 +69,26 @@ $bath['sources']['temperature']['channel:temp']['observed_at']=$now-301;ok(R::pr
 $otherRoom=$bp;$otherRoom['id']=$other;$otherRoom['measurements']['temperature']['value']=18.7;$otherRoom['measurements']['humidity']['value']=48;
 $floors=R::floorAverages([$bp,$otherRoom],$now);ok($floors[0]['temperature']===20.0&&$floors[0]['humidity']===50.0&&$floors[0]['room_count']===2,'Floor average weights rooms equally');
 $otherRoom['floor_include_temperature']=false;$otherRoom['measurements']['humidity']['valid_until']=$now-1;$floors=R::floorAverages([$bp,$otherRoom],$now);ok($floors[0]['temperature']===21.3&&$floors[0]['humidity']===52.0&&$floors[0]['temperature_room_count']===1&&$floors[0]['humidity_room_count']===1,'Floor exclusions and expiry are independent');
+
+// Phase 3: room enablement, source strategies and independent temperature correction.
+$base=R::settings(['enabled'=>true,'target_temperature'=>21,'sources'=>['temperature'=>['zone:'.$a['id'],'channel:temp']],'priority'=>['d1','d3','d2'],'prediction'=>['use_prediction'=>false]]);
+foreach(['devices'=>85,'calculated'=>60,'highest'=>85,'average'=>73,'lowest'=>60] as $strategy=>$expected){
+    $settings=$base;$settings['demand_strategy']=$strategy;$p=R::project($r,$settings,[],$now);
+    ok($p['demand_valid']&&$p['power_demand']===$expected&&$p['calculated_demand']===60&&$p['device_demand']===85.0,'Demand strategy '.$strategy);
+    ok(count($p['device_demand_sources'])===2,'Provider zone deduplication');
+}
+$settings=$base;$settings['enabled']=false;$p=R::project($r,$settings,[],$now);
+ok(!$p['demand_valid']&&$p['power_demand']===null&&$p['calculated_demand']===60&&$p['device_demand']===85.0&&$p['measurement_valid'],'Disabled rooms retain diagnostics but do not participate in regulation');
+$plan=R::prepareUpdate($r,$settings,'configuration',['revision'=>1,'enabled'=>true],$now);ok(!$plan['command'],'Enabling room demand does not issue a thermostat command');
+ok(!R::settings(['enabled'=>true,'prediction'=>['demand_enabled'=>false]])['enabled'],'Legacy explicit demand opt-out preserved');
+$staleDevice=$r;foreach($staleDevice['zones'] as &$z)$z['heating_demand_at']=$now-301;unset($z);
+foreach(['devices','highest','average','lowest'] as $strategy){$settings=$base;$settings['demand_strategy']=$strategy;$p=R::project($staleDevice,$settings,[],$now);ok(!$p['demand_valid']&&$p['power_demand']===null&&$p['device_demand']===null&&$p['calculated_demand']===60,'Missing demand fails closed: '.$strategy);}
+$settings=$base;$settings['demand_strategy']='devices';$settings['mode']='off';ok(R::project($staleDevice,$settings,[],$now)['power_demand']===0,'OFF overrides missing device demand');
+$settings=$base;$settings['demand_strategy']='devices';$early=$r;$early['zones'][$b['id']]['heating_demand_at']=$now-200;ok(R::project($early,$settings,[],$now)['valid_until_unix']===$now+100,'Effective demand validity includes provider expiration');
+$settings=$base;$settings['temperature_correction']=-0.2;$neg=R::project($r,$settings,[],$now);ok($neg['temperature']===19.4&&$neg['uncorrected_temperature']===19.6&&$neg['calculated_demand']===70,'Negative correction applied before calculation');
+$settings['temperature_correction']=0.3;$pos=R::project($r,$settings,[],$now);ok($pos['temperature']===19.9&&$pos['calculated_demand']===45,'Positive correction applied before calculation');
+ok($neg['source_signature']!==$pos['source_signature']&&$r['sources']['temperature']['channel:temp']['value']===20.2,'Correction separates forecast history without changing sensor values');
+ok(R::floorAverages([$neg],$now)[0]['temperature']===19.4,'Floor uses corrected room temperature');
+reject(fn()=>R::settings(['demand_strategy'=>'unknown']),'Invalid strategy accepted');reject(fn()=>R::settings(['temperature_correction'=>0.05]),'Invalid correction precision accepted');reject(fn()=>R::settings(['temperature_correction'=>6]),'Invalid correction range accepted');
+ok(R::effectiveDemand('average',0.0,10.0)===5.0&&R::effectiveDemand('lowest',0.0,10.0)===0.0,'Valid zero is preserved');
+echo "Phase 3 room enablement, demand strategies and correction passed\n";
