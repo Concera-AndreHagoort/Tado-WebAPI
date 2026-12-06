@@ -885,3 +885,35 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .dashboard-group-toggle .dashboard-group-chevron{width:14px;height:14px;color:var(--muted);}
 .dashboard-group-toggle[aria-expanded="false"] .dashboard-group-chevron{transform:rotate(-90deg);}
 .dashboard-group-toggle:hover .dashboard-group-name{color:var(--accent);}
+
+/* Application-owned action dialogs, using the existing global theme. */
+#app-action-dialog { width:min(520px,calc(100vw - 24px)); max-width:none; max-height:calc(100dvh - 24px); margin:auto; padding:24px; overflow:auto; background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:16px; }
+#app-action-dialog::backdrop { background:#0009; }
+#app-action-form { display:grid; gap:16px; margin:0; }
+.app-action-heading { display:flex; align-items:center; gap:12px; padding-bottom:16px; border-bottom:1px solid var(--line); }
+.app-action-emblem { display:grid; place-items:center; flex:none; width:48px; height:48px; color:var(--accent); background:var(--panel); border-radius:12px; }
+.app-action-emblem .status-icon { width:26px; height:26px; }
+.app-action-heading-text { flex:1; min-width:0; }
+.app-action-heading h2 { font-size:1.15rem; margin:0 0 3px; overflow-wrap:anywhere; }
+.app-action-heading small { font-size:.8rem; }
+#app-action-close { background:none; border:0; font-size:1.4rem; color:var(--muted); align-self:flex-start; padding:0 5px; }
+#app-action-message { margin:0; overflow-wrap:anywhere; }
+#app-action-body { display:grid; gap:10px; }
+#app-action-body input:not([type=checkbox]) { width:100%; }
+#app-action-body label { margin:0; }
+.app-action-check { display:flex; gap:8px; align-items:center; color:var(--ink); }
+.app-action-check input { flex:none; width:auto; accent-color:var(--accent); }
+.app-action-note { font-size:.85rem; margin:0; }
+.app-action-detail { display:grid; gap:4px; background:var(--panel); padding:12px; border-radius:9px; overflow-wrap:anywhere; }
+.app-action-detail small { color:var(--muted); }
+.app-action-footer { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; padding-top:16px; border-top:1px solid var(--line); }
+#app-action-submit.app-action-primary { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); }
+#app-action-submit.app-action-primary .status-icon { color:inherit; }
+#app-action-submit.app-action-primary:hover:not(:disabled) { filter:brightness(.93); }
+#app-action-dialog { --action-danger:#df8985; --action-danger-ink:#251010; }
+:root[data-theme=light] #app-action-dialog { --action-danger:#a82432; --action-danger-ink:#fff; }
+#app-action-dialog[data-kind=delete] .app-action-emblem,#app-action-dialog[data-kind=error] .app-action-emblem { color:var(--action-danger); }
+#app-action-dialog[data-kind=warning] .app-action-emblem { color:#ce9849; }
+#app-action-submit.app-action-danger { background:var(--action-danger); border-color:var(--action-danger); color:var(--action-danger-ink); }
+#app-action-submit:disabled { opacity:.5; cursor:not-allowed; }
+@media (max-width:480px) { #app-action-dialog { padding:16px; } .app-action-footer button { flex:1; } }

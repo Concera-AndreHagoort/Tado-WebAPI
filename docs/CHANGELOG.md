@@ -1,3 +1,10 @@
+# v0.5.38-dev
+
+- Replace all native JavaScript alert, confirm and prompt call sites with one themed application dialog.
+- Use the shared dialog for creation, duplication, destructive actions and topology write errors.
+- Add native-dialog policy and browser regression tests.
+- No database or launcher changes.
+
 # v0.5.37-dev
 
 - Remove vertical hierarchy connector lines from the Topology Locations tree in light and dark mode, on desktop and mobile. Preserve indentation, row styling, navigation and behavior.

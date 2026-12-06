@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.37-dev",
+  "version": "0.5.38-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.36-dev",
-  "previous_adapted_version": "0.5.36-dev",
-  "source_archive_sha256": "21a90c86b3ceb8c59dfe89d28926822e6f62779acedf6fc91ade8f46e4792b56",
+  "application_baseline": "0.5.37-dev",
+  "previous_adapted_version": "0.5.37-dev",
+  "source_archive_sha256": "fe56d29d9f2e4275cd024ab313b7d24559f04b2b45ad3fc2f63915202a82e999",
   "schema_revision": 16,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Data-preserving styling release: remove vertical hierarchy connector lines from the Locations tree in both themes and at all viewport widths. No layout, navigation, schema or launcher changes."
+  "notes": "Data-preserving UI release: replace all application-owned native browser alert, confirmation and input dialogs with one themed modal, including topology creation, duplication and destructive actions, provider actions and passkey removal. Add regression tests. No schema or launcher changes."
 }
