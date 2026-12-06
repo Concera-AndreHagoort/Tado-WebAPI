@@ -55,3 +55,9 @@ $bad=$raw;$bad['thermostat:0']['errors']=['fault'];ok(!Climate\LocalProviders::s
 $multi=$raw;$multi['thermostat:1']=$raw['thermostat:0'];ok(Climate\LocalProviders::shellyThermostat($multi)===null,'Ambiguous multiple thermostat components not guessed');
 putenv('CLIMATE_ENVIRONMENT=beta');$db=new class extends PDO {public function __construct(){}};try{Climate\LocalProviders::setShellyTarget($db,'tenant','7','shelly1',0,21.0,['physical_control'=>['enabled'=>true]]);throw new RuntimeException('Beta write accepted');}catch(DomainException $e){ok($e->getMessage()==='Physical control disabled','Beta blocks before database or network access');}putenv('CLIMATE_ENVIRONMENT');
 echo "Physical room source selection, safety, demand, synchronization targets and reporting passed\n";
+
+// Compact list retains the safety contract and full detail is opt-in.
+$full=['id'=>'test','temperature'=>20.1,'power_demand'=>null,'demand_valid'=>false,'actuation_allowed'=>false,'valid_until_unix'=>null,'sync'=>['status'=>'unconfirmed'],'measurements'=>[],'revision'=>7];
+$compact=R::listResponse([$full],false)[0];
+ok(array_keys($compact)===['id','temperature','power_demand','demand_valid','actuation_allowed','valid_until_unix'],'Compact list fields and null safety preserved');
+ok(R::listResponse([$full],true)===[$full]&&R::listResponse([],false)===[],'Verbose list and empty inventory');

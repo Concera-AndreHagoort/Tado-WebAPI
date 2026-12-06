@@ -142,9 +142,9 @@ final class LocalProviders
             $out.=$chunk;
         }return $out;
     }
-    private static function wsControl($s,int $opcode,string $payload): void
+    private static function wsControl($s,int $opcode,string $payload): bool
     {
-        $mask=random_bytes(4);$masked='';for($i=0;$i<strlen($payload);$i++)$masked.=$payload[$i]^$mask[$i%4];fwrite($s,chr(0x80|$opcode).chr(0x80|strlen($payload)).$mask.$masked);
+        $mask=random_bytes(4);$masked='';for($i=0;$i<strlen($payload);$i++)$masked.=$payload[$i]^$mask[$i%4]; $frame=chr(0x80|$opcode).chr(0x80|strlen($payload)).$mask.$masked;return fwrite($s,$frame)===strlen($frame);
     }
     /** Extract complete telegrams from a byte stream, retaining a fragmented suffix. */
     public static function p1Telegram(string &$buffer): ?string
@@ -162,16 +162,16 @@ final class LocalProviders
     }
     private static function p1(array $settings,string $ip,float $deadline,?array &$diagnostics=null): array
     {
-        $diagnostics=['attempted_at'=>time(),'handshake'=>false,'frames'=>0,'bytes'=>0,'received_at'=>null,'parse_error'=>null,'rejected_telegrams'=>0,'last_rejection'=>null];$capture='';
+        $diagnostics=['attempted_at'=>time(),'handshake'=>false,'frames'=>0,'control_frames'=>0,'ping_frames'=>0,'pong_frames'=>0,'close_received'=>false,'close_sent'=>false,'bytes'=>0,'received_at'=>null,'parse_error'=>null,'rejected_telegrams'=>0,'last_rejection'=>null];$capture='';
         $s=@stream_socket_client('tcp://'.$ip.':'.$settings['port'],$errno,$error,min(3,max(0.1,$deadline-microtime(true))));if(!$s)throw new \DomainException('P1 connection failed');
         try{stream_set_timeout($s,3);$key=base64_encode(random_bytes(16));$host=$settings['host'].':'.$settings['port'];fwrite($s,"GET /ws HTTP/1.1\r\nHost: $host\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\n\r\n");
             $header='';while(!str_ends_with($header,"\r\n\r\n")){if(strlen($header)>16384)throw new \DomainException('Invalid P1 handshake');$header.=self::exact($s,1,$deadline);}
             $accept=base64_encode(sha1($key.'258EAFA5-E914-47DA-95CA-C5AB0DC85B11',true));if(!preg_match('/^HTTP\/1\.[01] 101\b/',$header)||!preg_match('/^Sec-WebSocket-Accept:\s*'.preg_quote($accept,'/').'\s*$/mi',$header))throw new \DomainException('P1 WebSocket unavailable; check Local API setting');
             $diagnostics['handshake']=true;$buffer='';
             while(microtime(true)<$deadline){$h=self::exact($s,2,$deadline);$opcode=ord($h[0])&15;$size=ord($h[1])&127;if((ord($h[0])&0x70)||(ord($h[1])&128))throw new \DomainException('Unsupported P1 frame');if($size===126)$size=unpack('n',self::exact($s,2,$deadline))[1];elseif($size===127){$v=unpack('Nhi/Nlo',self::exact($s,8,$deadline));if($v['hi']!==0)throw new \DomainException('P1 frame too large');$size=$v['lo'];}if($size>262144)throw new \DomainException('P1 frame too large');$payload=self::exact($s,$size,$deadline);
-                if($opcode===8)throw new \DomainException('P1 WebSocket closed; check connection limit and Local API');if($opcode===9){if($size>125)throw new \DomainException('Invalid P1 ping');self::wsControl($s,10,$payload);continue;}if(!in_array($opcode,[0,1,2],true)||$payload==='')continue;
+                if(in_array($opcode,[8,9,10],true)){$diagnostics['control_frames']++;if($opcode===8){$diagnostics['close_received']=true;throw new \DomainException('P1 WebSocket closed; check connection limit and Local API');}if($opcode===9){$diagnostics['ping_frames']++;if($size>125)throw new \DomainException('Invalid P1 ping');self::wsControl($s,10,$payload);continue;}$diagnostics['pong_frames']++;continue;}if(!in_array($opcode,[0,1,2],true)||$payload==='')continue;
                 $diagnostics['frames']++;$diagnostics['bytes']+=strlen($payload);$diagnostics['received_at']=time();$capture=substr($capture.$payload,-65536);$buffer.=$payload;if(strlen($buffer)>524288)throw new \DomainException('P1 telegram too large');
-                while(($telegram=self::p1Telegram($buffer))!==null){try{$result=self::telegram($telegram,time());$diagnostics['parse_error']=null;$result['raw']=['telegram'=>$telegram,'diagnostics'=>$diagnostics];@self::wsControl($s,8,'');return $result;}catch(\DomainException $e){$diagnostics['parse_error']=$e->getMessage();$diagnostics['last_rejection']=$e->getMessage();$diagnostics['rejected_telegrams']++;}}
+                while(($telegram=self::p1Telegram($buffer))!==null){try{$result=self::telegram($telegram,time());$diagnostics['parse_error']=null;$result['raw']=['telegram'=>$telegram,'diagnostics'=>$diagnostics];return $result;}catch(\DomainException $e){$diagnostics['parse_error']=$e->getMessage();$diagnostics['last_rejection']=$e->getMessage();$diagnostics['rejected_telegrams']++;}}
             }throw new \DomainException('P1 read deadline reached; no complete telegram received');
         }catch(\DomainException $e){
             if($diagnostics['parse_error'])throw new \DomainException('P1 data received; '.$diagnostics['parse_error'],0,$e);
@@ -180,6 +180,9 @@ final class LocalProviders
             throw $e;
         }finally{
             if($capture!==''){$diagnostics['received_text']=preg_match('//u',$capture)?$capture:null;if(preg_match('/[^\x09\x0a\x0d\x20-\x7e]/',$capture))$diagnostics['received_hex']=bin2hex($capture);$diagnostics['capture_truncated']=$diagnostics['bytes']>strlen($capture);}
+            // Release the dongle's limited client slots even on a silent/invalid stream.
+            // Never extend the polling budget while closing a failed connection.
+            if($diagnostics['handshake']&&!feof($s)){stream_set_blocking($s,false);try{$diagnostics['close_sent']=@self::wsControl($s,8,'');}catch(\Throwable $ignored){/* best effort close */}}
             fclose($s);
         }
     }

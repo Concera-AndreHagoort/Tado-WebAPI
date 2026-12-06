@@ -1,6 +1,6 @@
-# Validation — Climate Gateway 0.5.47.1-dev
+# Validation — Climate Gateway 0.5.47.2-dev
 
-Schema 21. Automated checks: 166 passed, 0 failed, 3 skipped. Counts are check invocations, not individual assertions.
+Schema 21. Automated checks: 167 passed, 0 failed, 3 skipped. Counts are check invocations, not individual assertions.
 
 ## Skipped / acceptance limits
 

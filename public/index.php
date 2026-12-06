@@ -258,7 +258,7 @@ try {
             if(!in_array($action,[null,'demand'],true))fail(405,'Method not allowed');
             $rooms=Climate\Rooms::list($db,$tenant,$now,$id);
             foreach($rooms as &$room){$room['physical_control_enabled']=$physical;$room['actuation_allowed']=$physical&&$room['demand_valid']&&in_array($room['sync']['status']??'',['not_required','verified'],true);$room['control_enabled']=in_array($user['role'],['admin','operator'],true);$room['thermostat_sync_enabled']=Climate\Control::roomSetpointsEnabled($config);}unset($room);
-            if($id===null)reply(['rooms'=>$rooms,'calculated_at'=>$now,'environment'=>$environment,'physical_control_enabled'=>$physical,'thermostat_sync_enabled'=>Climate\Control::roomSetpointsEnabled($config)]);
+            if($id===null)reply(['rooms'=>Climate\Rooms::listResponse($rooms,($_GET['verbose']??null)==='yes'),'calculated_at'=>$now,'environment'=>$environment,'physical_control_enabled'=>$physical,'thermostat_sync_enabled'=>Climate\Control::roomSetpointsEnabled($config)]);
             if(!$rooms)fail(404,'Room not found');
             if($action==='demand')reply(array_intersect_key($rooms[0],array_flip(['id','mode','power','heating_demand','heating_demand_source','heating_demand_at','thermostat_output','power_demand','predicted_power_demand','power_demand_details','demand_valid','demand_reason','observed_at','observed_at_unix','valid_until','valid_until_unix','calculated_at','physical_control_enabled','thermostat_sync_enabled','actuation_allowed','sync'])));
             reply($rooms[0]);
@@ -636,7 +636,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.47.1-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.47.2-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\AccountException $e) {

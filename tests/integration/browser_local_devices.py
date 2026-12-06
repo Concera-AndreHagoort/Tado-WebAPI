@@ -29,7 +29,7 @@ with sync_playwright() as p:
         page.evaluate('''async devices=>{
             advanced=true;userRole='admin';sessionActive=true;authUI(true);applyMode();
             window.fixtureInventory={homes:[],cache_at:0,local_devices:devices};
-            rawRequest=async path=>({data:path==='/api/v1/rooms'?{rooms:[]}:path==='/api/v1/topology?layout=physical'?{nodes:[],links:[],devices:fixtureInventory.local_devices.map(d=>({...d,id:'serial:'+d.serial,assignments:[]}))}:[]});
+            rawRequest=async path=>({data:path==='/api/v1/rooms?verbose=yes'?{rooms:[]}:path==='/api/v1/topology?layout=physical'?{nodes:[],links:[],devices:fixtureInventory.local_devices.map(d=>({...d,id:'serial:'+d.serial,assignments:[]}))}:[]});
             request=async path=>({data:path==='/api/v1/inventory'?fixtureInventory:{hidden_homes:[],providers:[]}});
             await loadInventory();showPage('topology');await loadTopology();
         }''',devices)

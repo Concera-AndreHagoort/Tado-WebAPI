@@ -163,6 +163,12 @@ final class Rooms
         $sql='SELECT room_id,observed_at,sample_json FROM room_control_samples WHERE tenant_id=? AND observed_at BETWEEN ? AND ?';$params=[$tenant,$start,$end];if($id!==null){$sql.=' AND room_id=?';$params[]=$id;}$q=$db->prepare($sql.' ORDER BY observed_at');$q->execute($params);$out=[];
         while($row=$q->fetch(\PDO::FETCH_ASSOC))$out[$row['room_id']][]=json_decode($row['sample_json'],true,32,JSON_THROW_ON_ERROR)+['sample_at'=>(int)$row['observed_at']];return $out;
     }
+    /** Stable CoCoS list projection; never omit the demand safety fields. */
+    public static function listResponse(array $rooms,bool $verbose): array {
+        if($verbose)return $rooms;
+        $fields=array_flip(['id','name','home','home_id','floor','floor_id','temperature','target_temperature','humidity','air_quality','air_quality_unit','mode','power','heating_demand','heating_demand_source','heating_demand_at','thermostat_output','power_demand','predicted_power_demand','demand_valid','actuation_allowed','valid_until_unix']);
+        return array_map(static fn(array $room): array=>array_intersect_key($room,$fields),$rooms);
+    }
     public static function list(\PDO $db,string $tenant,int $now,?string $id=null): array {
         $rooms=self::context($db,$tenant,$now);$settings=self::readSettings($db,$tenant);$history=$settings?self::samples($db,$tenant,$now-21600,$now,$id):[];$out=[];
         foreach($rooms as $rid=>$r){if($id!==null&&$rid!==$id)continue;$stored=self::stored($settings,$rid);$value=self::project($r,$stored['settings'],$stored['sync'],$now,$history[$rid]??[]);$value['revision']=$stored['revision'];$value['enabled']=$stored['settings']['enabled'];$value['comfort_minimum']=$stored['settings']['comfort_minimum'];$value['maximum_setpoint']=$stored['settings']['maximum_setpoint'];$value['manual_target']=$stored['settings']['target_temperature'];$value['manual_sync_only']=false;foreach($stored['settings']['setpoint_devices'] as $did)if(($r['thermostats'][$did]['provider']??null)==='shelly')$value['manual_sync_only']=true;$value['schedule_available']=!$value['manual_sync_only']&&self::scheduleAvailable($r,$stored['settings']);$value['timer_until']=$stored['settings']['timer_until'];$out[]=$value;}

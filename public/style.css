@@ -1061,3 +1061,19 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .room-workspace-heading{position:sticky;top:0;z-index:4;background:var(--bg);}
 .room-workspace-cards{align-items:stretch;}.room-workspace-card{align-content:start;}.room-workspace-preview{background:linear-gradient(130deg,var(--panel) 40%,color-mix(in srgb,var(--accent) 10%,var(--panel)) 100%);}
 @media(max-width:760px){.room-workspace-heading{position:static;}.room-workspace-heading .room-save-footer{position:sticky;bottom:0;}.room-workspace-tabs button{padding:7px;}}
+
+/* Physical rooms use one shared popup per interface mode. */
+.room-dashboard-heading,.room-dashboard-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;}.room-dashboard-heading h2{margin:0;}.room-dashboard-actions{justify-content:flex-end;}.room-dashboard-actions .muted{font-size:.82rem;}
+.room-dashboard-edit-list{display:grid;gap:8px;margin:8px 0 20px;}.room-dashboard-edit-row{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel);border-radius:8px;border:1px solid var(--line);cursor:grab;}.room-dashboard-edit-row label{display:flex;align-items:center;gap:10px;flex:1;margin:0;cursor:pointer;min-width:0;overflow-wrap:anywhere;}.room-dashboard-edit-row input{width:auto;}.room-dashboard-edit-row button{min-width:34px;padding:5px 9px;}
+#entity-dialog.room-advanced-workspace .room-workspace-layout{grid-template-columns:minmax(0,3fr) minmax(185px,1fr);}.room-advanced-workspace .room-workspace-summary{grid-column:auto;}.room-advanced-workspace .room-workspace-metric{grid-template-columns:auto 1fr;}.room-advanced-workspace .room-workspace-metric .status-icon{grid-row:span 2;}
+#entity-dialog.room-advanced-performance #performance-days{display:block;width:auto;margin-left:auto;}#entity-dialog.room-advanced-performance #trend-periods{display:none;}#entity-dialog.room-advanced-performance #trend-toolbar::before{content:'Temperature performance';font-weight:600;}
+@media(max-width:760px){#entity-dialog.room-advanced-workspace .room-workspace-layout{grid-template-columns:1fr;}.room-dashboard-actions{justify-content:flex-start;}.room-dashboard-edit-row{gap:6px;padding:8px;}.room-workspace-summary{grid-column:auto;}}
+
+.room-performance-columns{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;align-items:start;}.room-performance-overview,.room-performance-details{min-width:0;}.room-performance-details .performance-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}.room-performance-details .detail-section-title{margin-top:0;}.room-performance-columns .performance-kpi{overflow-wrap:anywhere;}
+@media(max-width:1000px){.room-performance-columns{grid-template-columns:1fr;}}
+
+/* Match the approved clicked-room setup modal; do not repeat its room title. */
+#entity-dialog.room-advanced-workspace:not(.control-view){width:min(1180px,calc(100vw - 32px));max-width:1180px;height:min(900px,calc(100dvh - 24px));}
+.room-advanced-workspace .entity-heading{position:relative;justify-content:flex-end;margin-bottom:0;background:transparent;min-height:28px;}.room-advanced-workspace .entity-heading h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+.room-advanced-workspace .room-workspace-heading{padding:0 0 12px;margin-bottom:12px;}.room-advanced-workspace .room-workspace-metrics{margin:0 0 14px;}
+@media(max-width:760px){#entity-dialog.room-advanced-workspace:not(.control-view){width:calc(100vw - 16px);}}

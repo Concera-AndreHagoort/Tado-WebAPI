@@ -1,3 +1,10 @@
+# v0.5.47.2-dev
+
+- Separate normal room Control/Trend popup from advanced room configuration; advanced opens directly for the selected room, with History including audit events and Performance in its own tab. Keep the approved settings/summary layout and shared controls.
+- Dashboard edit mode with per-user/browser/environment room visibility, ordering within each floor, drag-and-drop and keyboard buttons, collapsible floors, and shared heating tile icons with truthful unknown demand. Presentation preferences do not change room regulation or API results.
+- Compact room list by default with `?verbose=yes` for full data. Retain the three essential demand safety fields and use verbose in the frontend. No demand calculation or schema changes.
+- Homey P1: close the WebSocket on failed polls as well as successful ones, expose control-frame and close diagnostics; silent streams remain a hardware acceptance blocker. No arbitrary timeout increase or parser bypass.
+
 # v0.5.47.1-dev
 
 - Advanced room workspace with grouped settings, location navigation, current measurements, source and thermostat controls, real history preview and separate advanced History with audit events. Retain the normal room Control and Trend popups without event overlays.

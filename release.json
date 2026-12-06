@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.47.1-dev",
+  "version": "0.5.47.2-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.47-dev",
-  "previous_adapted_version": "0.5.47-dev",
+  "application_baseline": "0.5.47.1-dev",
+  "previous_adapted_version": "0.5.47.1-dev",
   "schema_revision": 21,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Advanced room workspace with grouped settings, location navigation, current measurements, source and thermostat controls, real history preview and separate advanced History with audit events. Retain the normal room Control and Trend popups without event overlays. Allow logical room setpoint changes independently of demand enablement; verify each selected Tado/Shelly target, retain local changes on unavailable targets, and permit explicit beta manual thermostat-setpoint testing without enabling CoCoS actuation. Schema 021 unchanged.",
-  "source_archive_sha256": "8df14da42635087f616bb7514be00b3010b2890198ed1a45eae5c5e61d8c9e0e"
+  "notes": "Separate normal room Control/Trend popup from advanced room configuration; advanced opens directly for the selected room, with History including audit events and Performance in its own tab. Keep the approved settings/summary layout and shared controls. Dashboard edit mode with per-user/browser/environment room visibility, ordering within each floor, drag-and-drop and keyboard buttons, collapsible floors, and shared heating tile icons with truthful unknown demand. Presentation preferences do not change room regulation or API results. Compact room list by default with `?verbose=yes` for full data. Retain the three essential demand safety fields and use verbose in the frontend. No demand calculation or schema changes. Homey P1: close the WebSocket on failed polls as well as successful ones, expose control-frame and close diagnostics; silent streams remain a hardware acceptance blocker. No arbitrary timeout increase or parser bypass.",
+  "source_archive_sha256": "aa33a96a07b8f97aafbc4b66054547a96c6c626c55077dadfb1ffc7cd4e8cb0d"
 }
