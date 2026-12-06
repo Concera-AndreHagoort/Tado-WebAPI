@@ -1,3 +1,7 @@
+# v0.5.54-dev
+
+- Shorten the device tile heating demand label; preserve provider provenance in tooltips and detail views. Group related notifications by verified provider and device identity, collapse outdated measurement lists, and nest redundant active measurement warnings under offline device alerts without losing their details or filterability. Add direct device popup links for authorized administrators. Retain severity indicators and session-scoped notification history. No schema change.
+
 # v0.5.53-dev
 
 - Device popup Notifications tab shows pending device issues and explicitly associated provider alerts. Offline, low battery and outdated measurements are deduplicated and updated on successful inventory reads. Outdated values use the existing warning palette, with age, source and reason on the value tooltip rather than visible age text.

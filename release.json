@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.53-dev",
+  "version": "0.5.54-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.52-dev",
-  "previous_adapted_version": "0.5.52-dev",
+  "application_baseline": "0.5.53-dev",
+  "previous_adapted_version": "0.5.53-dev",
   "schema_revision": 22,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Device popup Notifications tab shows pending device issues and explicitly associated provider alerts. Offline, low battery and outdated measurements are deduplicated and updated on successful inventory reads. Outdated values use the existing warning palette, with age, source and reason on the value tooltip rather than visible age text. Dedicated Notifications page in normal and advanced mode; move dashboard and header operational messages into severity-ranked notifications, with matching clickable header and tab icons. Provider health updates deduplicate and resolve on recovery; severity, source and status filters; bounded resolved history for the authenticated browser session. Keep form-specific feedback and beta safety notice. No schema change.",
-  "source_archive_sha256": "65da06aa4630fcfa2cc31fbc522e6354916976007cbf902339c3e7f8b022c936"
+  "notes": "Shorten the device tile heating demand label; preserve provider provenance in tooltips and detail views. Group related notifications by verified provider and device identity, collapse outdated measurement lists, and nest redundant active measurement warnings under offline device alerts without losing their details or filterability. Add direct device popup links for authorized administrators. Retain severity indicators and session-scoped notification history. No schema change.",
+  "source_archive_sha256": "8a4edf0993288ad6cf3f4e1ad7dc42093831b1024be6eaaf28f877097e5dcb3d"
 }

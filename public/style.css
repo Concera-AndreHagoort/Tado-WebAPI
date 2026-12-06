@@ -1151,3 +1151,10 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .device-primary-item.measurement-stale strong,.metrics .measurement-stale strong{color:var(--notification-warning);cursor:help;}
 #device-notification-tab-icon{display:inline-flex;vertical-align:middle;margin-right:4px;}
 #device-notification-tab-icon .status-icon{width:14px;height:14px;}
+
+.notification-group,.notification-device-group{display:grid;gap:8px;min-width:0;}
+.notification-group-title{margin:4px 0 0;font-size:.95rem;color:var(--muted);}
+.notification-measurements{margin:8px 0;font-size:.85rem;}
+.notification-measurements summary{cursor:pointer;color:var(--notification-warning);overflow-wrap:anywhere;}
+.notification-measurements ul{margin:8px 0;padding-left:22px;}
+.notification-measurements li{margin:3px 0;}

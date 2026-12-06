@@ -861,7 +861,7 @@ function setNotification(id,severity,source,title,message,options={}){
     const old=notificationRecords.get(id),now=Date.now();
     const same=old?.active&&old.severity===severity&&old.title===title&&old.message===String(message||'');
     const at=Number.isFinite(options.at)&&options.at>0&&options.at*1000<=now?options.at*1000:now;
-    notificationRecords.set(id,{id,severity,source,title,message:String(message||''),providerId:options.providerId??null,deviceKey:options.deviceKey??null,active:true,firstAt:old?.active?old.firstAt:at,lastAt:same?old.lastAt:at,resolvedAt:null});
+    notificationRecords.set(id,{id,severity,source,title,message:String(message||''),providerId:options.providerId??null,providerIds:options.providerIds??[],deviceKey:options.deviceKey??null,kind:options.kind??null,measurementNames:options.measurementNames??[],active:true,firstAt:old?.active?old.firstAt:at,lastAt:same?old.lastAt:at,resolvedAt:null});
     pruneNotifications();if(!options.defer)renderNotifications();
 }
 function resolveNotification(id,defer=false){const n=notificationRecords.get(id);if(!n?.active)return;n.active=false;n.resolvedAt=Date.now();pruneNotifications();if(!defer)renderNotifications();}
@@ -895,26 +895,76 @@ function refreshDeviceNotifications(){
         const {d,home,key}=tileContext(device,h);if(!d.serial||(!home&&!d.provider_account_id&&!d.hap_sources?.[0]?.account_id)||seen.has(key))continue;seen.add(key);
         const providers=notificationDeviceProviders(d,home);
         if(home?.provider_enabled===false||d.provider_enabled===false||[...providers].some(id=>homeProviders.some(a=>String(a.id)===id&&a.enabled===false)))continue;
-        const title=d.name||deviceTypeName(d),add=(kind,severity,message)=>{const id='device:'+key+':'+kind;current.add(id);setNotification(id,severity,'device',title,message,{deviceKey:key,defer:true});};
+        const title=d.name||deviceTypeName(d),add=(kind,severity,message,measurementNames=[])=>{const id='device:'+key+':'+kind;current.add(id);setNotification(id,severity,'device',title,message,{deviceKey:key,providerIds:[...providers].sort(),kind,measurementNames,defer:true});};
         if(deviceConnectivity(d)==='Offline')add('offline','error','Device is offline. Current measurements may be unavailable.');
         if(lowBattery(d))add('battery',['CRITICAL','VERY_LOW'].includes(String(d.battery).toUpperCase())?'error':'warning','Battery status: '+d.battery+'.');
         const stale=tileMeasurements(d,home).filter(m=>m.stale&&!technicalTileKeys.has(m.key)&&m.key!=='battery');
-        if(stale.length)add('measurements','warning','Outdated measurements: '+[...new Set(stale.map(m=>m.name))].join(', ')+'. Check the measurement tooltip for the timestamp and source.');
+        if(stale.length){const names=[...new Set(stale.map(m=>m.name))];add('measurements','warning','Outdated measurements: '+names.length+'.',names);}
     }
     for(const n of notificationRecords.values())if(n.source==='device'&&n.active&&!current.has(n.id)&&seen.has(n.deviceKey))resolveNotification(n.id,true);
     renderNotifications();
 }
+// Group only by confirmed provider/device identities. Multiple provider associations are not guessed.
+function notificationGroups(records){
+    const groups=new Map();
+    for(const n of records){
+        const provider=n.source==='provider'?n.providerId:n.providerIds?.length===1?n.providerIds[0]:null;
+        const key=provider!=null?'provider:'+provider:n.deviceKey?'device:'+n.deviceKey:'system';
+        if(!groups.has(key))groups.set(key,{provider,records:[]});groups.get(key).records.push(n);
+    }
+    return [...groups.values()];
+}
+function notificationDeviceTarget(key){
+    const matches=new Map();
+    for(const {d,home} of [...pageHomes.flatMap(home=>(home.devices||[]).map(d=>({d,home}))),...deviceLocals.map(d=>({d,home:null}))]){
+        const ctx=tileContext(d,home);if(ctx.key===key)matches.set(ctx.key,ctx);
+    }
+    return matches.get(key)||null;
+}
+function notificationDetails(n,openIds){
+    const details=node('details','','notification-measurements');details.dataset.notificationDetail=n.id;details.open=openIds.has(n.id);
+    details.append(node('summary','Outdated measurements ('+n.measurementNames.length+')'));
+    const list=node('ul');for(const name of n.measurementNames)list.append(node('li',name));
+    details.append(list,node('p','Check the measurement tooltip for the timestamp and source.','muted'));return details;
+}
+function renderNotificationCards(root,records,inDevice=false){
+    const openIds=new Set([...root.querySelectorAll('details[data-notification-detail][open]')].map(el=>el.dataset.notificationDetail));
+    root.replaceChildren();
+    const offline=new Map(records.filter(n=>n.active&&n.kind==='offline'&&n.deviceKey).map(n=>[n.deviceKey,n.id]));
+    const attached=new Map();for(const n of records)if(n.active&&n.kind==='measurements'&&offline.has(n.deviceKey))attached.set(offline.get(n.deviceKey),n);
+    const hidden=new Set([...attached.values()].map(n=>n.id));
+    function card(n){
+        const el=node('article','','notification-card'),body=node('div','','notification-body'),title=node('div','','notification-title');
+        el.dataset.severity=n.severity;el.dataset.notification=n.id;title.append(node('strong',n.title),node('small',notificationLabel(n.severity),'notification-severity-label'));body.append(title);
+        if(n.measurementNames?.length)body.append(notificationDetails(n,openIds));else body.append(node('p',n.message));
+        const related=attached.get(n.id);if(related)body.append(notificationDetails(related,openIds));
+        body.append(node('small',(n.active?'Active':'Resolved')+' · '+(inDevice&&n.source==='provider'?'Related provider':({provider:'Provider',device:'Device',system:'Climate Gateway'}[n.source]||'Climate Gateway'))+' · '+new Date(n.firstAt).toLocaleString()+(n.resolvedAt?' · Resolved '+new Date(n.resolvedAt).toLocaleString():''),'muted'));
+        if(!inDevice&&n.active&&n.source==='provider'&&advanced&&userRole==='admin'){const go=node('button','View provider','page-secondary');go.type='button';go.onclick=()=>{const account=homeProviders.find(a=>String(a.id)===n.providerId);const target=String(account?.integrated_hap&&account.cloud_account_id?account.cloud_account_id:n.providerId);expandedProviders.add(target);delete $('provider-cards').dataset.signature;showPage('providers');renderProviderCards();[...$('provider-cards').children].find(c=>c.dataset.account===target)?.scrollIntoView({block:'nearest'});void tadoStatus();};body.append(go);}
+        if(!inDevice&&n.source==='device'&&advanced&&userRole==='admin'&&notificationDeviceTarget(n.deviceKey)){const go=node('button','View device','page-secondary');go.type='button';go.onclick=()=>{const target=notificationDeviceTarget(n.deviceKey);if(target&&sessionActive&&advanced&&userRole==='admin')openDevicePopup(target.d,target.home);};body.append(go);}
+        if(!inDevice&&n.active&&n.severity==='info'){const dismiss=node('button','Mark as read','page-secondary');dismiss.type='button';dismiss.onclick=()=>resolveNotification(n.id);body.append(dismiss);}
+        el.append(notificationIcon(n.severity),body);return el;
+    }
+    const visible=records.filter(n=>!hidden.has(n.id));
+    if(inDevice){for(const n of visible)root.append(card(n));return hidden.size;}
+    for(const group of notificationGroups(visible)){
+        const section=node('section','','notification-group');
+        if(group.provider!=null&&group.records.length>1){const provider=homeProviders.find(a=>String(a.id)===group.provider);const label=provider?.name||group.records.find(n=>n.source==='provider')?.title;if(label)section.append(node('h3',label,'notification-group-title'));}
+        const entities=new Map();for(const n of group.records){const key=n.deviceKey?'device:'+n.deviceKey:n.id;if(!entities.has(key))entities.set(key,[]);entities.get(key).push(n);}
+        for(const items of entities.values()){const block=node('div','','notification-device-group');for(const n of items)block.append(card(n));section.append(block);}root.append(section);
+    }
+    return hidden.size;
+}
 function renderDeviceNotifications(){
     const panel=$('entity-notifications');if(!panel||!popupDevice||!$('entity-dialog').open)return;
     const ref=popupDevice,home=pageHomes.find(h=>String(h.id)===String(ref.homeId));
-    const actual=home?.devices?.find(d=>d.serial===ref.serial)||deviceLocals.find(d=>d.serial===ref.serial&&String(d.provider_account_id)===String(ref.device?.provider_account_id))||ref.device;
-    const context=tileContext(actual,home),ids=notificationDeviceProviders(context.d,context.home);
+    const refContext=tileContext(ref.device,home),context=notificationDeviceTarget(refContext.key)||refContext,ids=notificationDeviceProviders(context.d,context.home);
     const active=[...notificationRecords.values()].filter(n=>n.active&&((n.source==='device'&&n.deviceKey===context.key)||(n.source==='provider'&&ids.has(n.providerId)))).sort((a,b)=>notificationLevels[b.severity]-notificationLevels[a.severity]||b.lastAt-a.lastAt);
     const indicator=$('device-notification-tab-icon');indicator.replaceChildren();indicator.hidden=!active.length;if(active.length)indicator.append(notificationIcon(active[0].severity));
     if(detailTab!=='notifications')return;
-    const signature=JSON.stringify([context.key,active]);if(panel.dataset.signature===signature)return;panel.dataset.signature=signature;panel.replaceChildren(node('h3','Pending notifications'));
-    if(!active.length){panel.append(node('p','No pending notifications for this device.','muted'));return;}
-    const list=node('div','','notification-list');for(const n of active){const card=node('article','','notification-card'),body=node('div','','notification-body'),title=node('div','','notification-title');card.dataset.severity=n.severity;card.dataset.notification=n.id;title.append(node('strong',n.title),node('small',notificationLabel(n.severity),'notification-severity-label'));body.append(title,node('p',n.message),node('small',(n.source==='provider'?'Related provider':'Device')+' · '+new Date(n.firstAt).toLocaleString(),'muted'));card.append(notificationIcon(n.severity),body);list.append(card);}panel.append(list);
+    const signature=JSON.stringify([context.key,active]);if(panel.dataset.signature===signature)return;panel.dataset.signature=signature;
+    let list=panel.querySelector('.notification-list');if(!list){panel.replaceChildren(node('h3','Pending notifications'));list=node('div','','notification-list');panel.append(list);}
+    if(!active.length){list.replaceChildren(node('p','No pending notifications for this device.','muted'));return;}
+    renderNotificationCards(list,active,true);
 }
 function renderNotifications(){
     const header=$('notification-open'),tab=$('notification-tab-icon'),list=$('notification-list');if(!header||!tab||!list)return;
@@ -927,15 +977,11 @@ function renderNotifications(){
     if($('notifications').hidden)return;
     const severity=$('notification-severity').value,source=$('notification-source').value,status=$('notification-status').value;
     const selected=records.filter(n=>(!severity||n.severity===severity)&&(!source||n.source===source)&&(!status||(status==='active')===n.active)).sort((a,b)=>Number(b.active)-Number(a.active)||notificationLevels[b.severity]-notificationLevels[a.severity]||b.lastAt-a.lastAt);
-    $('notification-summary').textContent=active.length+' active · '+(records.length-active.length)+' resolved this session';
+    const summary=active.length+' active · '+(records.length-active.length)+' resolved this session';
     // Avoid destroying focused notification actions on unchanged polls.
-    const signature=JSON.stringify([selected,advanced,userRole]);if(list.dataset.signature===signature)return;list.dataset.signature=signature;list.replaceChildren();
-    if(!selected.length){list.append(node('p',!active.length&&status==='active'&&!severity&&!source?'No active notifications.':'No notifications match these filters.','muted'));return;}
-    for(const n of selected){const card=node('article','','notification-card');card.dataset.severity=n.severity;card.dataset.notification=n.id;const body=node('div','','notification-body'),title=node('div','','notification-title');title.append(node('strong',n.title),node('small',notificationLabel(n.severity),'notification-severity-label'));body.append(title,node('p',n.message),node('small',(n.active?'Active':'Resolved')+' · '+({provider:'Provider',device:'Device',system:'Climate Gateway'}[n.source]||'Climate Gateway')+' · '+new Date(n.firstAt).toLocaleString()+(n.resolvedAt?' · Resolved '+new Date(n.resolvedAt).toLocaleString():''),'muted'));
-        if(n.active&&n.source==='provider'&&advanced&&userRole==='admin'){const go=node('button','View provider','page-secondary');go.type='button';go.onclick=()=>{const account=homeProviders.find(a=>String(a.id)===n.providerId);const target=String(account?.integrated_hap&&account.cloud_account_id?account.cloud_account_id:n.providerId);expandedProviders.add(target);delete $('provider-cards').dataset.signature;showPage('providers');renderProviderCards();[...$('provider-cards').children].find(c=>c.dataset.account===target)?.scrollIntoView({block:'nearest'});void tadoStatus();};body.append(go);}
-        if(n.active&&n.severity==='info'){const dismiss=node('button','Mark as read','page-secondary');dismiss.type='button';dismiss.onclick=()=>resolveNotification(n.id);body.append(dismiss);}
-        card.append(notificationIcon(n.severity),body);list.append(card);
-    }
+    const signature=JSON.stringify([selected,advanced,userRole,homeProviders.map(a=>[a.id,a.name]),selected.filter(n=>n.deviceKey).map(n=>!!notificationDeviceTarget(n.deviceKey))]);if(list.dataset.signature===signature)return;list.dataset.signature=signature;
+    if(!selected.length){$('notification-summary').textContent=summary;list.replaceChildren(node('p',!active.length&&status==='active'&&!severity&&!source?'No active notifications.':'No notifications match these filters.','muted'));return;}
+    const grouped=renderNotificationCards(list,selected);$('notification-summary').textContent=summary+(grouped?' · '+grouped+' related measurement warning'+(grouped===1?'':'s')+' grouped':'');
 }
 async function refreshNotificationHealth(){
     if(!sessionActive||notificationRefreshBusy)return;
@@ -1106,7 +1152,7 @@ function tileMeasurements(device,home=null){
 }
 const technicalTileKeys=new Set(['cloud_status','hap_status','devices']);
 function primaryKeys(items,d){items=items.filter(m=>!technicalTileKeys.has(m.key)&&m.key!=='battery');const explicit=items.filter(m=>m.tilePrimary===true);const limit=d.local_provider==='http_api'?6:4;return [...explicit,...items.filter(m=>m.tilePrimary==null).slice(0,Math.max(0,limit-explicit.length))].map(m=>m.key);}
-function renderPrimaryMeasurements(device,home=null,override=undefined,compact=false){const context=tileContext(device,home),items=tileMeasurements(context.d,context.home),keys=override===undefined?(deviceTilePrefs[context.key]??primaryKeys(items,context.d)):override,grid=node('div','','device-primary-grid');for(const key of keys){if(compact&&technicalTileKeys.has(key))continue;const m=items.find(x=>x.key===key);if(!m){const missing=node('div','','device-primary-item');missing.append(node('small',key.replace(/^channel:/,'')),node('strong','—'),node('small','Unavailable','muted'));grid.append(missing);continue;}const item=node('div','','device-primary-item');const value=typeof m.value==='number'?m.value.toLocaleString(undefined,{maximumFractionDigits:['°C','%'].includes(m.unit)?1:3,minimumFractionDigits:m.unit==='°C'?1:0}):String(m.value);item.append(node('small',m.name),node('strong',value+(m.unit?' '+m.unit:'')));if(!compact&&m.source)item.append(node('small',m.source,'muted'));const reading=item.querySelector('strong');const detail=(m.source?m.source+' · ':'')+(m.at?new Date(m.at*1000).toLocaleString():'Timestamp unavailable')+(Number.isFinite(m.providerAt)?' · Provider timestamp: '+new Date(m.providerAt*1000).toLocaleString():'');if(m.stale){item.classList.add('measurement-stale');reading.tabIndex=0;reading.title='Last known · '+(m.at?(m.at>Date.now()/1000?'Timestamp in the future':Math.max(0,Math.floor((Date.now()/1000-m.at)/60))+' min ago'):'Time unknown')+' · '+(m.staleReason||'Current observation not confirmed')+' · '+detail;reading.setAttribute('aria-label',reading.textContent+' · '+reading.title);}else reading.title=detail;item.title=reading.title;grid.append(item);}return grid;}
+function renderPrimaryMeasurements(device,home=null,override=undefined,compact=false){const context=tileContext(device,home),items=tileMeasurements(context.d,context.home),keys=override===undefined?(deviceTilePrefs[context.key]??primaryKeys(items,context.d)):override,grid=node('div','','device-primary-grid');for(const key of keys){if(compact&&technicalTileKeys.has(key))continue;const m=items.find(x=>x.key===key);if(!m){const missing=node('div','','device-primary-item');missing.append(node('small',key.replace(/^channel:/,'')),node('strong','—'),node('small','Unavailable','muted'));grid.append(missing);continue;}const item=node('div','','device-primary-item');const value=typeof m.value==='number'?m.value.toLocaleString(undefined,{maximumFractionDigits:['°C','%'].includes(m.unit)?1:3,minimumFractionDigits:m.unit==='°C'?1:0}):String(m.value);item.append(node('small',compact&&m.key==='heating_demand'?'Heating demand':m.name),node('strong',value+(m.unit?' '+m.unit:'')));if(!compact&&m.source)item.append(node('small',m.source,'muted'));const reading=item.querySelector('strong');const detail=(m.source?m.source+' · ':'')+(m.at?new Date(m.at*1000).toLocaleString():'Timestamp unavailable')+(Number.isFinite(m.providerAt)?' · Provider timestamp: '+new Date(m.providerAt*1000).toLocaleString():'');if(m.stale){item.classList.add('measurement-stale');reading.tabIndex=0;reading.title='Last known · '+(m.at?(m.at>Date.now()/1000?'Timestamp in the future':Math.max(0,Math.floor((Date.now()/1000-m.at)/60))+' min ago'):'Time unknown')+' · '+(m.staleReason||'Current observation not confirmed')+' · '+detail;reading.setAttribute('aria-label',reading.textContent+' · '+reading.title);}else reading.title=detail;item.title=reading.title;grid.append(item);}return grid;}
 function renderTileConfiguration(){
     const ref=popupDevice,panel=$('entity-tile');panel.replaceChildren();if(!ref)return;const home=pageHomes.find(h=>h.id===ref.homeId),device=(home?.devices||deviceLocals).find(d=>d.serial===ref.serial)||ref.device,context=tileContext(device,home),items=tileMeasurements(device,home).filter(m=>!technicalTileKeys.has(m.key));let automatic=!Object.prototype.hasOwnProperty.call(deviceTilePrefs,context.key),keys=[...(deviceTilePrefs[context.key]??primaryKeys(items,device))].filter(k=>!technicalTileKeys.has(k));
     const mode=node('select'),editor=node('div','','tile-choice-layout'),choices=node('div','','tile-choice-list'),preview=node('div','','tile-choice-preview'),status=node('p','','muted'),save=node('button','Save device tile','page-primary');mode.setAttribute('aria-label','Measurement selection mode');mode.append(new Option('Automatic selection','auto'),new Option('Custom selection','custom'));mode.value=automatic?'auto':'custom';editor.append(choices,preview);panel.append(node('h3','Primary measurements'),node('p','Choose the measurements shown on this device in Device Management. Room-level values are labelled separately.','muted'),mode,editor,save,status);
