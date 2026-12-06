@@ -37,7 +37,7 @@ with sync_playwright() as p:
   expect(page.locator('#inventory .zone-tile')).to_have_count(1)
   if role=='admin':
    if width<500:page.locator('#mobile-menu').click()
-   page.locator('[data-page=devices]').click();page.locator('#measurement-open').click()
+   page.locator('[data-page=topology]').click();page.locator('#measurement-open').click()
    expect(page.locator('.measurement-card')).to_have_count(1)
    card=page.locator('.measurement-card').first
    card.get_by_label('Room',exact=True).select_option('tado_gen1:1:2');card.get_by_label('Measurement function').select_option('floor_temperature');card.get_by_label('Priority (lower first)').fill('10');card.get_by_label('Maximum age (seconds)').fill('120');card.get_by_role('button',name='Save assignment').click()
@@ -50,7 +50,7 @@ with sync_playwright() as p:
    if width<500:page.locator('#mobile-menu').click()
    page.locator('[data-page=dashboard]').click();page.locator('#inventory .zone-tile').click();expect(page.locator('#entity-control .room-measurements')).to_contain_text('21.4 °C');expect(page.locator('#entity-control .room-measurements')).to_contain_text('Kitchen floor')
   else:
-   expect(page.locator('#measurement-open')).to_be_hidden();expect(page.locator('[data-page=devices]')).to_be_hidden()
+   expect(page.locator('#measurement-open')).to_be_hidden();expect(page.locator('[data-page=topology]')).to_be_hidden()
   assert not errors,errors
   page.close()
  browser.close()

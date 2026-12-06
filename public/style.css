@@ -309,7 +309,7 @@ main { max-width: 1440px; padding: clamp(10px, 2vw, 24px); }
 .global-header .actions { gap: 5px; }
 .global-header button, nav button { padding: 7px 10px; min-height: 40px; font-size: .82rem; }
 nav { padding: 6px 0; margin-bottom: 12px; gap: 5px; }
-#dashboard > h2, #devices > h2 { font-size: 1.1rem; margin: 8px 0; }
+#dashboard > h2 { font-size: 1.1rem; margin: 8px 0; }
 #dashboard > .muted { font-size: .8rem; margin: 4px 0; }
 #inventory > h2 { font-size: 1rem; margin: 12px 0 4px; }
 #inventory > p { font-size: .75rem; margin: 4px 0 8px; }
@@ -926,7 +926,6 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 #provider-dialog #hap-add-slot{margin-top:16px;padding-top:4px;}
 .topology-toolbar{gap:8px;}
 .topo-editor-heading{gap:12px;margin-bottom:16px;}
-#devices>.configuration-actions{margin-bottom:16px;}
 @media(max-width:720px){.topology-toolbar{gap:6px;}}
 @media(max-width:480px){.provider-card-actions{gap:12px;}.provider-card-actions small{flex-basis:100%;}}
 
@@ -989,3 +988,34 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 :root[data-theme=light]{--save-error:#a82432;--save-warning:#805400}
 .save-feedback[data-state=pending] .status-icon{animation:save-spin 1s linear infinite}
 @keyframes save-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.save-feedback[data-state=pending] .status-icon{animation:none}}
+
+/* Device Management: one inventory, shared compact device tiles, independent locations pane. */
+.device-management-heading{align-items:center;flex-wrap:wrap;margin-bottom:16px;}
+.device-management-heading h2{margin:0;}
+#topology .page-overview{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px;}
+#topology .overview-item{padding:10px 6px;}
+#device-overview-note{margin:0 0 8px;}
+#topology-status{margin:8px 0;}
+#device-browser-title{margin:0 0 12px;}
+#device-filters{margin:12px 0;gap:8px;}
+#device-filters input{flex:1 1 100%;width:100%;}
+#device-filters .device-filter-selects{display:flex;flex-wrap:wrap;gap:8px;width:100%;}
+#device-filters select{flex:1 1 175px;max-width:100%;width:auto;min-width:min(100%,175px);}
+#device-filters .device-filter-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;width:100%;}
+#device-filters button{flex:0 0 auto;}
+#device-list .device-provider-group{margin:12px 0;}
+.management-device-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;}
+.physical-layout.device-management-full{grid-template-columns:minmax(0,1fr);}
+.physical-layout.device-management-full .topology-locations{display:none;}
+.device-management-full .management-device-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));}
+#topology-location-editor{display:grid;gap:10px;}
+#topology-location-editor[hidden],#device-browser[hidden]{display:none;}
+#topology-location-editor>input,#topology-location-editor>select{width:100%;margin-bottom:5px;}
+#topology-location-editor .topo-editor-heading{flex-wrap:wrap;}
+#device-list .device-card,#topology-editor .device-card{padding:12px;gap:8px;}
+#topology-editor .device-primary-grid{padding:6px 0 0;margin-top:0;gap:8px;border-top:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,86px),1fr));}
+#topology-editor .device-primary-item{gap:2px;}
+#topology-editor .device-primary-item strong{font-size:1.04rem;}
+#topology-editor .device-card-status{padding-top:6px;border-top:0;}
+#topology-editor .device-card-status>span{padding:2px 6px;}
+@media(max-width:800px){#topology .page-overview{grid-template-columns:repeat(2,minmax(0,1fr));}.device-management-heading .topology-toolbar{flex-wrap:wrap;}.physical-layout .topology-panel{max-height:max(300px,var(--topology-height,65vh));}.management-device-grid{grid-template-columns:minmax(0,1fr);}}

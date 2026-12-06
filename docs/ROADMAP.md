@@ -62,4 +62,4 @@ CoCoS remains responsible for heating and ventilation execution. The WTW (parall
 
 - 0.5.45.x: physical-room demand API, room control, Shelly synchronization and room UI/save-feedback hotfixes.
 - 0.5.46: editable HTTP mappings, weather semantics and Homey P1 diagnostics/refresh; hardware validation pending.
-- 0.5.47 (planned): merge Devices and Topology into Device Management and simplify device tiles.
+- 0.5.47: unified Device Management, compact device tiles and provider-independent filtering; beta acceptance pending.

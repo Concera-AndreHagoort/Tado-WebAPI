@@ -41,10 +41,10 @@ with sync_playwright() as p:
   if width<500:page.locator('#mobile-menu').click()
   if role=='admin':
    expect(page.locator('#interface-mode')).to_be_visible();expect(page.locator('#interface-mode')).to_have_attribute('aria-label','User mode')
-   page.locator('[data-page=devices]').click();expect(page.locator('.device-card')).to_have_count(3)
-   for serial in ['IB1','BR1']:
-    card=page.locator('.device-card').filter(has=page.locator('.device-card-heading').get_by_text(serial,exact=True));expect(card.locator('.device-card-status > span')).to_have_count(1)
-   thermostat=page.locator('.device-card').filter(has=page.get_by_text('SU1',exact=True));expect(thermostat).to_contain_text('HAP: 2 bridges');expect(thermostat).not_to_contain_text('Bridge mismatch');thermostat.click();expect(page.locator('#entity-control')).to_contain_text('Recently observed: IB1');expect(page.locator('#entity-control')).to_contain_text('Recently observed: IB2');expect(page.locator('#entity-control')).to_contain_text('Last known: IB3');page.locator('#entity-close').click()
+   page.locator('[data-page=topology]').click();expect(page.locator('.device-card')).to_have_count(3)
+   for name in ['Internet Bridge','Extension Kit']:
+    card=page.locator('.device-card').filter(has=page.locator('.device-card-heading').get_by_text(name,exact=True));expect(card.locator('.device-card-status > span')).to_have_count(1)
+   thermostat=page.locator('.device-card').filter(has=page.get_by_text('Smart Thermostat',exact=True));expect(thermostat).not_to_contain_text('HAP:');expect(thermostat).not_to_contain_text('SU1');thermostat.click();expect(page.locator('#entity-control')).to_contain_text('Recently observed: IB1');expect(page.locator('#entity-control')).to_contain_text('Recently observed: IB2');expect(page.locator('#entity-control')).to_contain_text('Last known: IB3');page.locator('#entity-close').click()
    page.locator('#account-open').click();expect(page.locator('#account-admin')).to_be_visible();expect(page.locator('#account-users .account-user')).to_have_count(2)
    page.locator('#admin-current').fill('example-password-long');page.locator('#new-user-email').fill('viewer@example.test');page.locator('#new-user-password').fill('another-long-password');page.locator('#new-user-role').select_option('viewer');page.locator('#account-create button').click();expect(page.locator('#account-users .account-user')).to_have_count(3);assert page.locator('#admin-current').input_value()==''
    page.locator('#admin-current').fill('example-password-long');target=page.locator('.account-user').filter(has_text='operator@example.test');target.locator('select').select_option('viewer');target.locator('input[type=checkbox]').uncheck();target.get_by_role('button',name='Save changes').click();expect(page.locator('#account-message')).to_have_text('User updated');expect(page.locator('.account-user').filter(has_text='operator@example.test')).to_contain_text('Disabled')

@@ -29,28 +29,24 @@ with sync_playwright() as p:
         page.evaluate('''async devices=>{
             advanced=true;userRole='admin';sessionActive=true;authUI(true);applyMode();
             window.fixtureInventory={homes:[],cache_at:0,local_devices:devices};
+            rawRequest=async path=>({data:path==='/api/v1/rooms'?{rooms:[]}:path==='/api/v1/topology?layout=physical'?{nodes:[],links:[],devices:fixtureInventory.local_devices.map(d=>({...d,id:'serial:'+d.serial,assignments:[]}))}:[]});
             request=async path=>({data:path==='/api/v1/inventory'?fixtureInventory:{hidden_homes:[],providers:[]}});
-            await loadInventory();showPage('devices');
+            await loadInventory();showPage('topology');await loadTopology();
         }''',devices)
         expect(page.locator('#deployment-label')).to_be_visible();expect(page.locator('#deployment-label')).to_have_text('Production')
-        expect(page.locator('#device-list')).to_contain_text('Local HAP discovery')
         expect(page.locator('#device-list .device-provider-group')).to_have_count(2)
-        expect(page.locator('#device-list')).to_contain_text('10 accessories · read-only')
-        expect(page.locator('#device-list')).to_contain_text('1 accessories · read-only')
-        expect(page.locator('#device-list article.topology-row')).to_have_count(11)
-        expect(page.locator('#device-list').get_by_text('Recent local observation',exact=True)).to_have_count(11)
+        expect(page.locator('#device-list .device-card')).to_have_count(11)
         expect(page.locator('#device-list button.device-provider-toggle')).to_have_count(2)
         expect(page.locator('#device-list article button, #device-list article input')).to_have_count(0)
-        card=page.locator('#device-list article.topology-row').filter(has_text='SU-FIXTURE-01')
-        card.locator('summary').click()
-        expect(card).to_contain_text('ET0 · Not present in this snapshot')
-        expect(card).to_contain_text('ZOLDER · Recent observation')
+        expect(page.locator('#device-overview .overview-item').first).to_contain_text('11')
+        page.locator('#device-search').fill('SU-FIXTURE-01');card=page.locator('#device-list .device-card');expect(card).to_have_count(1);card.click()
+        popup=page.locator('#entity-dialog');expect(popup.locator('#entity-control')).to_contain_text('SU-FIXTURE-01');popup.get_by_text('Reporting bridges',exact=True).click();expect(popup).to_contain_text('ET0 · Not present in this snapshot');expect(popup).to_contain_text('ZOLDER · Recent observation');popup.get_by_role('button',name='Close popup').click();page.locator('#device-search').clear()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
         if os.environ.get('SCREENSHOT_DIR'):
             page.screenshot(path=str(Path(os.environ['SCREENSHOT_DIR'])/f'local-devices-{width}.png'),full_page=True)
-        await_refresh="""async()=>{fixtureInventory.local_devices=fixtureInventory.local_devices.slice(0,2);await loadInventory();}"""
-        page.evaluate(await_refresh);expect(page.locator('#device-list article.topology-row')).to_have_count(2)
-        page.evaluate('resetAuth()');expect(page.locator('#device-list article.topology-row')).to_have_count(0)
+        await_refresh="""async()=>{fixtureInventory.local_devices=fixtureInventory.local_devices.slice(0,2);await loadInventory();await loadTopology();}"""
+        page.evaluate(await_refresh);expect(page.locator('#device-list .device-card')).to_have_count(2)
+        page.evaluate('resetAuth()');expect(page.locator('#device-list .device-card')).to_have_count(0)
         assert not errors,errors
         print(f'HAP-only devices browser fixture passed: {width}px, 11 distinct accessories, per-bridge state, refresh and logout')
         page.close()

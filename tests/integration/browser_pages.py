@@ -26,7 +26,7 @@ with sync_playwright() as p:
    rawRequest=async(path,method='GET',body)=>({data:path==='/api/v1/providers/hap'?[]:{}});
    await tadoStatus();await loadInventory();showPage('dashboard');
   }''',theme)
-  for name in ['dashboard','devices','providers','audit','api']:
+  for name in ['dashboard','topology','providers','audit','api']:
    if width<500:page.locator('#mobile-menu').click()
    page.locator(f'#navigation [data-page={name}]').click()
    if name=='dashboard':
@@ -35,10 +35,10 @@ with sync_playwright() as p:
      expect(page.locator('#inventory .zone-tile').nth(idx).locator('.wave-active')).to_have_count(count)
     expect(page.locator('#inventory .zone-tile').nth(10).locator('.zone-demand-value')).to_have_text('—')
     expect(page.locator('#inventory .zone-tile').first.locator('.zone-demand-value')).to_have_text('100%')
-   if name=='devices':
+   if name=='topology':
     expect(page.locator('#device-list .device-card')).to_have_count(6)
     expect(page.locator('#device-list .device-card').first).to_contain_text('0 - Woonkamer')
-    expect(page.locator('#device-list .device-card').first).to_contain_text('Cloud: IB00000004');expect(page.locator('#device-list .device-card').first).to_contain_text('HAP: 1 bridge');expect(page.locator('#device-list .device-card').first).not_to_contain_text('Bridge mismatch');expect(page.locator('#device-list .device-card').filter(has_text='IB00000004').last.locator('.device-card-status > span')).to_have_count(1)
+    expect(page.locator('#device-list .device-card').first).not_to_contain_text('Cloud: IB00000004');expect(page.locator('#device-list .device-card').first).not_to_contain_text('HAP:');expect(page.locator('#device-list .device-card').filter(has_text='Internet Bridge').last.locator('.device-card-status > span')).to_have_count(1)
    if name=='providers':expect(page.locator('#provider-cards .provider-card')).to_have_count(2)
    if name=='audit':expect(page.locator('#audit-events .audit-card')).to_have_count(3)
    if name=='api':page.locator('#endpoint').select_option('/api/v1/zones');page.locator('#execute').click();expect(page.locator('#response')).to_contain_text('Woonkamer');assert page.evaluate("JSON.parse(document.getElementById('response').textContent).data.length===10")

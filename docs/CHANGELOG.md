@@ -1,3 +1,8 @@
+# v0.5.47-dev
+
+- Merge Devices and Topology into Device Management with provider-independent online/offline/low-battery/unassigned counts, explicit unknown status, measurement channels, combined search and type/provider/assignment/connectivity filters, persisted provider collapse and full-width view. Reuse the physical inventory, drag-and-drop assignments and shared device popup; open Room control directly from a selected room.
+- Compact device tiles retain model images, selected measurements, freshness, connectivity and low battery alerts. Technical identifiers, source paths and diagnostics move to the Overview. No changes to room demand, provider protocols, database schema or deployment settings.
+
 # v0.5.46-dev
 
 - HTTP provider Manage opens cached response mappings directly, with offline editing, explicit connection editing, typed weather readings (dew point and precipitation rate included), manual paths and transformation previews. Protect stored request secrets; preserve historical channels and invalidate retired interpretations. Expose configured role, active mapping and availability via the measurement-channel API.
