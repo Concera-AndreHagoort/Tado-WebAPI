@@ -9,11 +9,11 @@
   <link rel="manifest" href="./manifest.php"/>
   <link rel="icon" type="image/png" href="./icons/climate-192.png"/>
   <link rel="apple-touch-icon" href="./icons/climate-180.png"/>
-  <script src="./pwa.js?v=0.5.52-dev" defer></script>
+  <script src="./pwa.js?v=0.5.53-dev" defer></script>
   <title>
    Climate Gateway
   </title>
-  <link href="./style.css?v=0.5.52-dev" rel="stylesheet"/>
+  <link href="./style.css?v=0.5.53-dev" rel="stylesheet"/>
  </head>
  <body>
   <main>
@@ -26,6 +26,7 @@
       <span id="deployment-label">Climate management</span>
      </p>
     </div>
+    <button id="notification-open" type="button" aria-label="View notifications" hidden></button>
     <button id="mobile-menu" type="button" aria-label="Menu" aria-expanded="false">☰</button>
     <div class="actions">
      <button id="dashboard-refresh" class="primary" hidden>↻ Refresh</button>
@@ -39,7 +40,6 @@
       Sign out
      </button>
     </div>
-    <p id="sync-message" role="status" hidden></p>
    </header>
    <section class="panel" id="auth-form">
     <h2>Sign in</h2>
@@ -115,6 +115,7 @@
     <button data-page="providers">
      Providers
     </button>
+    <button data-page="notifications" type="button"><span id="notification-tab-icon" hidden></span>Notifications</button>
     <button data-page="audit" hidden>Audit</button>
     <button data-page="api">
      API Explorer
@@ -124,7 +125,6 @@
     <div class="room-dashboard-heading"><h2>Rooms</h2><div id="room-dashboard-actions" class="room-dashboard-actions"></div></div>
     <p id="room-status" class="muted" role="status"></p>
     <section id="rooms" hidden></section>
-    <div id="provider-warning" class="provider-health-warning" role="status" hidden></div><p id="inventory-sync" class="muted" role="status"></p>
 
    </section>
    <section hidden id="topology">
@@ -158,8 +158,8 @@
    <dialog id="topology-drop-dialog" aria-labelledby="topology-drop-title"><h2 id="topology-drop-title">Assign or move device</h2><div id="topology-drop-body"></div></dialog>
    <dialog id="entity-dialog" aria-labelledby="entity-title">
    <div class="entity-heading"><span id="entity-device-picture" hidden></span><h2 id="entity-title"></h2><button id="entity-close" type="button" aria-label="Close popup" title="Close">×</button></div>
-   <nav aria-label="Entity details" id="entity-tabs"><button data-detail="control">Control</button><button data-detail="graphs">Trend</button><button data-detail="metrics">Performance</button><button data-detail="configuration">Configuration</button><button data-detail="tile" hidden>Device tile</button><button data-detail="connections" hidden>Connections</button><button data-detail="topology" hidden>Topology</button><button data-detail="raw" hidden>Raw data</button><button data-detail="audit" hidden>Audit</button></nav>
-   <section id="entity-control"></section><section id="entity-room-config" hidden aria-label="Room configuration"></section><section id="entity-device-name" hidden aria-label="Device name"></section><section id="entity-topology" hidden aria-label="Linked topology"></section><section id="entity-connections" hidden aria-label="Device connections"></section><section id="entity-tile" hidden aria-label="Device tile configuration"></section><section id="entity-raw" hidden aria-label="Raw device data"></section>
+   <nav aria-label="Entity details" id="entity-tabs"><button data-detail="control">Control</button><button data-detail="graphs">Trend</button><button data-detail="metrics">Performance</button><button data-detail="configuration">Configuration</button><button data-detail="tile" hidden>Device tile</button><button data-detail="connections" hidden>Connections</button><button data-detail="topology" hidden>Topology</button><button data-detail="raw" hidden>Raw data</button><button data-detail="notifications" hidden><span id="device-notification-tab-icon" hidden></span>Notifications</button><button data-detail="audit" hidden>Audit</button></nav>
+   <section id="entity-control"></section><section id="entity-room-config" hidden aria-label="Room configuration"></section><section id="entity-device-name" hidden aria-label="Device name"></section><section id="entity-topology" hidden aria-label="Linked topology"></section><section id="entity-connections" hidden aria-label="Device connections"></section><section id="entity-tile" hidden aria-label="Device tile configuration"></section><section id="entity-raw" hidden aria-label="Raw device data"></section><section id="entity-notifications" hidden aria-label="Device notifications"></section>
    <section hidden id="performance">
     
     <div class="panel">
@@ -256,6 +256,12 @@
      </div><section id="home-settings" hidden><h4>Visible homes</h4><p class="muted">Select homes to display. Hidden homes are still monitored.</p><div id="home-options"></div><p id="home-message" role="status"></p></section>
     </section>
    </dialog>
+   <section hidden id="notifications">
+    <div class="page-heading"><h2>Notifications</h2><button id="notification-refresh" type="button">Refresh notifications</button></div>
+    <div class="notification-filters"><label>Severity<select id="notification-severity"><option value="">All severities</option><option value="critical">Critical</option><option value="error">Error</option><option value="warning">Warning</option><option value="info">Information</option></select></label><label>Source<select id="notification-source"><option value="">All sources</option><option value="provider">Providers</option><option value="device">Devices</option><option value="system">Climate Gateway</option></select></label><label>Status<select id="notification-status"><option value="active">Active</option><option value="resolved">Resolved</option><option value="">All notifications</option></select></label></div>
+    <div id="notification-summary" class="muted" role="status" aria-live="polite"></div>
+    <div id="notification-list" class="notification-list"></div>
+   </section>
    <section hidden id="audit"><div class="page-heading"><h2>Activity history</h2></div><div class="audit-filters"><label>Home<select id="audit-home"><option value="">All homes</option></select></label>
      <label>Period<select id="audit-period"><option value="0">All time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label>
      <label>Origin<select id="audit-origin"><option value="">All origins</option><option value="gateway_webapp">WebApp</option><option value="gateway_api">Gateway API</option><option value="external_provider">External provider</option><option value="unknown">Unknown</option></select></label>
@@ -353,10 +359,10 @@
     </form>
    </dialog>
    <footer>
-    Climate Gateway · v0.5.52-dev · <a href="./INSTALL.html" target="_blank" rel="noopener noreferrer">Installation manual</a>
+    Climate Gateway · v0.5.53-dev · <a href="./INSTALL.html" target="_blank" rel="noopener noreferrer">Installation manual</a>
    </footer>
   </main>
-  <script src="./app.js?v=0.5.52-dev">
+  <script src="./app.js?v=0.5.53-dev">
   </script>
  </body>
 </html>

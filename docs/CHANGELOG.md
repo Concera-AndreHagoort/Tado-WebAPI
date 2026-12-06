@@ -1,3 +1,9 @@
+# v0.5.53-dev
+
+- Device popup Notifications tab shows pending device issues and explicitly associated provider alerts. Offline, low battery and outdated measurements are deduplicated and updated on successful inventory reads. Outdated values use the existing warning palette, with age, source and reason on the value tooltip rather than visible age text.
+
+- Dedicated Notifications page in normal and advanced mode; move dashboard and header operational messages into severity-ranked notifications, with matching clickable header and tab icons. Provider health updates deduplicate and resolve on recovery; severity, source and status filters; bounded resolved history for the authenticated browser session. Keep form-specific feedback and beta safety notice. No schema change.
+
 # v0.5.52-dev
 
 - Separate cloud heating demand provider timestamps from successful per-zone observations, including unchanged values; retain strict freshness and invalid-data guards.

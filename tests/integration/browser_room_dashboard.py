@@ -23,7 +23,7 @@ with sync_playwright() as p:
         # Cross-floor drops must not alter ordering or assignment.
         rows=rooms.locator('.room-dashboard-edit-row');rows.filter(has_text='Bedroom').drag_to(rows.filter(has_text='Kitchen'))
         assert rows.locator('label span').all_text_contents()==['Living','Kitchen','Hall','Bedroom']
-        page.get_by_role('button',name='Save dashboard').click();expect(page.get_by_text('Dashboard preferences saved')).to_be_visible();assert shown()==['Bedroom']
+        page.get_by_role('button',name='Save dashboard').click();expect(page.locator('#notification-open')).to_be_visible();expect(page.get_by_text('Dashboard preferences saved')).not_to_be_visible();assert shown()==['Bedroom']
         heading.click();assert shown()==['Living','Kitchen','Bedroom']
         # Dashboard edit never filters the room list used by API/advanced controls.
         assert page.evaluate('roomList.length')==4

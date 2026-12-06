@@ -11,7 +11,7 @@ const calls = [], elements = {
     'entity-control': {dataset:{}, querySelector:()=>null, querySelectorAll:()=>[]}
 };
 let fail = false;
-const context = vm.createContext({
+const context = vm.createContext({resolveNotification:()=>{},setNotification:()=>{},
     $: id => elements[id], calls, elements,
     rawRequest: async (path,method) => {calls.push(method+' '+path); if(fail) throw Error('denied'); return {data:{status:'verified'}};},
     readMode: async()=>calls.push('preferences'), applyMode:()=>calls.push('mode'),

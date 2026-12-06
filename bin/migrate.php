@@ -215,7 +215,7 @@ try {
     }
     $columns=$db->query('SHOW COLUMNS FROM device_climate_samples')->fetchAll(PDO::FETCH_COLUMN);
     if(array_diff(['tenant_id','device_key','observed_at','sample_json'],$columns))throw new RuntimeException('Invalid device climate history schema');
-    echo "Required schema present for 0.5.52-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
+    echo "Required schema present for 0.5.53-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException

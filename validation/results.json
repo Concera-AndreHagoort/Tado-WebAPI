@@ -1,6 +1,6 @@
 {
   "summary": {
-    "pass": 172,
+    "pass": 173,
     "fail": 0,
     "skip": 3
   },
@@ -9,480 +9,480 @@
       "test": "PHP syntax bin/hap-monitor.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/bin/hap-monitor.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/bin/hap-monitor.php"
     },
     {
       "test": "PHP syntax bin/hap-reconcile.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/bin/hap-reconcile.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/bin/hap-reconcile.php"
     },
     {
       "test": "PHP syntax bin/migrate.php",
       "status": "pass",
-      "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/bin/migrate.php"
+      "seconds": 0.02,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/bin/migrate.php"
     },
     {
       "test": "PHP syntax bin/monitor.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/bin/monitor.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/bin/monitor.php"
     },
     {
       "test": "PHP syntax bin/setup.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/bin/setup.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/bin/setup.php"
     },
     {
       "test": "PHP syntax bin/tools/initialize-schema.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/bin/tools/initialize-schema.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/bin/tools/initialize-schema.php"
     },
     {
       "test": "PHP syntax bin/tools/reset-password.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/bin/tools/reset-password.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/bin/tools/reset-password.php"
     },
     {
       "test": "PHP syntax config.example.php",
       "status": "pass",
-      "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/config.example.php"
+      "seconds": 0.02,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/config.example.php"
     },
     {
       "test": "PHP syntax public/index.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/public/index.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/public/index.php"
     },
     {
       "test": "PHP syntax public/manifest.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/public/manifest.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/public/manifest.php"
     },
     {
       "test": "PHP syntax src/Accounts.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Accounts.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Accounts.php"
     },
     {
       "test": "PHP syntax src/Audit.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Audit.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Audit.php"
     },
     {
       "test": "PHP syntax src/BrowserSession.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/BrowserSession.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/BrowserSession.php"
     },
     {
       "test": "PHP syntax src/Control.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Control.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Control.php"
     },
     {
       "test": "PHP syntax src/Core.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Core.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Core.php"
     },
     {
       "test": "PHP syntax src/DeviceHistory.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/DeviceHistory.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/DeviceHistory.php"
     },
     {
       "test": "PHP syntax src/DeviceTiles.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/DeviceTiles.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/DeviceTiles.php"
     },
     {
       "test": "PHP syntax src/Environment.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Environment.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Environment.php"
     },
     {
       "test": "PHP syntax src/Forecast.php",
       "status": "pass",
-      "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Forecast.php"
+      "seconds": 0.02,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Forecast.php"
     },
     {
       "test": "PHP syntax src/Hap.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Hap.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Hap.php"
     },
     {
       "test": "PHP syntax src/HapConnections.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/HapConnections.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/HapConnections.php"
     },
     {
       "test": "PHP syntax src/HapInventory.php",
       "status": "pass",
-      "seconds": 0.03,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/HapInventory.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/HapInventory.php"
     },
     {
       "test": "PHP syntax src/HapProviders.php",
       "status": "pass",
-      "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/HapProviders.php"
+      "seconds": 0.02,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/HapProviders.php"
     },
     {
       "test": "PHP syntax src/HttpProvider.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/HttpProvider.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/HttpProvider.php"
     },
     {
       "test": "PHP syntax src/Inventory.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Inventory.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Inventory.php"
     },
     {
       "test": "PHP syntax src/LocalProviders.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/LocalProviders.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/LocalProviders.php"
     },
     {
       "test": "PHP syntax src/Measurements.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Measurements.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Measurements.php"
     },
     {
       "test": "PHP syntax src/MonitorRunner.php",
       "status": "pass",
-      "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/MonitorRunner.php"
+      "seconds": 0.02,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/MonitorRunner.php"
     },
     {
       "test": "PHP syntax src/Monitoring.php",
       "status": "pass",
-      "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Monitoring.php"
+      "seconds": 0.02,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Monitoring.php"
     },
     {
       "test": "PHP syntax src/Passkeys.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Passkeys.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Passkeys.php"
     },
     {
       "test": "PHP syntax src/Performance.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Performance.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Performance.php"
     },
     {
       "test": "PHP syntax src/PredictionHistory.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/PredictionHistory.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/PredictionHistory.php"
     },
     {
       "test": "PHP syntax src/PredictionSettings.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/PredictionSettings.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/PredictionSettings.php"
     },
     {
       "test": "PHP syntax src/ProviderConfig.php",
       "status": "pass",
-      "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/ProviderConfig.php"
+      "seconds": 0.02,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/ProviderConfig.php"
     },
     {
       "test": "PHP syntax src/ProviderHealth.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/ProviderHealth.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/ProviderHealth.php"
     },
     {
       "test": "PHP syntax src/ProviderSync.php",
       "status": "pass",
-      "seconds": 0.05,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/ProviderSync.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/ProviderSync.php"
     },
     {
       "test": "PHP syntax src/Regulation.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Regulation.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Regulation.php"
     },
     {
       "test": "PHP syntax src/Rooms.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Rooms.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Rooms.php"
     },
     {
       "test": "PHP syntax src/Tado.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Tado.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Tado.php"
     },
     {
       "test": "PHP syntax src/Tolerances.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Tolerances.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Tolerances.php"
     },
     {
       "test": "PHP syntax src/Topology.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/Topology.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/Topology.php"
     },
     {
       "test": "PHP syntax src/TopologyLayout.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/TopologyLayout.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/TopologyLayout.php"
     },
     {
       "test": "PHP syntax src/UserAccounts.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/src/UserAccounts.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/src/UserAccounts.php"
     },
     {
       "test": "PHP syntax tests/accounts.php",
       "status": "pass",
-      "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/accounts.php"
+      "seconds": 0.02,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/accounts.php"
     },
     {
       "test": "PHP syntax tests/audit.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/audit.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/audit.php"
     },
     {
       "test": "PHP syntax tests/config.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/config.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/config.php"
     },
     {
       "test": "PHP syntax tests/control.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/control.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/control.php"
     },
     {
       "test": "PHP syntax tests/device_history.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/device_history.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/device_history.php"
     },
     {
       "test": "PHP syntax tests/device_tiles.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/device_tiles.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/device_tiles.php"
     },
     {
       "test": "PHP syntax tests/discovery_resilience.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/discovery_resilience.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/discovery_resilience.php"
     },
     {
       "test": "PHP syntax tests/environment.php",
       "status": "pass",
-      "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/environment.php"
+      "seconds": 0.02,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/environment.php"
     },
     {
       "test": "PHP syntax tests/environment_receipt.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/environment_receipt.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/environment_receipt.php"
     },
     {
       "test": "PHP syntax tests/forecast.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/forecast.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/forecast.php"
     },
     {
       "test": "PHP syntax tests/hap_connections.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/hap_connections.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/hap_connections.php"
     },
     {
       "test": "PHP syntax tests/hap_inventory.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/hap_inventory.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/hap_inventory.php"
     },
     {
       "test": "PHP syntax tests/http_provider.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/http_provider.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/http_provider.php"
     },
     {
       "test": "PHP syntax tests/integration/accounts.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/integration/accounts.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/integration/accounts.php"
     },
     {
       "test": "PHP syntax tests/integration/audit.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/integration/audit.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/integration/audit.php"
     },
     {
       "test": "PHP syntax tests/integration/topology.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/integration/topology.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/integration/topology.php"
     },
     {
       "test": "PHP syntax tests/inventory.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/inventory.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/inventory.php"
     },
     {
       "test": "PHP syntax tests/local_discovery.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/local_discovery.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/local_discovery.php"
     },
     {
       "test": "PHP syntax tests/local_providers.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/local_providers.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/local_providers.php"
     },
     {
       "test": "PHP syntax tests/measurements.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/measurements.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/measurements.php"
     },
     {
       "test": "PHP syntax tests/monitor_runner.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/monitor_runner.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/monitor_runner.php"
     },
     {
       "test": "PHP syntax tests/monitoring.php",
       "status": "pass",
-      "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/monitoring.php"
+      "seconds": 0.02,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/monitoring.php"
     },
     {
       "test": "PHP syntax tests/performance.php",
       "status": "pass",
-      "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/performance.php"
+      "seconds": 0.02,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/performance.php"
     },
     {
       "test": "PHP syntax tests/prediction_settings.php",
       "status": "pass",
-      "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/prediction_settings.php"
+      "seconds": 0.02,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/prediction_settings.php"
     },
     {
       "test": "PHP syntax tests/provider_health.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/provider_health.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/provider_health.php"
     },
     {
       "test": "PHP syntax tests/provider_pause.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/provider_pause.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/provider_pause.php"
     },
     {
       "test": "PHP syntax tests/provider_removal.php",
       "status": "pass",
-      "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/provider_removal.php"
+      "seconds": 0.02,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/provider_removal.php"
     },
     {
       "test": "PHP syntax tests/provider_sync.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/provider_sync.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/provider_sync.php"
     },
     {
       "test": "PHP syntax tests/regulation.php",
       "status": "pass",
-      "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/regulation.php"
+      "seconds": 0.02,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/regulation.php"
     },
     {
       "test": "PHP syntax tests/rooms.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/rooms.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/rooms.php"
     },
     {
       "test": "PHP syntax tests/session.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/session.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/session.php"
     },
     {
       "test": "PHP syntax tests/simulator.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/simulator.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/simulator.php"
     },
     {
       "test": "PHP syntax tests/tolerances.php",
       "status": "pass",
-      "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/tolerances.php"
+      "seconds": 0.02,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/tolerances.php"
     },
     {
       "test": "PHP syntax tests/topology.php",
       "status": "pass",
-      "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/topology.php"
+      "seconds": 0.01,
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/topology.php"
     },
     {
       "test": "PHP syntax tests/topology_layout.php",
       "status": "pass",
       "seconds": 0.02,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/topology_layout.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/topology_layout.php"
     },
     {
       "test": "PHP syntax tests/user_accounts.php",
       "status": "pass",
       "seconds": 0.01,
-      "output": "No syntax errors detected in /tmp/climate-build-mtwdkd44/source/application/tests/user_accounts.php"
+      "output": "No syntax errors detected in /tmp/climate-build-trhc9lyg/source/application/tests/user_accounts.php"
     },
     {
       "test": "PHP unit accounts.php",
       "status": "pass",
-      "seconds": 0.01,
+      "seconds": 0.02,
       "output": "Multi-account inventory unit tests passed\nProvider membership tests passed"
     },
     {
@@ -500,13 +500,13 @@
     {
       "test": "PHP unit control.php",
       "status": "pass",
-      "seconds": 0.02,
+      "seconds": 0.01,
       "output": "Control tests passed\nPublic zone command tests passed\nTenth-degree setpoint tests passed"
     },
     {
       "test": "PHP unit device_history.php",
       "status": "pass",
-      "seconds": 0.03,
+      "seconds": 0.04,
       "output": "Device history provenance, diagnostic demand, TIR and uptime passed"
     },
     {
@@ -518,19 +518,19 @@
     {
       "test": "PHP unit discovery_resilience.php",
       "status": "pass",
-      "seconds": 0.02,
+      "seconds": 0.01,
       "output": "Cloud discovery replacement and account isolation tests passed."
     },
     {
       "test": "PHP unit environment.php",
       "status": "pass",
-      "seconds": 0.03,
+      "seconds": 0.02,
       "output": "Environment routing, cookies, state, named locks and beta control tests passed"
     },
     {
       "test": "PHP unit environment_receipt.php",
       "status": "pass",
-      "seconds": 0.2,
+      "seconds": 0.19,
       "output": "Installed-release receipt and explicit configuration guards passed"
     },
     {
@@ -554,7 +554,7 @@
     {
       "test": "PHP unit http_provider.php",
       "status": "pass",
-      "seconds": 0.08,
+      "seconds": 0.07,
       "output": "Generic HTTP parser, measurement, forecast and destination policy tests passed\nWeather typing and stable mapping identity passed"
     },
     {
@@ -572,7 +572,7 @@
     {
       "test": "PHP unit local_providers.php",
       "status": "pass",
-      "seconds": 0.02,
+      "seconds": 0.05,
       "output": "Local providers: DSMR CRC, tariff/phase units, source timestamps, gas type, Shelly invalid readings, identity and LAN validation passed\nP1 framing, fragmented CRC, and explicit legacy version checks passed"
     },
     {
@@ -590,13 +590,13 @@
     {
       "test": "PHP unit monitoring.php",
       "status": "pass",
-      "seconds": 0.02,
+      "seconds": 0.01,
       "output": "Monitoring tests passed\nUnchanged temperature classification tests passed\nRetained temperature KPI tests passed"
     },
     {
       "test": "PHP unit performance.php",
       "status": "pass",
-      "seconds": 0.02,
+      "seconds": 0.01,
       "output": "Performance tests passed\nTrend tests passed\nHeating demand trend tests passed"
     },
     {
@@ -620,7 +620,7 @@
     {
       "test": "PHP unit provider_removal.php",
       "status": "pass",
-      "seconds": 0.02,
+      "seconds": 0.01,
       "output": "Provider removal policy: 12 cases passed"
     },
     {
@@ -632,13 +632,13 @@
     {
       "test": "PHP unit regulation.php",
       "status": "pass",
-      "seconds": 0.02,
+      "seconds": 0.01,
       "output": "Regulation tests passed"
     },
     {
       "test": "PHP unit rooms.php",
       "status": "pass",
-      "seconds": 0.03,
+      "seconds": 0.05,
       "output": "Physical room source selection, safety, demand, synchronization targets and reporting passed\nPhase 3 room enablement, demand strategies and correction passed"
     },
     {
@@ -704,13 +704,13 @@
     {
       "test": "JS fixture frontend_refresh.js",
       "status": "pass",
-      "seconds": 0.07,
+      "seconds": 0.05,
       "output": "Trend audit marker, range, visibility and permission tests passed\nProvider home visibility tests passed\nEditable thermostat and tenth-degree button tests passed (synthetic DOM)\nBrowser request policy tests passed\nFrontend refresh tests passed (synthetic API and DOM)"
     },
     {
       "test": "JS fixture local_discovery.js",
       "status": "pass",
-      "seconds": 0.06,
+      "seconds": 0.05,
       "output": "Local discovery display, per-source status and topology audit descriptions passed"
     },
     {
@@ -722,7 +722,7 @@
     {
       "test": "JS fixture pwa_policy.js",
       "status": "pass",
-      "seconds": 0.07,
+      "seconds": 0.06,
       "output": "PWA manifest, icon, network-only worker and install UI diagnostics fixtures passed"
     },
     {
@@ -782,7 +782,7 @@
     {
       "test": "Python syntax application/services/p1/service.py",
       "status": "pass",
-      "seconds": 0.01,
+      "seconds": 0.0,
       "output": ""
     },
     {
@@ -806,7 +806,7 @@
     {
       "test": "Python syntax application/tests/integration/browser_audit.py",
       "status": "pass",
-      "seconds": 0.01,
+      "seconds": 0.0,
       "output": ""
     },
     {
@@ -876,6 +876,12 @@
       "output": ""
     },
     {
+      "test": "Python syntax application/tests/integration/browser_notifications.py",
+      "status": "pass",
+      "seconds": 0.0,
+      "output": ""
+    },
+    {
       "test": "Python syntax application/tests/integration/browser_pages.py",
       "status": "pass",
       "seconds": 0.0,
@@ -914,7 +920,7 @@
     {
       "test": "Python syntax application/tests/integration/browser_topology.py",
       "status": "pass",
-      "seconds": 0.05,
+      "seconds": 0.06,
       "output": ""
     },
     {
@@ -956,7 +962,7 @@
     {
       "test": "Python syntax deployment/deploy.py",
       "status": "pass",
-      "seconds": 0.03,
+      "seconds": 0.02,
       "output": ""
     },
     {
@@ -992,44 +998,44 @@
     {
       "test": "Local integration hap_environment.py",
       "status": "pass",
-      "seconds": 1.05,
+      "seconds": 1.04,
       "output": "HAP process environment and socket isolation tests passed"
     },
     {
       "test": "Local integration hap_pairing_management.py",
       "status": "pass",
-      "seconds": 1.12,
+      "seconds": 0.98,
       "output": "HAP pairing management fixtures passed: independent public keys, approval, last-admin warning, acknowledgement, failure preservation, selective removal"
     },
     {
       "test": "Local integration p1_polling.py",
       "status": "pass",
-      "seconds": 7.19,
-      "output": "delayed-fragment passed 3.68 seconds\nsecond-poll passed 0.17 seconds\npeer-close passed 0.02 seconds\ndeadline passed 1.02 seconds\nping-only passed 1.03 seconds\nbad-crc passed 0.03 seconds\nincomplete passed 0.02 seconds\ninvalid-then-valid passed 0.17 seconds\nbinary passed 0.02 seconds"
+      "seconds": 7.14,
+      "output": "delayed-fragment passed 3.68 seconds\nsecond-poll passed 0.18 seconds\npeer-close passed 0.02 seconds\ndeadline passed 1.07 seconds\nping-only passed 1.02 seconds\nbad-crc passed 0.03 seconds\nincomplete passed 0.02 seconds\ninvalid-then-valid passed 0.17 seconds\nbinary passed 0.02 seconds"
     },
     {
       "test": "Local integration p1_service.py",
       "status": "pass",
-      "seconds": 3.16,
+      "seconds": 3.26,
       "output": "Persistent WebSocket, fragmented stream and shared ownership passed"
     },
     {
       "test": "Deployment suite",
       "status": "pass",
-      "seconds": 1.38,
-      "output": "test_atomic_link_changes_only_pointer (test_deploy.DeploymentTests.test_atomic_link_changes_only_pointer) ... ok\ntest_atomic_link_refuses_real_directory (test_deploy.DeploymentTests.test_atomic_link_refuses_real_directory) ... ok\ntest_distinct_pool_paths_and_environment (test_deploy.DeploymentTests.test_distinct_pool_paths_and_environment) ... ok\ntest_drain_timeout_happens_without_ddl (test_deploy.DeploymentTests.test_drain_timeout_happens_without_ddl) ... ok\ntest_exact_active_package_is_idempotent (test_deploy.DeploymentTests.test_exact_active_package_is_idempotent) ... ok\ntest_existing_database_ddl_prevents_automatic_route_downgrade (test_deploy.DeploymentTests.test_existing_database_ddl_prevents_automatic_route_downgrade) ... ok\ntest_existing_schema_check_does_not_invoke_upgrade_or_mark_ddl (test_deploy.DeploymentTests.test_existing_schema_check_does_not_invoke_upgrade_or_mark_ddl) ... ok\ntest_fastcgi_probe_reads_framed_response (test_deploy.DeploymentTests.test_fastcgi_probe_reads_framed_response) ... ok\ntest_gate_is_verified_before_stopping_and_draining (test_deploy.DeploymentTests.test_gate_is_verified_before_stopping_and_draining) ... ok\ntest_gate_scope_preserves_other_environment (test_deploy.DeploymentTests.test_gate_scope_preserves_other_environment) ... ok\ntest_healthy_shared_runtime_reused_without_modification (test_deploy.DeploymentTests.test_healthy_shared_runtime_reused_without_modification) ... ok\ntest_http_checks_route_identity (test_deploy.DeploymentTests.test_http_checks_route_identity) ... ok\ntest_inactive_at_preflight_writer_is_stopped_after_its_timer (test_deploy.DeploymentTests.test_inactive_at_preflight_writer_is_stopped_after_its_timer) ... ok\ntest_invalid_admin_email_rejected_before_loading_database_config (test_deploy.DeploymentTests.test_invalid_admin_email_rejected_before_loading_database_config) ... skipped 'Set CLIMATE_TEST_PHP to test PHP config helpers'\ntest_legacy_initial_split_retains_cloud_schedule_policy (test_deploy.DeploymentTests.test_legacy_initial_split_retains_cloud_schedule_policy) ... ok\ntest_missing_runtime_provisioned_in_target_only (test_deploy.DeploymentTests.test_missing_runtime_provisioned_in_target_only) ... ok\ntest_new_production_db_does_not_block_safe_old_route_restore (test_deploy.DeploymentTests.test_new_production_db_does_not_block_safe_old_route_restore) ... ok\ntest_ordinary_upgrade_enables_target_monitoring_without_flag (test_deploy.DeploymentTests.test_ordinary_upgrade_enables_target_monitoring_without_flag) ... ok\ntest_package_migration_sequence_and_target (test_deploy.DeploymentTests.test_package_migration_sequence_and_target) ... ok\ntest_patch_only_matching_vhost_and_preserve_tls (test_deploy.DeploymentTests.test_patch_only_matching_vhost_and_preserve_tls) ... ok\ntest_php_config_helpers_disable_control_without_outputting_secrets (test_deploy.DeploymentTests.test_php_config_helpers_disable_control_without_outputting_secrets) ... skipped 'Set CLIMATE_TEST_PHP to test PHP config helpers'\ntest_process_privilege_cannot_be_confused_with_schema_grant (test_deploy.DeploymentTests.test_process_privilege_cannot_be_confused_with_schema_grant) ... ok\ntest_recognized_forward_migration_marks_existing_database (test_deploy.DeploymentTests.test_recognized_forward_migration_marks_existing_database) ... ok\ntest_reject_ambiguous_proxy_or_beta_alias (test_deploy.DeploymentTests.test_reject_ambiguous_proxy_or_beta_alias) ... ok\ntest_restore_before_ddl_restores_exact_vhost_bytes (test_deploy.DeploymentTests.test_restore_before_ddl_restores_exact_vhost_bytes) ... ok\ntest_runtime_install_failure_keeps_existing_runtime_and_pairing (test_deploy.DeploymentTests.test_runtime_install_failure_keeps_existing_runtime_and_pairing) ... ok\ntest_same_version_different_digest_or_inactive_release_is_refused (test_deploy.DeploymentTests.test_same_version_different_digest_or_inactive_release_is_refused) ... ok\ntest_same_version_healthy_repair_never_restarts_or_reloads (test_deploy.DeploymentTests.test_same_version_healthy_repair_never_restarts_or_reloads) ... ok\ntest_same_version_repair_creates_missing_units_and_starts_failed_services (test_deploy.DeploymentTests.test_same_version_repair_creates_missing_units_and_starts_failed_services) ... ok\ntest_same_version_socket_failure_restarts_only_target_hap_once (test_deploy.DeploymentTests.test_same_version_socket_failure_restarts_only_target_hap_once) ... ok\ntest_units_do_not_share_hap_state_or_socket (test_deploy.DeploymentTests.test_units_do_not_share_hap_state_or_socket) ... ok\ntest_version_downgrade_order (test_deploy.DeploymentTests.test_version_downgrade_order) ... ok\ntest_account_scope_exact_and_fail_closed (test_fresh.FreshTests.test_account_scope_exact_and_fail_closed) ... ok\ntest_account_sql_rejects_injection (test_fresh.FreshTests.test_account_sql_rejects_injection) ... ok\ntest_activation_consumes_reset_before_success (test_fresh.FreshTests.test_activation_consumes_reset_before_success) ... ok\ntest_apply_failure_keeps_maintenance_and_stops_writers (test_fresh.FreshTests.test_apply_failure_keeps_maintenance_and_stops_writers) ... ok\ntest_apply_orders_gate_stop_erase_create_activate_and_no_backup (test_fresh.FreshTests.test_apply_orders_gate_stop_erase_create_activate_and_no_backup) ... ok\ntest_completed_one_time_reset_refuses_repeat (test_fresh.FreshTests.test_completed_one_time_reset_refuses_repeat) ... ok\ntest_cron_detection_ignores_comments (test_fresh.FreshTests.test_cron_detection_ignores_comments) ... ok\ntest_database_deletion_is_exact_and_after_drain (test_fresh.FreshTests.test_database_deletion_is_exact_and_after_drain) ... ok\ntest_deletion_does_not_follow_links_inside_tree (test_fresh.FreshTests.test_deletion_does_not_follow_links_inside_tree) ... ok\ntest_deletion_rejects_nested_mount (test_fresh.FreshTests.test_deletion_rejects_nested_mount) ... ok\ntest_deletion_rejects_root_and_symlink_ancestors (test_fresh.FreshTests.test_deletion_rejects_root_and_symlink_ancestors) ... ok\ntest_existing_grants_conflict_refuses_before_mutation (test_fresh.FreshTests.test_existing_grants_conflict_refuses_before_mutation) ... ok\ntest_future_upgrade_accepts_recorded_new_beta_database (test_fresh.FreshTests.test_future_upgrade_accepts_recorded_new_beta_database) ... ok\ntest_future_upgrade_preserves_reset_guard_and_other_environment (test_fresh.FreshTests.test_future_upgrade_preserves_reset_guard_and_other_environment) ... ok\ntest_lock_accounts_before_killing_and_draining (test_fresh.FreshTests.test_lock_accounts_before_killing_and_draining) ... ok\ntest_mysql_grant_wildcards_are_not_treated_as_literal_underscores (test_fresh.FreshTests.test_mysql_grant_wildcards_are_not_treated_as_literal_underscores) ... ok\ntest_partial_or_legacy_record_allows_explicit_reset (test_fresh.FreshTests.test_partial_or_legacy_record_allows_explicit_reset) ... ok\ntest_plan_main_never_calls_apply (test_fresh.FreshTests.test_plan_main_never_calls_apply) ... ok\ntest_retry_uses_raw_grants_for_previously_created_accounts (test_fresh.FreshTests.test_retry_uses_raw_grants_for_previously_created_accounts) ... ok\ntest_running_old_service_stops_reset (test_fresh.FreshTests.test_running_old_service_stops_reset) ... ok\ntest_stop_timers_before_services_and_clear_failed (test_fresh.FreshTests.test_stop_timers_before_services_and_clear_failed) ... ok\ntest_unknown_namespace_units_refuse_even_disabled (test_fresh.FreshTests.test_unknown_namespace_units_refuse_even_disabled) ... ok\ntest_computed_or_ambiguous_identity_refused (test_fresh.StaticConfigTests.test_computed_or_ambiguous_identity_refused) ... ok\ntest_literal_var_export_array_accepted (test_fresh.StaticConfigTests.test_literal_var_export_array_accepted) ... ok\ntest_static_identity_never_executes_old_php (test_fresh.StaticConfigTests.test_static_identity_never_executes_old_php) ... ok\n\n----------------------------------------------------------------------\nRan 57 tests in 0.360s\n\nOK (skipped=2)"
+      "seconds": 1.49,
+      "output": "test_atomic_link_changes_only_pointer (test_deploy.DeploymentTests.test_atomic_link_changes_only_pointer) ... ok\ntest_atomic_link_refuses_real_directory (test_deploy.DeploymentTests.test_atomic_link_refuses_real_directory) ... ok\ntest_distinct_pool_paths_and_environment (test_deploy.DeploymentTests.test_distinct_pool_paths_and_environment) ... ok\ntest_drain_timeout_happens_without_ddl (test_deploy.DeploymentTests.test_drain_timeout_happens_without_ddl) ... ok\ntest_exact_active_package_is_idempotent (test_deploy.DeploymentTests.test_exact_active_package_is_idempotent) ... ok\ntest_existing_database_ddl_prevents_automatic_route_downgrade (test_deploy.DeploymentTests.test_existing_database_ddl_prevents_automatic_route_downgrade) ... ok\ntest_existing_schema_check_does_not_invoke_upgrade_or_mark_ddl (test_deploy.DeploymentTests.test_existing_schema_check_does_not_invoke_upgrade_or_mark_ddl) ... ok\ntest_fastcgi_probe_reads_framed_response (test_deploy.DeploymentTests.test_fastcgi_probe_reads_framed_response) ... ok\ntest_gate_is_verified_before_stopping_and_draining (test_deploy.DeploymentTests.test_gate_is_verified_before_stopping_and_draining) ... ok\ntest_gate_scope_preserves_other_environment (test_deploy.DeploymentTests.test_gate_scope_preserves_other_environment) ... ok\ntest_healthy_shared_runtime_reused_without_modification (test_deploy.DeploymentTests.test_healthy_shared_runtime_reused_without_modification) ... ok\ntest_http_checks_route_identity (test_deploy.DeploymentTests.test_http_checks_route_identity) ... ok\ntest_inactive_at_preflight_writer_is_stopped_after_its_timer (test_deploy.DeploymentTests.test_inactive_at_preflight_writer_is_stopped_after_its_timer) ... ok\ntest_invalid_admin_email_rejected_before_loading_database_config (test_deploy.DeploymentTests.test_invalid_admin_email_rejected_before_loading_database_config) ... skipped 'Set CLIMATE_TEST_PHP to test PHP config helpers'\ntest_legacy_initial_split_retains_cloud_schedule_policy (test_deploy.DeploymentTests.test_legacy_initial_split_retains_cloud_schedule_policy) ... ok\ntest_missing_runtime_provisioned_in_target_only (test_deploy.DeploymentTests.test_missing_runtime_provisioned_in_target_only) ... ok\ntest_new_production_db_does_not_block_safe_old_route_restore (test_deploy.DeploymentTests.test_new_production_db_does_not_block_safe_old_route_restore) ... ok\ntest_ordinary_upgrade_enables_target_monitoring_without_flag (test_deploy.DeploymentTests.test_ordinary_upgrade_enables_target_monitoring_without_flag) ... ok\ntest_package_migration_sequence_and_target (test_deploy.DeploymentTests.test_package_migration_sequence_and_target) ... ok\ntest_patch_only_matching_vhost_and_preserve_tls (test_deploy.DeploymentTests.test_patch_only_matching_vhost_and_preserve_tls) ... ok\ntest_php_config_helpers_disable_control_without_outputting_secrets (test_deploy.DeploymentTests.test_php_config_helpers_disable_control_without_outputting_secrets) ... skipped 'Set CLIMATE_TEST_PHP to test PHP config helpers'\ntest_process_privilege_cannot_be_confused_with_schema_grant (test_deploy.DeploymentTests.test_process_privilege_cannot_be_confused_with_schema_grant) ... ok\ntest_recognized_forward_migration_marks_existing_database (test_deploy.DeploymentTests.test_recognized_forward_migration_marks_existing_database) ... ok\ntest_reject_ambiguous_proxy_or_beta_alias (test_deploy.DeploymentTests.test_reject_ambiguous_proxy_or_beta_alias) ... ok\ntest_restore_before_ddl_restores_exact_vhost_bytes (test_deploy.DeploymentTests.test_restore_before_ddl_restores_exact_vhost_bytes) ... ok\ntest_runtime_install_failure_keeps_existing_runtime_and_pairing (test_deploy.DeploymentTests.test_runtime_install_failure_keeps_existing_runtime_and_pairing) ... ok\ntest_same_version_different_digest_or_inactive_release_is_refused (test_deploy.DeploymentTests.test_same_version_different_digest_or_inactive_release_is_refused) ... ok\ntest_same_version_healthy_repair_never_restarts_or_reloads (test_deploy.DeploymentTests.test_same_version_healthy_repair_never_restarts_or_reloads) ... ok\ntest_same_version_repair_creates_missing_units_and_starts_failed_services (test_deploy.DeploymentTests.test_same_version_repair_creates_missing_units_and_starts_failed_services) ... ok\ntest_same_version_socket_failure_restarts_only_target_hap_once (test_deploy.DeploymentTests.test_same_version_socket_failure_restarts_only_target_hap_once) ... ok\ntest_units_do_not_share_hap_state_or_socket (test_deploy.DeploymentTests.test_units_do_not_share_hap_state_or_socket) ... ok\ntest_version_downgrade_order (test_deploy.DeploymentTests.test_version_downgrade_order) ... ok\ntest_account_scope_exact_and_fail_closed (test_fresh.FreshTests.test_account_scope_exact_and_fail_closed) ... ok\ntest_account_sql_rejects_injection (test_fresh.FreshTests.test_account_sql_rejects_injection) ... ok\ntest_activation_consumes_reset_before_success (test_fresh.FreshTests.test_activation_consumes_reset_before_success) ... ok\ntest_apply_failure_keeps_maintenance_and_stops_writers (test_fresh.FreshTests.test_apply_failure_keeps_maintenance_and_stops_writers) ... ok\ntest_apply_orders_gate_stop_erase_create_activate_and_no_backup (test_fresh.FreshTests.test_apply_orders_gate_stop_erase_create_activate_and_no_backup) ... ok\ntest_completed_one_time_reset_refuses_repeat (test_fresh.FreshTests.test_completed_one_time_reset_refuses_repeat) ... ok\ntest_cron_detection_ignores_comments (test_fresh.FreshTests.test_cron_detection_ignores_comments) ... ok\ntest_database_deletion_is_exact_and_after_drain (test_fresh.FreshTests.test_database_deletion_is_exact_and_after_drain) ... ok\ntest_deletion_does_not_follow_links_inside_tree (test_fresh.FreshTests.test_deletion_does_not_follow_links_inside_tree) ... ok\ntest_deletion_rejects_nested_mount (test_fresh.FreshTests.test_deletion_rejects_nested_mount) ... ok\ntest_deletion_rejects_root_and_symlink_ancestors (test_fresh.FreshTests.test_deletion_rejects_root_and_symlink_ancestors) ... ok\ntest_existing_grants_conflict_refuses_before_mutation (test_fresh.FreshTests.test_existing_grants_conflict_refuses_before_mutation) ... ok\ntest_future_upgrade_accepts_recorded_new_beta_database (test_fresh.FreshTests.test_future_upgrade_accepts_recorded_new_beta_database) ... ok\ntest_future_upgrade_preserves_reset_guard_and_other_environment (test_fresh.FreshTests.test_future_upgrade_preserves_reset_guard_and_other_environment) ... ok\ntest_lock_accounts_before_killing_and_draining (test_fresh.FreshTests.test_lock_accounts_before_killing_and_draining) ... ok\ntest_mysql_grant_wildcards_are_not_treated_as_literal_underscores (test_fresh.FreshTests.test_mysql_grant_wildcards_are_not_treated_as_literal_underscores) ... ok\ntest_partial_or_legacy_record_allows_explicit_reset (test_fresh.FreshTests.test_partial_or_legacy_record_allows_explicit_reset) ... ok\ntest_plan_main_never_calls_apply (test_fresh.FreshTests.test_plan_main_never_calls_apply) ... ok\ntest_retry_uses_raw_grants_for_previously_created_accounts (test_fresh.FreshTests.test_retry_uses_raw_grants_for_previously_created_accounts) ... ok\ntest_running_old_service_stops_reset (test_fresh.FreshTests.test_running_old_service_stops_reset) ... ok\ntest_stop_timers_before_services_and_clear_failed (test_fresh.FreshTests.test_stop_timers_before_services_and_clear_failed) ... ok\ntest_unknown_namespace_units_refuse_even_disabled (test_fresh.FreshTests.test_unknown_namespace_units_refuse_even_disabled) ... ok\ntest_computed_or_ambiguous_identity_refused (test_fresh.StaticConfigTests.test_computed_or_ambiguous_identity_refused) ... ok\ntest_literal_var_export_array_accepted (test_fresh.StaticConfigTests.test_literal_var_export_array_accepted) ... ok\ntest_static_identity_never_executes_old_php (test_fresh.StaticConfigTests.test_static_identity_never_executes_old_php) ... ok\n\n----------------------------------------------------------------------\nRan 57 tests in 0.363s\n\nOK (skipped=2)"
     },
     {
       "test": "Launcher suite",
       "status": "pass",
-      "seconds": 1.07,
-      "output": "Verified climate-gateway-v0.5.30-dev.zip (c18cb73ffc8d)\nVerified climate-gateway-v0.5.30-dev.zip (c18cb73ffc8d)\ntest_archive_folder_never_selected (test_launcher.ReleaseTests.test_archive_folder_never_selected) ... ok\ntest_automatic_upgrade_cannot_reset (test_launcher.ReleaseTests.test_automatic_upgrade_cannot_reset) ... ok\ntest_complete_package (test_launcher.ReleaseTests.test_complete_package) ... ok\ntest_duplicate_member_refused (test_launcher.ReleaseTests.test_duplicate_member_refused) ... ok\ntest_final_version_sorts_after_development (test_launcher.ReleaseTests.test_final_version_sorts_after_development) ... ok\ntest_fresh_check_verifies_one_dual_target_package_without_hook (test_launcher.ReleaseTests.test_fresh_check_verifies_one_dual_target_package_without_hook) ... ok\ntest_fresh_defaults_to_plan_and_explicit_apply_is_required (test_launcher.ReleaseTests.test_fresh_defaults_to_plan_and_explicit_apply_is_required) ... ok\ntest_fresh_does_not_read_previous_settings (test_launcher.ReleaseTests.test_fresh_does_not_read_previous_settings) ... ok\ntest_fresh_flags_cannot_accompany_legacy_initialization (test_launcher.ReleaseTests.test_fresh_flags_cannot_accompany_legacy_initialization) ... ok\ntest_fresh_protocol_is_required (test_launcher.ReleaseTests.test_fresh_protocol_is_required) ... ok\ntest_fresh_requires_explicit_version (test_launcher.ReleaseTests.test_fresh_requires_explicit_version) ... ok\ntest_fresh_uses_no_shell_interpolation_for_administrator_email (test_launcher.ReleaseTests.test_fresh_uses_no_shell_interpolation_for_administrator_email) ... ok\ntest_future_beta_auto_and_production_upgrades_use_preserving_hook (test_launcher.ReleaseTests.test_future_beta_auto_and_production_upgrades_use_preserving_hook) ... ok\ntest_hotfix_versions (test_launcher.ReleaseTests.test_hotfix_versions) ... ok\ntest_initial_split_uses_separate_packages (test_launcher.ReleaseTests.test_initial_split_uses_separate_packages) ... ok\ntest_launcher_bytes_are_pinned (test_launcher.ReleaseTests.test_launcher_bytes_are_pinned) ... ok\ntest_manifest_version_must_match (test_launcher.ReleaseTests.test_manifest_version_must_match) ... ok\ntest_old_preservation_bundle_cannot_be_fresh_started (test_launcher.ReleaseTests.test_old_preservation_bundle_cannot_be_fresh_started) ... ok\ntest_other_user_write_refused (test_launcher.ReleaseTests.test_other_user_write_refused) ... ok\ntest_preparation_archive_refused (test_launcher.ReleaseTests.test_preparation_archive_refused) ... ok\ntest_symlink_input_refused (test_launcher.ReleaseTests.test_symlink_input_refused) ... ok\ntest_symlink_member_refused (test_launcher.ReleaseTests.test_symlink_member_refused) ... ok\ntest_tampering_refused (test_launcher.ReleaseTests.test_tampering_refused) ... ok\ntest_unsafe_member_refused (test_launcher.ReleaseTests.test_unsafe_member_refused) ... ok\ntest_verified_copy_unaffected_by_later_replacement (test_launcher.ReleaseTests.test_verified_copy_unaffected_by_later_replacement) ... ok\ntest_wrong_target_refused (test_launcher.ReleaseTests.test_wrong_target_refused) ... ok\ntest_opt_in_and_skip (test_publication.PublicationTests.test_opt_in_and_skip) ... ok\ntest_staging_preserves_license_and_never_copies_runtime (test_publication.PublicationTests.test_staging_preserves_license_and_never_copies_runtime) ... ok\ntest_workflow_publication (test_publication.PublicationTests.test_workflow_publication) ... ok\n\n----------------------------------------------------------------------\nRan 29 tests in 0.087s\n\nOK"
+      "seconds": 1.13,
+      "output": "Verified climate-gateway-v0.5.30-dev.zip (70b9187249ce)\nVerified climate-gateway-v0.5.30-dev.zip (70b9187249ce)\ntest_archive_folder_never_selected (test_launcher.ReleaseTests.test_archive_folder_never_selected) ... ok\ntest_automatic_upgrade_cannot_reset (test_launcher.ReleaseTests.test_automatic_upgrade_cannot_reset) ... ok\ntest_complete_package (test_launcher.ReleaseTests.test_complete_package) ... ok\ntest_duplicate_member_refused (test_launcher.ReleaseTests.test_duplicate_member_refused) ... ok\ntest_final_version_sorts_after_development (test_launcher.ReleaseTests.test_final_version_sorts_after_development) ... ok\ntest_fresh_check_verifies_one_dual_target_package_without_hook (test_launcher.ReleaseTests.test_fresh_check_verifies_one_dual_target_package_without_hook) ... ok\ntest_fresh_defaults_to_plan_and_explicit_apply_is_required (test_launcher.ReleaseTests.test_fresh_defaults_to_plan_and_explicit_apply_is_required) ... ok\ntest_fresh_does_not_read_previous_settings (test_launcher.ReleaseTests.test_fresh_does_not_read_previous_settings) ... ok\ntest_fresh_flags_cannot_accompany_legacy_initialization (test_launcher.ReleaseTests.test_fresh_flags_cannot_accompany_legacy_initialization) ... ok\ntest_fresh_protocol_is_required (test_launcher.ReleaseTests.test_fresh_protocol_is_required) ... ok\ntest_fresh_requires_explicit_version (test_launcher.ReleaseTests.test_fresh_requires_explicit_version) ... ok\ntest_fresh_uses_no_shell_interpolation_for_administrator_email (test_launcher.ReleaseTests.test_fresh_uses_no_shell_interpolation_for_administrator_email) ... ok\ntest_future_beta_auto_and_production_upgrades_use_preserving_hook (test_launcher.ReleaseTests.test_future_beta_auto_and_production_upgrades_use_preserving_hook) ... ok\ntest_hotfix_versions (test_launcher.ReleaseTests.test_hotfix_versions) ... ok\ntest_initial_split_uses_separate_packages (test_launcher.ReleaseTests.test_initial_split_uses_separate_packages) ... ok\ntest_launcher_bytes_are_pinned (test_launcher.ReleaseTests.test_launcher_bytes_are_pinned) ... ok\ntest_manifest_version_must_match (test_launcher.ReleaseTests.test_manifest_version_must_match) ... ok\ntest_old_preservation_bundle_cannot_be_fresh_started (test_launcher.ReleaseTests.test_old_preservation_bundle_cannot_be_fresh_started) ... ok\ntest_other_user_write_refused (test_launcher.ReleaseTests.test_other_user_write_refused) ... ok\ntest_preparation_archive_refused (test_launcher.ReleaseTests.test_preparation_archive_refused) ... ok\ntest_symlink_input_refused (test_launcher.ReleaseTests.test_symlink_input_refused) ... ok\ntest_symlink_member_refused (test_launcher.ReleaseTests.test_symlink_member_refused) ... ok\ntest_tampering_refused (test_launcher.ReleaseTests.test_tampering_refused) ... ok\ntest_unsafe_member_refused (test_launcher.ReleaseTests.test_unsafe_member_refused) ... ok\ntest_verified_copy_unaffected_by_later_replacement (test_launcher.ReleaseTests.test_verified_copy_unaffected_by_later_replacement) ... ok\ntest_wrong_target_refused (test_launcher.ReleaseTests.test_wrong_target_refused) ... ok\ntest_opt_in_and_skip (test_publication.PublicationTests.test_opt_in_and_skip) ... ok\ntest_staging_preserves_license_and_never_copies_runtime (test_publication.PublicationTests.test_staging_preserves_license_and_never_copies_runtime) ... ok\ntest_workflow_publication (test_publication.PublicationTests.test_workflow_publication) ... ok\n\n----------------------------------------------------------------------\nRan 29 tests in 0.095s\n\nOK"
     },
     {
       "test": "Release workflow suite",
       "status": "pass",
-      "seconds": 0.97,
-      "output": "test_archive_shape_and_reproducibility (__main__.WorkflowTests.test_archive_shape_and_reproducibility) ... ok\ntest_flat_source_and_runtime_exclusion (__main__.WorkflowTests.test_flat_source_and_runtime_exclusion) ... ok\ntest_hotfix_version (__main__.WorkflowTests.test_hotfix_version) ... ok\ntest_missing_changelog_or_migration_rejected (__main__.WorkflowTests.test_missing_changelog_or_migration_rejected) ... ok\ntest_reject_sensitive_nested_files_and_symlinks (__main__.WorkflowTests.test_reject_sensitive_nested_files_and_symlinks) ... ok\ntest_version_and_schema (__main__.WorkflowTests.test_version_and_schema) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.033s\n\nOK"
+      "seconds": 1.0,
+      "output": "test_archive_shape_and_reproducibility (__main__.WorkflowTests.test_archive_shape_and_reproducibility) ... ok\ntest_flat_source_and_runtime_exclusion (__main__.WorkflowTests.test_flat_source_and_runtime_exclusion) ... ok\ntest_hotfix_version (__main__.WorkflowTests.test_hotfix_version) ... ok\ntest_missing_changelog_or_migration_rejected (__main__.WorkflowTests.test_missing_changelog_or_migration_rejected) ... ok\ntest_reject_sensitive_nested_files_and_symlinks (__main__.WorkflowTests.test_reject_sensitive_nested_files_and_symlinks) ... ok\ntest_version_and_schema (__main__.WorkflowTests.test_version_and_schema) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.034s\n\nOK"
     },
     {
       "test": "Environment HTTP integration",
@@ -1050,10 +1056,10 @@
       "output": "Require explicit beta acceptance on the target server"
     },
     {
-      "test": "Browser browser_device_tiles",
+      "test": "Browser browser_notifications",
       "status": "pass",
-      "seconds": 5.58,
-      "output": "dark 1280 device readings, zero, daily data, model image, consistent popup, ordering and persistence request passed\nlight 1280 device readings, zero, daily data, model image, consistent popup, ordering and persistence request passed\ndark 390 device readings, zero, daily data, model image, consistent popup, ordering and persistence request passed"
+      "seconds": 5.17,
+      "output": "dark 1280 notifications, matching severity icons, recovery, filters, mobile and session isolation passed\nlight 1280 notifications, matching severity icons, recovery, filters, mobile and session isolation passed\ndark 390 notifications, matching severity icons, recovery, filters, mobile and session isolation passed"
     }
   ]
 }

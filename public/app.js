@@ -28,15 +28,17 @@ const expandedProviders = new Set();
 let hapAccounts = new Map(), hapHealth = new Map();
 let providerAccount = '', homePreferences = [], homeProviders = [], homeSaving = false, providerSequence = 0, homeLabels = new Map();
 let writeRefresh = Promise.resolve(), pendingWrites = 0, inventorySequence = 0;
+const notificationRecords=new Map();let notificationRefreshBusy=false,notificationSequence=0;
+const notificationLevels={info:1,warning:2,error:3,critical:4};
 /** Update authenticated navigation and controls. */
 function authUI(connected) { $('tado').hidden = !connected; $('navigation').hidden = !connected; if (!connected) {
-    for (const p of ['dashboard', 'providers', 'api', 'audit', 'topology'])
+    for (const p of ['dashboard', 'providers', 'api', 'audit', 'topology', 'notifications'])
         $(p).hidden = true;
 }
-else if (['dashboard', 'providers', 'api', 'audit', 'topology'].every(p => $(p).hidden))
-    showPage('dashboard'); $('auth-form').hidden = connected; $('disconnect').hidden = !connected; $('account-open').hidden = !connected; $('dashboard-refresh').hidden = !connected; $('sync-message').hidden = !connected; }
+else if (['dashboard', 'providers', 'api', 'audit', 'topology', 'notifications'].every(p => $(p).hidden))
+    showPage('dashboard'); $('auth-form').hidden = connected; $('disconnect').hidden = !connected; $('account-open').hidden = !connected; $('dashboard-refresh').hidden = !connected; if(!connected)$('notification-open').hidden=true;else renderNotifications(); }
 /** Clear in-memory credentials and rendered account data. */
-function resetAuth() { roomListSequence++;roomList=[];hapLinkTarget=null;if(activeAppDialog)activeAppDialog(null); dashboardPreferenceKey=null; dashboardCollapsed.clear();roomGroupPrefs={};roomDashboardPrefs={hidden:[],order:{}};roomDashboardDraft=null;roomDashboardMessage='';devicePreferenceKey=null;deviceCollapsed.clear();deviceHomes=[];deviceLocals=[];deviceTilePrefs={};$('device-search').value='';$('device-type-filter').value='all'; clearTopology(); closeMeasurements(); clearAccountDialog(); $('login-password').value=''; providerStatuses.clear(); expandedProviders.clear(); hapAccounts.clear(); hapHealth.clear(); pageHomes=[]; for(const id of ['provider-cards','device-overview']) $(id).replaceChildren(); $('provider-cards').dataset.signature=''; $('audit-home').replaceChildren(new Option('All homes','')); delete $('audit-home').dataset.signature; $('provider-feedback').textContent=''; $('provider-warning').replaceChildren(); $('provider-warning').hidden=true; if ($('provider-dialog').open) $('provider-dialog').close(); providerMode='manage'; providerAccount=''; homePreferences=[]; homeProviders=[]; homeSaving=false; providerSequence++; homeLabels.clear(); $('home-options').dataset.signature=''; $('home-options').replaceChildren(); $('provider-account').replaceChildren(); $('provider-name').value=''; $('home-message').textContent=''; $('home-settings').hidden=true; closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('sync-message').textContent = ''; $('inventory-sync').textContent = ''; $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren();$('room-dashboard-actions').replaceChildren(); $('device-list').replaceChildren(); $('audit-events').replaceChildren(); $('audit-more').hidden = true; $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
+function resetAuth() { roomListSequence++;roomList=[];hapLinkTarget=null;if(activeAppDialog)activeAppDialog(null); dashboardPreferenceKey=null; dashboardCollapsed.clear();roomGroupPrefs={};roomDashboardPrefs={hidden:[],order:{}};roomDashboardDraft=null;roomDashboardMessage='';devicePreferenceKey=null;deviceCollapsed.clear();deviceHomes=[];deviceLocals=[];deviceTilePrefs={};$('device-search').value='';$('device-type-filter').value='all'; clearTopology(); closeMeasurements(); clearAccountDialog(); $('login-password').value=''; providerStatuses.clear(); expandedProviders.clear(); hapAccounts.clear(); hapHealth.clear(); pageHomes=[]; for(const id of ['provider-cards','device-overview']) $(id).replaceChildren(); $('provider-cards').dataset.signature=''; $('audit-home').replaceChildren(new Option('All homes','')); delete $('audit-home').dataset.signature; $('provider-feedback').textContent=''; resetNotifications(); if ($('provider-dialog').open) $('provider-dialog').close(); providerMode='manage'; providerAccount=''; homePreferences=[]; homeProviders=[]; homeSaving=false; providerSequence++; homeLabels.clear(); $('home-options').dataset.signature=''; $('home-options').replaceChildren(); $('provider-account').replaceChildren(); $('provider-name').value=''; $('home-message').textContent=''; $('home-settings').hidden=true; closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren();$('room-dashboard-actions').replaceChildren(); $('device-list').replaceChildren(); $('audit-events').replaceChildren(); $('audit-more').hidden = true; $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
 /** Read and remove API key from the browser URL. */
 function urlKey() { const url = new URL(window.location.href); const fragment = new URLSearchParams(url.hash.slice(1)); const present = fragment.has('api_key') || url.searchParams.has('api_key'); if (!present)
     return null; const value = fragment.get('api_key') ?? url.searchParams.get('api_key'); fragment.delete('api_key'); url.searchParams.delete('api_key'); url.hash = fragment.toString(); history.replaceState(null, '', url.pathname + url.search + url.hash); return value; }
@@ -76,7 +78,7 @@ async function request(path, method = 'GET', body) {
             try {
                 await refreshLocalData(path, result.data, body, current);
             } catch (error) {
-                if (current === generation) $('sync-message').textContent = 'Saved; refresh failed: ' + error.message;
+                if (current === generation) setNotification('save-refresh','error','system','Saved; refresh failed',error.message);
             }
         };
         writeRefresh = writeRefresh.then(refresh, refresh);
@@ -107,7 +109,7 @@ async function refreshLocalData(path, data, body, current) {
         else if (detailTab === 'audit') await loadAudit(true);
     }
     if (valid() && !$('audit').hidden) await loadAudit(false);
-    if (valid() && updated) $('sync-message').textContent = 'Updated: ' + new Date().toLocaleString();
+    if (valid() && updated) {resolveNotification('save-refresh');setNotification('save-updated','info','system','Changes saved','Application data updated successfully.');}
 }
 /** Create a DOM element using safe text content. */
 function node(tag, text, cls) { const e = document.createElement(tag); e.textContent = text; if (cls)
@@ -159,11 +161,11 @@ catch (e) {
 function providerPath(action, account = providerAccount) {
     return '/api/v1/tado/' + (action === 'force' ? 'refresh?force=true&' : action + '?') + 'account_id=' + encodeURIComponent(account || '1');
 }
-async function tadoStatus() { const current = generation, sequence = ++providerSequence; try {
+async function tadoStatus() { const current = generation, sequence = ++providerSequence;let healthReceived=false; try {
     const {data:preferences}=await request('/api/v1/user/homes');
     if (current !== generation || sequence !== providerSequence) return;
     homePreferences=preferences.hidden_homes;
-    homeProviders=preferences.providers || []; renderProviderWarning();
+    if(Array.isArray(preferences.providers)){healthReceived=true;homeProviders=preferences.providers;resolveNotification('health-unavailable',true);renderProviderWarning();}
     const accounts=homeProviders.filter(a=>userRole==='admin' || a.connected);
     $('provider-admin').hidden=userRole!=='admin';$('provider-add-open').hidden=userRole!=='admin';$('provider-details').hidden=userRole!=='admin';
     const select=$('provider-account');
@@ -203,8 +205,10 @@ async function tadoStatus() { const current = generation, sequence = ++providerS
     $('tado-disconnect').hidden = !d.connected && !d.authorization_pending;
 }
 catch (e) {
-    if (current === generation && sequence === providerSequence)
+    if (current === generation && sequence === providerSequence) {
         $('tado-status').textContent = e.message;
+        if(!healthReceived)setNotification('health-unavailable','warning','system','Provider status unavailable',e.message);
+    }
 } }
 let busy = false, providerMode = 'manage', hapLinkTarget=null;
 $('provider-account').onchange=()=>{ if (busy || homeSaving) { $('provider-account').value=providerAccount; return; } providerAccount=$('provider-account').value; renderHomeOptions(); $('home-message').textContent=''; $('tado-link').hidden=true; $('tado-message').textContent=''; $('tado-data').textContent=''; tadoStatus(); };
@@ -302,15 +306,15 @@ for (const [method, path] of [['GET', 'status'], ['GET', 'discover'], ['POST', '
     $('endpoint').append(o);
 }
 /** Switch the visible application page. */
-function showPage(page) { if ((!advanced && page !== 'dashboard') || (page === 'audit' && !canAudit())) page = 'dashboard'; for (const p of ['dashboard', 'providers', 'api', 'audit', 'topology'])
+function showPage(page) { if ((!advanced && !['dashboard','notifications'].includes(page)) || (page === 'audit' && !canAudit())) page = 'dashboard'; for (const p of ['dashboard', 'providers', 'api', 'audit', 'topology', 'notifications'])
     $(p).hidden = p !== page; for (const b of document.querySelectorAll('[data-page]')) {
     if (b.dataset.page === page)
         b.setAttribute('aria-current', 'page');
     else
         b.removeAttribute('aria-current');
-} if(page==='topology'){sizeTopology();} }
+} if(page==='topology'){sizeTopology();} if(page==='notifications')renderNotifications(); }
 for (const b of document.querySelectorAll('[data-page]'))
-    b.onclick = () => { showPage(b.dataset.page); if (b.dataset.page === 'performance') loadSavedTolerance(true); if (b.dataset.page === 'providers') tadoStatus(); if (b.dataset.page === 'topology') {renderTopologyPanel();loadTopology();loadInventory();} if (b.dataset.page==='dashboard') loadInventory(); if (b.dataset.page === 'audit' && canAudit()) loadAudit(false); };
+    b.onclick = () => { showPage(b.dataset.page); if (b.dataset.page === 'performance') loadSavedTolerance(true); if (b.dataset.page === 'providers') tadoStatus(); if(b.dataset.page==='notifications')void refreshNotificationHealth(); if (b.dataset.page === 'topology') {renderTopologyPanel();loadTopology();loadInventory();} if (b.dataset.page==='dashboard') loadInventory(); if (b.dataset.page === 'audit' && canAudit()) loadAudit(false); };
 /** Restore a non-sensitive display preference, falling back to the OS theme. */
 function initializeTheme() {
     let preference;
@@ -478,6 +482,8 @@ function icon(name, label) {
         chart: 'M3 3v18h18 M6 15l5-5 4 3 6-7',
         layers: 'M12 3 2 9l10 6 10-6-10-6 M2 13l10 6 10-6 M2 17l10 6 10-6',
         warning: 'M12 3 2 21h20Z M12 9v5 M12 17h.01',
+        error:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M8 8l8 8 M16 8l-8 8',
+        critical:'M8 2h8l6 6v8l-6 6H8l-6-6V8Z M12 7v7 M12 17h.01',
         info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M12 11v6 M12 7h.01',
         unknown: 'M9 8a3 3 0 1 1 5 2c-2 1-2 2-2 4 M12 19h.01'
     };
@@ -711,28 +717,29 @@ function renderThermostat(panel, zone) {
 /** Load tenant inventory from the local cache; never trigger cloud discovery. */
 async function loadInventory(refreshPopup = false, command = null) {
     const current = generation, sequence = ++inventorySequence;
-    if(!$('dashboard').hidden||popupRoom)void loadRoomList();
+    if(!$('dashboard').hidden||!$('notifications').hidden||popupRoom)void loadRoomList();
     try {
         const [{data},{data:preferences}] = await Promise.all([request('/api/v1/inventory'),request('/api/v1/user/homes')]);
         if (current !== generation || sequence !== inventorySequence) return false;
-        const sync = $('inventory-sync');
-        if (sync) {
-            const activeHomes=data.homes.filter(h=>h.provider_enabled!==false && !preferences.hidden_homes.includes(h.id)); const activeAt=activeHomes.length?Math.min(...activeHomes.map(h=>h.cache_at||0)):0; const age=activeAt?Math.max(0,Math.floor(Date.now()/1000-activeAt)):null;
-            sync.textContent = !activeHomes.length ? '' : age === null ? 'No provider data received yet' : age > 180 ? 'Data may be out of date · Last provider sync: ' + new Date(activeAt*1000).toLocaleString() : ''; 
-        }
+        resolveNotification('inventory-unavailable');
+        const activeHomes=data.homes.filter(h=>h.provider_enabled!==false && !preferences.hidden_homes.includes(h.id));
+        const activeAt=activeHomes.length?Math.min(...activeHomes.map(h=>h.cache_at||0)):0;
+        if(activeHomes.length&&(!activeAt||Date.now()/1000-activeAt>180)){
+            setNotification('inventory-age','warning','system','Provider inventory may be outdated',activeAt?'Last provider synchronization: '+new Date(activeAt*1000).toLocaleString():'No provider data received yet');
+        }else resolveNotification('inventory-age');
         homePreferences=preferences.hidden_homes;
         homeLabels=new Map(data.homes.map(h=>[h.id,h.name]));
-        homeProviders=preferences.providers || []; renderProviderWarning();
+        if(Array.isArray(preferences.providers)){homeProviders=preferences.providers;resolveNotification('health-unavailable',true);renderProviderWarning();}
         renderHomeOptions();
         pageHomes=data.homes;deviceTilePrefs=data.device_tile_preferences||{}; renderProviderCards(); updateAuditHomes();
         const visibleHomes=data.homes.filter(h=>!homePreferences.includes(h.id));
         if(popupDevice&&$('entity-dialog').open&&detailTab==='control'){const d=(data.local_devices||[]).find(x=>x.serial===popupDevice.serial);if(d&&$('entity-control').dataset.snapshot!==JSON.stringify(d))renderEntityControl('device',d);}
         updatePerformanceEntities(visibleHomes);
-        deviceHomes=visibleHomes;deviceLocals=data.local_devices||[];if(!topologyDrag&&!document.activeElement?.closest('#device-list'))renderDeviceGroups();
+        deviceHomes=visibleHomes;deviceLocals=data.local_devices||[];refreshDeviceNotifications();if(!topologyDrag&&!document.activeElement?.closest('#device-list'))renderDeviceGroups();
         refreshOpenEntity(visibleHomes, refreshPopup, command);
         return true;
     } catch (error) {
-        if (current === generation && sequence === inventorySequence) { $('sync-message').textContent = 'Inventory unavailable: ' + error.message; $('inventory-sync').textContent='Inventory request failed; displayed counts may be outdated.'; }
+        if (current === generation && sequence === inventorySequence) { setNotification('inventory-unavailable','error','system','Inventory unavailable',error.message+' · Displayed data may be outdated.'); }
         return false;
     }
 }
@@ -845,12 +852,101 @@ function renderProviderHealth(root,health,connected=true) {
     if(health.next_refresh_at)panel.append(node('small',(health.retry_is_monitoring_only?'Next automatic retry: ':'Next eligible refresh: ')+new Date(health.next_refresh_at*1000).toLocaleString()));
     root.append(panel);
 }
-function renderProviderWarning() {
-    const root=$('provider-warning'); if(!root)return;
-    const unhealthy=homeProviders.filter(a=>a.enabled!==false && a.connected && a.health && !['operational','disabled'].includes(a.health.status));
-    root.hidden=!unhealthy.length;root.replaceChildren();
-    if(unhealthy.length){root.append(node('strong','Provider attention required'));for(const a of unhealthy)root.append(node('p',a.name+': '+providerHealthLabel(a.health.status)+' — '+(a.health.reason||'')));}
+/** Notifications are derived from authorized health snapshots and local application events.
+ * Resolved history is bounded to this authenticated browser session; never persisted in browser storage.
+ */
+function notificationLabel(severity){return ({info:'Information',warning:'Warning',error:'Error',critical:'Critical'})[severity];}
+function setNotification(id,severity,source,title,message,options={}){
+    if(!notificationLevels[severity])return;
+    const old=notificationRecords.get(id),now=Date.now();
+    const same=old?.active&&old.severity===severity&&old.title===title&&old.message===String(message||'');
+    const at=Number.isFinite(options.at)&&options.at>0&&options.at*1000<=now?options.at*1000:now;
+    notificationRecords.set(id,{id,severity,source,title,message:String(message||''),providerId:options.providerId??null,deviceKey:options.deviceKey??null,active:true,firstAt:old?.active?old.firstAt:at,lastAt:same?old.lastAt:at,resolvedAt:null});
+    pruneNotifications();if(!options.defer)renderNotifications();
 }
+function resolveNotification(id,defer=false){const n=notificationRecords.get(id);if(!n?.active)return;n.active=false;n.resolvedAt=Date.now();pruneNotifications();if(!defer)renderNotifications();}
+function pruneNotifications(){const resolved=[...notificationRecords.values()].filter(n=>!n.active).sort((a,b)=>a.resolvedAt-b.resolvedAt);while(resolved.length>200)notificationRecords.delete(resolved.shift().id);}
+function resetNotifications(){notificationSequence++;notificationRefreshBusy=false;notificationRecords.clear();$('notification-list').replaceChildren();delete $('notification-list').dataset.signature;$('notification-summary').textContent='';for(const [id,value] of [['notification-severity',''],['notification-source',''],['notification-status','active']])$(id).value=value;renderNotifications();}
+function renderProviderWarning(){
+    // Use stable provider identifiers, not display names. Explicitly paused accounts are not incidents.
+    const current=new Set();
+    for(const a of homeProviders){if(!a.connected||a.enabled===false||!a.health||['operational','disabled','disconnected'].includes(a.health.status))continue;
+        const id='provider:'+String(a.id);current.add(id);
+        const severity=({authorization_failed:'error',refresh_failed:'warning',incomplete_inventory:'warning',stale:'warning',monitoring_paused:'warning',budget_exhausted:'warning',rate_limited:'warning',unknown:'warning'})[a.health.status]||'warning';
+        setNotification(id,severity,'provider',a.name,providerHealthLabel(a.health.status)+(a.health.reason?' — '+a.health.reason:''),{providerId:String(a.id),at:a.health.last_failure_at,defer:true});
+    }
+    for(const n of notificationRecords.values())if(n.source==='provider'&&n.active&&!current.has(n.id)){
+        const a=homeProviders.find(a=>String(a.id)===n.providerId);
+        // Missing health is not proof of recovery. Explicit removal/disable or operational state resolves.
+        if(!a||!a.connected||a.enabled===false||['operational','disabled','disconnected'].includes(a.health?.status))resolveNotification(n.id,true);
+    }
+    renderNotifications();
+}
+function notificationIcon(severity){const i=icon(severity,notificationLabel(severity));i.classList.add('notification-symbol');i.dataset.severity=severity;return i;}
+function notificationDeviceProviders(d,home){
+    const ids=new Set();const add=id=>{if(id!==null&&id!==undefined&&String(id)!=='')ids.add(String(id));};
+    add(home?.account_id);add(d.provider_account_id);for(const source of d.hap_sources||[])add(source.account_id);
+    if(home&&d.serial)for(const a of homeProviders)if(a.cloud_bridge_serial===d.serial&&String(a.cloud_account_id)===String(home.account_id))add(a.id);
+    return ids;
+}
+function refreshDeviceNotifications(){
+    const current=new Set(),seen=new Set();
+    for(const {d:device,home:h} of [...pageHomes.flatMap(home=>(home.devices||[]).map(d=>({d,home}))),...deviceLocals.map(d=>({d,home:null}))]){
+        const {d,home,key}=tileContext(device,h);if(!d.serial||(!home&&!d.provider_account_id&&!d.hap_sources?.[0]?.account_id)||seen.has(key))continue;seen.add(key);
+        const providers=notificationDeviceProviders(d,home);
+        if(home?.provider_enabled===false||d.provider_enabled===false||[...providers].some(id=>homeProviders.some(a=>String(a.id)===id&&a.enabled===false)))continue;
+        const title=d.name||deviceTypeName(d),add=(kind,severity,message)=>{const id='device:'+key+':'+kind;current.add(id);setNotification(id,severity,'device',title,message,{deviceKey:key,defer:true});};
+        if(deviceConnectivity(d)==='Offline')add('offline','error','Device is offline. Current measurements may be unavailable.');
+        if(lowBattery(d))add('battery',['CRITICAL','VERY_LOW'].includes(String(d.battery).toUpperCase())?'error':'warning','Battery status: '+d.battery+'.');
+        const stale=tileMeasurements(d,home).filter(m=>m.stale&&!technicalTileKeys.has(m.key)&&m.key!=='battery');
+        if(stale.length)add('measurements','warning','Outdated measurements: '+[...new Set(stale.map(m=>m.name))].join(', ')+'. Check the measurement tooltip for the timestamp and source.');
+    }
+    for(const n of notificationRecords.values())if(n.source==='device'&&n.active&&!current.has(n.id)&&seen.has(n.deviceKey))resolveNotification(n.id,true);
+    renderNotifications();
+}
+function renderDeviceNotifications(){
+    const panel=$('entity-notifications');if(!panel||!popupDevice||!$('entity-dialog').open)return;
+    const ref=popupDevice,home=pageHomes.find(h=>String(h.id)===String(ref.homeId));
+    const actual=home?.devices?.find(d=>d.serial===ref.serial)||deviceLocals.find(d=>d.serial===ref.serial&&String(d.provider_account_id)===String(ref.device?.provider_account_id))||ref.device;
+    const context=tileContext(actual,home),ids=notificationDeviceProviders(context.d,context.home);
+    const active=[...notificationRecords.values()].filter(n=>n.active&&((n.source==='device'&&n.deviceKey===context.key)||(n.source==='provider'&&ids.has(n.providerId)))).sort((a,b)=>notificationLevels[b.severity]-notificationLevels[a.severity]||b.lastAt-a.lastAt);
+    const indicator=$('device-notification-tab-icon');indicator.replaceChildren();indicator.hidden=!active.length;if(active.length)indicator.append(notificationIcon(active[0].severity));
+    if(detailTab!=='notifications')return;
+    const signature=JSON.stringify([context.key,active]);if(panel.dataset.signature===signature)return;panel.dataset.signature=signature;panel.replaceChildren(node('h3','Pending notifications'));
+    if(!active.length){panel.append(node('p','No pending notifications for this device.','muted'));return;}
+    const list=node('div','','notification-list');for(const n of active){const card=node('article','','notification-card'),body=node('div','','notification-body'),title=node('div','','notification-title');card.dataset.severity=n.severity;card.dataset.notification=n.id;title.append(node('strong',n.title),node('small',notificationLabel(n.severity),'notification-severity-label'));body.append(title,node('p',n.message),node('small',(n.source==='provider'?'Related provider':'Device')+' · '+new Date(n.firstAt).toLocaleString(),'muted'));card.append(notificationIcon(n.severity),body);list.append(card);}panel.append(list);
+}
+function renderNotifications(){
+    const header=$('notification-open'),tab=$('notification-tab-icon'),list=$('notification-list');if(!header||!tab||!list)return;
+    const bothUnavailable=notificationRecords.get('rooms-unavailable')?.active&&notificationRecords.get('inventory-unavailable')?.active;
+    if(bothUnavailable)setNotification('core-data-unavailable','critical','system','Climate data unavailable','Both room and inventory requests failed. Live climate data cannot be verified.',{defer:true});else resolveNotification('core-data-unavailable',true);
+    const records=[...notificationRecords.values()],active=records.filter(n=>n.active).sort((a,b)=>notificationLevels[b.severity]-notificationLevels[a.severity]||b.lastAt-a.lastAt),highest=active[0]?.severity;
+    header.hidden=!sessionActive||!highest;tab.hidden=!highest;header.replaceChildren();tab.replaceChildren();if(!highest){header.title='';header.setAttribute('aria-label','View notifications');tab.title='';}
+    if(highest){const label=notificationLabel(highest)+' · '+active.length+' active notification'+(active.length===1?'':'s');header.append(notificationIcon(highest));tab.append(notificationIcon(highest));header.title=label+' · View notifications';header.setAttribute('aria-label','View notifications: '+label);tab.title=label;}
+    renderDeviceNotifications();
+    if($('notifications').hidden)return;
+    const severity=$('notification-severity').value,source=$('notification-source').value,status=$('notification-status').value;
+    const selected=records.filter(n=>(!severity||n.severity===severity)&&(!source||n.source===source)&&(!status||(status==='active')===n.active)).sort((a,b)=>Number(b.active)-Number(a.active)||notificationLevels[b.severity]-notificationLevels[a.severity]||b.lastAt-a.lastAt);
+    $('notification-summary').textContent=active.length+' active · '+(records.length-active.length)+' resolved this session';
+    // Avoid destroying focused notification actions on unchanged polls.
+    const signature=JSON.stringify([selected,advanced,userRole]);if(list.dataset.signature===signature)return;list.dataset.signature=signature;list.replaceChildren();
+    if(!selected.length){list.append(node('p',!active.length&&status==='active'&&!severity&&!source?'No active notifications.':'No notifications match these filters.','muted'));return;}
+    for(const n of selected){const card=node('article','','notification-card');card.dataset.severity=n.severity;card.dataset.notification=n.id;const body=node('div','','notification-body'),title=node('div','','notification-title');title.append(node('strong',n.title),node('small',notificationLabel(n.severity),'notification-severity-label'));body.append(title,node('p',n.message),node('small',(n.active?'Active':'Resolved')+' · '+({provider:'Provider',device:'Device',system:'Climate Gateway'}[n.source]||'Climate Gateway')+' · '+new Date(n.firstAt).toLocaleString()+(n.resolvedAt?' · Resolved '+new Date(n.resolvedAt).toLocaleString():''),'muted'));
+        if(n.active&&n.source==='provider'&&advanced&&userRole==='admin'){const go=node('button','View provider','page-secondary');go.type='button';go.onclick=()=>{const account=homeProviders.find(a=>String(a.id)===n.providerId);const target=String(account?.integrated_hap&&account.cloud_account_id?account.cloud_account_id:n.providerId);expandedProviders.add(target);delete $('provider-cards').dataset.signature;showPage('providers');renderProviderCards();[...$('provider-cards').children].find(c=>c.dataset.account===target)?.scrollIntoView({block:'nearest'});void tadoStatus();};body.append(go);}
+        if(n.active&&n.severity==='info'){const dismiss=node('button','Mark as read','page-secondary');dismiss.type='button';dismiss.onclick=()=>resolveNotification(n.id);body.append(dismiss);}
+        card.append(notificationIcon(n.severity),body);list.append(card);
+    }
+}
+async function refreshNotificationHealth(){
+    if(!sessionActive||notificationRefreshBusy)return;
+    const current=generation,seq=++notificationSequence,inventory=inventorySequence,providers=providerSequence;notificationRefreshBusy=true;
+    try{const {data}=await request('/api/v1/user/homes');if(current!==generation||seq!==notificationSequence||inventory!==inventorySequence||providers!==providerSequence)return;if(!Array.isArray(data.providers))throw Error('Provider health response unavailable');homeProviders=data.providers;resolveNotification('health-unavailable',true);renderProviderWarning();}
+    catch(e){if(current===generation&&seq===notificationSequence&&inventory===inventorySequence&&providers===providerSequence)setNotification('health-unavailable','warning','system','Provider status unavailable',e.message);}
+    finally{if(current===generation&&seq===notificationSequence)notificationRefreshBusy=false;}
+}
+$('notification-open').onclick=()=>{showPage('notifications');closeMobileMenu();void refreshNotificationHealth();};
+$('notification-refresh').onclick=()=>void loadInventory(true);
+for(const field of ['severity','source','status'])$('notification-'+field).onchange=renderNotifications;
 function renderProviderCards(){
     const root=$('provider-cards');const accounts=homeProviders.filter(a=>(userRole==='admin'||a.connected)&&!(a.integrated_hap&&homeProviders.some(c=>String(c.id)===String(a.cloud_account_id)&&c.connected)));
     const signature=JSON.stringify([homeProviders,[...hapHealth].map(([id,b])=>[id,!!b.observed_at&&Date.now()/1000-b.observed_at>300]),accounts,[...providerStatuses],homePreferences,homeSaving,pageHomes.map(h=>[h.id,h.zones.length]),userRole,[...hapAccounts],[...hapHealth]]);
@@ -988,7 +1084,7 @@ function tileContext(d,home=null){
 function tileMeasurements(device,home=null){
     const context=tileContext(device,home),d=context.d;home=context.home;const out=[],now=Date.now()/1000;
     const stamp=v=>typeof v==='number'?v:typeof v==='string'?Date.parse(v)/1000:NaN;
-    const add=(key,name,value,unit,at,stale=false,source='',priority=100,age=300)=>{if(value==null||typeof value==='number'&&!Number.isFinite(value))return;const t=stamp(at);out.push({key,name,value,unit,at:Number.isFinite(t)?t:null,stale:stale||!Number.isFinite(t)||t>now+5||now-t>age,source,priority});};
+    const add=(key,name,value,unit,at,stale=false,source='',priority=100,age=300)=>{if(value==null||typeof value==='number'&&!Number.isFinite(value))return;const t=stamp(at);out.push({key,name,value,unit,at:Number.isFinite(t)?t:null,stale:stale||!Number.isFinite(t)||t>now+5||now-t>age,staleReason:!Number.isFinite(t)?'Timestamp unavailable':t>now+5?'Invalid future timestamp':now-t>age?'Observation exceeded its freshness limit ('+age+' seconds)':stale?'Provider or device did not confirm a current observation':'',source,priority});};
     const category=deviceCategory(d),zone=d.zones?.length===1?home?.zones?.find(z=>z.id===d.zones[0].id):null;
     const ranks={temperature:0,humidity:2,illuminance:3,solar_irradiance:3,pressure:4,wind_speed:5,precipitation:6,co2:7,power:8,energy:9,gas_volume:10};
     for(const c of [...(d.metrics||[]),...(d.tile_metrics||[])]){const k=c.component_key||String(c.id),rank=d.local_provider==='homey_p1'?({import_power:0,export_power:1,import_total_today:2,export_total_today:4,import_total:d.tile_metrics?.some(x=>x.component_key==='import_total_today')?20:2,export_total:21}[k]??(k.startsWith('gas_total_')?(k.endsWith('_today')?3:d.tile_metrics?.some(x=>x.component_key===k+'_today')?22:3):100)):(/setpoint|target_C/i.test(c.name+' '+k)?1:(ranks[c.quantity]??100));add('channel:'+k,c.name,c.latest_value,c.unit||'',c.observed_at,!d.fresh,c.configured_role?c.configured_role.replace(/_/g,' '):({homey_p1:'Homey P1',shelly:'Shelly',http_api:'HTTP API'})[d.local_provider],rank,c.max_age_seconds||300);if(out.length&&out[out.length-1].key==='channel:'+k)out[out.length-1].tilePrimary=c.tile_primary;}
@@ -1010,7 +1106,7 @@ function tileMeasurements(device,home=null){
 }
 const technicalTileKeys=new Set(['cloud_status','hap_status','devices']);
 function primaryKeys(items,d){items=items.filter(m=>!technicalTileKeys.has(m.key)&&m.key!=='battery');const explicit=items.filter(m=>m.tilePrimary===true);const limit=d.local_provider==='http_api'?6:4;return [...explicit,...items.filter(m=>m.tilePrimary==null).slice(0,Math.max(0,limit-explicit.length))].map(m=>m.key);}
-function renderPrimaryMeasurements(device,home=null,override=undefined,compact=false){const context=tileContext(device,home),items=tileMeasurements(context.d,context.home),keys=override===undefined?(deviceTilePrefs[context.key]??primaryKeys(items,context.d)):override,grid=node('div','','device-primary-grid');for(const key of keys){if(compact&&technicalTileKeys.has(key))continue;const m=items.find(x=>x.key===key);if(!m){const missing=node('div','','device-primary-item');missing.append(node('small',key.replace(/^channel:/,'')),node('strong','—'),node('small','Unavailable','muted'));grid.append(missing);continue;}const item=node('div','','device-primary-item');const value=typeof m.value==='number'?m.value.toLocaleString(undefined,{maximumFractionDigits:['°C','%'].includes(m.unit)?1:3,minimumFractionDigits:m.unit==='°C'?1:0}):String(m.value);item.append(node('small',m.name),node('strong',value+(m.unit?' '+m.unit:'')));if(m.stale||!compact)item.append(node('small',m.stale?(m.at?'Last known · '+Math.max(0,Math.floor((Date.now()/1000-m.at)/60))+' min ago':'Last known · time unknown'):m.source,'muted'));if(m.stale)item.classList.add('measurement-stale');item.title=(m.source?m.source+' · ':'')+(m.at?new Date(m.at*1000).toLocaleString():'Timestamp unavailable')+(Number.isFinite(m.providerAt)?' · Provider timestamp: '+new Date(m.providerAt*1000).toLocaleString():'');grid.append(item);}return grid;}
+function renderPrimaryMeasurements(device,home=null,override=undefined,compact=false){const context=tileContext(device,home),items=tileMeasurements(context.d,context.home),keys=override===undefined?(deviceTilePrefs[context.key]??primaryKeys(items,context.d)):override,grid=node('div','','device-primary-grid');for(const key of keys){if(compact&&technicalTileKeys.has(key))continue;const m=items.find(x=>x.key===key);if(!m){const missing=node('div','','device-primary-item');missing.append(node('small',key.replace(/^channel:/,'')),node('strong','—'),node('small','Unavailable','muted'));grid.append(missing);continue;}const item=node('div','','device-primary-item');const value=typeof m.value==='number'?m.value.toLocaleString(undefined,{maximumFractionDigits:['°C','%'].includes(m.unit)?1:3,minimumFractionDigits:m.unit==='°C'?1:0}):String(m.value);item.append(node('small',m.name),node('strong',value+(m.unit?' '+m.unit:'')));if(!compact&&m.source)item.append(node('small',m.source,'muted'));const reading=item.querySelector('strong');const detail=(m.source?m.source+' · ':'')+(m.at?new Date(m.at*1000).toLocaleString():'Timestamp unavailable')+(Number.isFinite(m.providerAt)?' · Provider timestamp: '+new Date(m.providerAt*1000).toLocaleString():'');if(m.stale){item.classList.add('measurement-stale');reading.tabIndex=0;reading.title='Last known · '+(m.at?(m.at>Date.now()/1000?'Timestamp in the future':Math.max(0,Math.floor((Date.now()/1000-m.at)/60))+' min ago'):'Time unknown')+' · '+(m.staleReason||'Current observation not confirmed')+' · '+detail;reading.setAttribute('aria-label',reading.textContent+' · '+reading.title);}else reading.title=detail;item.title=reading.title;grid.append(item);}return grid;}
 function renderTileConfiguration(){
     const ref=popupDevice,panel=$('entity-tile');panel.replaceChildren();if(!ref)return;const home=pageHomes.find(h=>h.id===ref.homeId),device=(home?.devices||deviceLocals).find(d=>d.serial===ref.serial)||ref.device,context=tileContext(device,home),items=tileMeasurements(device,home).filter(m=>!technicalTileKeys.has(m.key));let automatic=!Object.prototype.hasOwnProperty.call(deviceTilePrefs,context.key),keys=[...(deviceTilePrefs[context.key]??primaryKeys(items,device))].filter(k=>!technicalTileKeys.has(k));
     const mode=node('select'),editor=node('div','','tile-choice-layout'),choices=node('div','','tile-choice-list'),preview=node('div','','tile-choice-preview'),status=node('p','','muted'),save=node('button','Save device tile','page-primary');mode.setAttribute('aria-label','Measurement selection mode');mode.append(new Option('Automatic selection','auto'),new Option('Custom selection','custom'));mode.value=automatic?'auto':'custom';editor.append(choices,preview);panel.append(node('h3','Primary measurements'),node('p','Choose the measurements shown on this device in Device Management. Room-level values are labelled separately.','muted'),mode,editor,save,status);
@@ -1074,9 +1170,9 @@ $('dashboard-refresh').onclick = async () => {
     busy = true;
     const current = generation;
     $('dashboard-refresh').disabled = true;
-    $('sync-message').textContent = 'Refreshing…';
+    $('dashboard-refresh').setAttribute('aria-busy','true');
     try {
-        if (userRole !== 'admin') { await loadInventory(true); return; }
+        if (userRole !== 'admin') { if(await loadInventory(true)){resolveNotification('manual-refresh');setNotification('refresh-complete','info','system','Refresh complete','Cached application data refreshed.');} return; }
         const {data:accounts}=await request('/api/v1/providers');
         const errors=[];
         for (const account of accounts.filter(a=>a.connected && a.enabled!==false)) {
@@ -1085,20 +1181,22 @@ $('dashboard-refresh').onclick = async () => {
             catch(e) { errors.push(account.name+': '+e.message); }
         }
         if(errors.length) throw Error(errors.join('; '));
+        resolveNotification('manual-refresh');setNotification('refresh-complete','info','system','Refresh complete','Provider refresh completed successfully.');
     } catch (error) {
-        if (current === generation) $('sync-message').textContent = error.message;
+        if (current === generation) setNotification('manual-refresh','warning','system','Refresh failed',error.message);
     } finally {
+        if(current===generation){$('dashboard-refresh').disabled=false;$('dashboard-refresh').removeAttribute('aria-busy');if(userRole==='admin')await loadInventory(true);}
         busy = false;
-        $('dashboard-refresh').disabled = false;
     }
 };
 
 /** Poll local data only; cloud requests are handled separately. */
 setInterval(() => {
-    if (sessionActive && !busy && !pendingWrites && !document.hidden && (!$('dashboard').hidden || !$('topology').hidden || $('entity-dialog').open)) {
+    if (sessionActive && !busy && !pendingWrites && !document.hidden && (!$('dashboard').hidden || !$('topology').hidden || !$('notifications').hidden || $('entity-dialog').open)) {
         loadInventory();
     }
     if (sessionActive && !busy && !pendingWrites && !document.hidden && !$('providers').hidden) tadoStatus();
+    if(sessionActive&&!busy&&!pendingWrites&&!document.hidden&&$('dashboard').hidden&&$('topology').hidden&&$('providers').hidden&&$('notifications').hidden&&!$('entity-dialog').open)void refreshNotificationHealth();
     if(topologyAllowed()&&!busy&&!pendingWrites&&!document.hidden&&!$('topology').hidden&&!topologyBusy&&!topologyDrag&&!$('entity-dialog').open&&!$('app-action-dialog').open&&!$('topology-drop-dialog').open&&!topologyDoc?.nodes.some(n=>n.id===topologySelected)&&!document.activeElement?.closest('#topology-tree, #device-list, #topology-assignment-filters'))loadTopology();
 }, 5000);
 
@@ -1424,9 +1522,9 @@ function applyMode() {
     if(userRole!=='admin')advanced=false;
     $('interface-mode').hidden = !sessionActive || $('navigation').hidden || userRole!=='admin';
     setHeaderIcon('interface-mode','layers',advanced ? 'User mode' : 'Advanced mode');
-    for (const b of document.querySelectorAll('[data-page]')) b.hidden = (!advanced && b.dataset.page !== 'dashboard') || (b.dataset.page === 'audit' && !canAudit());
+    for (const b of document.querySelectorAll('[data-page]')) b.hidden = (!advanced && !['dashboard','notifications'].includes(b.dataset.page)) || (b.dataset.page === 'audit' && !canAudit());
     $('measurement-open').hidden = !advanced || !sessionActive;
-    if (!advanced) { clearTopology(); closeMeasurements(); showPage('dashboard'); }
+    if (!advanced) { clearTopology(); closeMeasurements(); if($('notifications').hidden)showPage('dashboard'); }
 }
 async function readMode(current) {
     const {data} = await request('/api/v1/user/preferences');
@@ -1538,7 +1636,7 @@ function restoreRoomWorkspace(){
 function closeEntity() {
     restoreRoomWorkspace();roomConfigEditor=null;
     popupRoom=null;roomActionMessage='';$('entity-room-config').hidden=true;$('entity-room-config').replaceChildren();
-    popupDevice=null;$('entity-tile').hidden=true;$('entity-tile').replaceChildren();$('entity-device-picture').hidden=true;$('entity-device-picture').replaceChildren();$('entity-raw').hidden=true;$('entity-raw').replaceChildren();popupTopologyExpanded=false;popupTopologyClosed.clear();$('entity-connections').hidden=true;$('entity-connections').replaceChildren();$('entity-topology').hidden=true;$('entity-topology').replaceChildren();$('entity-device-name').hidden=true;$('entity-device-name').replaceChildren();
+    popupDevice=null;$('entity-notifications').hidden=true;$('entity-notifications').replaceChildren();delete $('entity-notifications').dataset.signature;$('device-notification-tab-icon').replaceChildren();$('device-notification-tab-icon').hidden=true;$('entity-tile').hidden=true;$('entity-tile').replaceChildren();$('entity-device-picture').hidden=true;$('entity-device-picture').replaceChildren();$('entity-raw').hidden=true;$('entity-raw').replaceChildren();popupTopologyExpanded=false;popupTopologyClosed.clear();$('entity-connections').hidden=true;$('entity-connections').replaceChildren();$('entity-topology').hidden=true;$('entity-topology').replaceChildren();$('entity-device-name').hidden=true;$('entity-device-name').replaceChildren();
     detailRevision++;
     trendReport=null; setTrendFull(false); $('trend-legend').replaceChildren(); $('trend-values').replaceChildren(); $('trend-forecast-summary').replaceChildren(); $('trend-forecast-summary').hidden=true;
     if ($('entity-dialog').open) $('entity-dialog').close();
@@ -1564,7 +1662,7 @@ $('entity-dialog').addEventListener('cancel', event => { event.preventDefault();
 /** Open the selected entity; unsupported physical writes remain disabled. */
 function openEntity(kind, home, entity) {
     popupRoom=null;roomActionMessage='';$('entity-room-config').hidden=true;
-    popupDevice=null;$('entity-tile').hidden=true;$('entity-tile').replaceChildren();$('entity-device-picture').hidden=true;$('entity-device-picture').replaceChildren();$('entity-raw').hidden=true;$('entity-raw').replaceChildren();popupTopologyExpanded=false;popupTopologyClosed.clear();$('entity-connections').hidden=true;$('entity-connections').replaceChildren();$('entity-topology').hidden=true;$('entity-topology').replaceChildren();$('entity-device-name').hidden=true;$('entity-device-name').replaceChildren();
+    popupDevice=null;$('entity-notifications').hidden=true;$('entity-notifications').replaceChildren();delete $('entity-notifications').dataset.signature;$('device-notification-tab-icon').replaceChildren();$('device-notification-tab-icon').hidden=true;$('entity-tile').hidden=true;$('entity-tile').replaceChildren();$('entity-device-picture').hidden=true;$('entity-device-picture').replaceChildren();$('entity-raw').hidden=true;$('entity-raw').replaceChildren();popupTopologyExpanded=false;popupTopologyClosed.clear();$('entity-connections').hidden=true;$('entity-connections').replaceChildren();$('entity-topology').hidden=true;$('entity-topology').replaceChildren();$('entity-device-name').hidden=true;$('entity-device-name').replaceChildren();
     detailRevision++;
     const id = kind === 'zone' ? entity.id : entity.serial;
     if (!id) return;
@@ -1628,20 +1726,21 @@ function showDetail(tab) {
     const device = !!popupDevice || (selected && JSON.parse(selected)[0] === 'device');
     const localOnly=!!popupDevice && !selected;
     const allowTopology=!!popupDevice&&topologyAllowed();const allowConnections=!!popupDevice?.bridge&&userRole==='admin';
-    if ((tab==='connections'&&!allowConnections)||(tab==='topology'&&!allowTopology) || (tab==='raw'&&(!popupDevice?.serial||userRole!=='admin')) || (localOnly&&!['control','topology','connections','raw','tile','graphs','metrics'].includes(tab)) || (!advanced && ['metrics','configuration'].includes(tab)) || (tab === 'audit' && !canAudit()) || (device && tab === 'configuration')||(tab==='tile'&&(!popupDevice?.serial||userRole!=='admin'))) tab = 'control';
+    if ((tab==='notifications'&&!popupDevice)||(tab==='connections'&&!allowConnections)||(tab==='topology'&&!allowTopology) || (tab==='raw'&&(!popupDevice?.serial||userRole!=='admin')) || (localOnly&&!['control','topology','connections','raw','tile','graphs','metrics','notifications'].includes(tab)) || (!advanced && ['metrics','configuration'].includes(tab)) || (tab === 'audit' && !canAudit()) || (device && tab === 'configuration')||(tab==='tile'&&(!popupDevice?.serial||userRole!=='admin'))) tab = 'control';
     detailTab = tab;
     $('entity-dialog').classList.toggle('control-view',tab==='control'&&!device);
     $('entity-dialog').dataset.view = tab;
     detailRevision++;
     for (const b of document.querySelectorAll('[data-detail]')) {
-        b.hidden = (b.dataset.detail==='connections'&&!allowConnections)||(b.dataset.detail==='topology'&&!allowTopology) || (b.dataset.detail==='raw'&&(!popupDevice?.serial||userRole!=='admin')) || (localOnly&&!['control','topology','connections','raw','tile','graphs','metrics'].includes(b.dataset.detail)) || (!advanced && ['metrics','configuration'].includes(b.dataset.detail)) || (b.dataset.detail === 'audit' && !canAudit()) || (device && b.dataset.detail === 'configuration')||(b.dataset.detail==='tile'&&(!popupDevice?.serial||userRole!=='admin'));
+        b.hidden = (b.dataset.detail==='notifications'&&!popupDevice)||(b.dataset.detail==='connections'&&!allowConnections)||(b.dataset.detail==='topology'&&!allowTopology) || (b.dataset.detail==='raw'&&(!popupDevice?.serial||userRole!=='admin')) || (localOnly&&!['control','topology','connections','raw','tile','graphs','metrics','notifications'].includes(b.dataset.detail)) || (!advanced && ['metrics','configuration'].includes(b.dataset.detail)) || (b.dataset.detail === 'audit' && !canAudit()) || (device && b.dataset.detail === 'configuration')||(b.dataset.detail==='tile'&&(!popupDevice?.serial||userRole!=='admin'));
         if (b.dataset.detail === 'control') b.textContent = device ? 'Overview' : 'Control';
         b.setAttribute('aria-pressed', String(b.dataset.detail === tab));
     }
     $('entity-control').hidden = tab !== 'control';
     $('entity-topology').hidden=tab!=='topology'||!allowTopology;
     $('entity-device-name').hidden=tab!=='control'||!allowTopology;
-    $('entity-connections').hidden=tab!=='connections';if(tab==='connections')renderBridgeConnections();$('entity-raw').hidden=tab!=='raw';if(tab==='raw')renderRawDevice();$('performance').hidden = ['control','audit','topology','connections','raw','tile'].includes(tab);$('entity-tile').hidden=tab!=='tile';if(tab==='tile')renderTileConfiguration();
+    $('entity-connections').hidden=tab!=='connections';if(tab==='connections')renderBridgeConnections();$('entity-raw').hidden=tab!=='raw';if(tab==='raw')renderRawDevice();$('performance').hidden = ['control','audit','topology','connections','raw','tile','notifications'].includes(tab);$('entity-tile').hidden=tab!=='tile';if(tab==='tile')renderTileConfiguration();
+    $('entity-notifications').hidden=tab!=='notifications';renderDeviceNotifications();
     $('entity-audit').hidden = tab !== 'audit';
     if (tab === 'audit') loadAudit(true);
     $('entity-config').hidden = tab !== 'configuration';
@@ -2310,7 +2409,7 @@ function renderLocalProviderCard(a){
     }details.append(actions);return card;
 }
 function renderLocalMetrics(panel,d){
-    const metrics=d.metrics||[];if(d.forecasts?.length){panel.append(node('h3','Forecasts'));for(const forecast of d.forecasts){const details=node('details','','provider-homes');details.append(node('summary',forecast.name+' · '+forecast.points.length+' forecast points'),node('p',d.fresh?'Forecast from last response':'Last known forecast · stale','muted'));for(const point of forecast.points.slice(0,100))details.append(node('p',new Date(point.at*1000).toLocaleString()+' · '+point.value+' '+forecast.unit));panel.append(details);}}panel.append(node('h3','Measurements'));const grid=node('div','','metrics');for(const c of metrics){const item=node('div');const stale=!d.fresh||!c.observed_at||Date.now()/1000-c.observed_at>c.max_age_seconds;item.append(node('span',c.name+(c.configured_role?' · '+c.configured_role.replace(/_/g,' '):'')),node('strong',c.latest_value==null?'—':Number(c.latest_value).toLocaleString(undefined,{maximumFractionDigits:3})+' '+c.unit),node('small',stale?'Last known / stale':new Date(c.observed_at*1000).toLocaleString()));grid.append(item);}panel.append(grid);
+    const metrics=d.metrics||[];if(d.forecasts?.length){panel.append(node('h3','Forecasts'));for(const forecast of d.forecasts){const details=node('details','','provider-homes');details.append(node('summary',forecast.name+' · '+forecast.points.length+' forecast points'),node('p',d.fresh?'Forecast from last response':'Last known forecast · stale','muted'));for(const point of forecast.points.slice(0,100))details.append(node('p',new Date(point.at*1000).toLocaleString()+' · '+point.value+' '+forecast.unit));panel.append(details);}}panel.append(node('h3','Measurements'));const grid=node('div','','metrics');for(const c of metrics){const item=node('div');const stale=!d.fresh||!c.observed_at||Date.now()/1000-c.observed_at>c.max_age_seconds;const value=node('strong',c.latest_value==null?'—':Number(c.latest_value).toLocaleString(undefined,{maximumFractionDigits:3})+' '+c.unit);item.append(node('span',c.name+(c.configured_role?' · '+c.configured_role.replace(/_/g,' '):'')),value);if(stale){item.classList.add('measurement-stale');value.tabIndex=0;value.title='Last known · '+(c.observed_at?new Date(c.observed_at*1000).toLocaleString():'Timestamp unavailable')+' · '+(!d.fresh?'Device observation not current':'Measurement timestamp missing or expired');value.setAttribute('aria-label',value.textContent+' · '+value.title);}else item.append(node('small',new Date(c.observed_at*1000).toLocaleString()));grid.append(item);}panel.append(grid);
     const history=node('div','','provider-homes'),pick=node('select'),output=node('div');for(const c of metrics)pick.append(new Option(c.name+' · '+c.unit,c.id));const button=node('button','Show last 24 hours','page-secondary');button.disabled=!metrics.length;button.onclick=async()=>{const current=generation,serial=popupDevice?.serial;try{const {data}=await rawRequest('/api/v1/measurement-channels/'+encodeURIComponent(pick.value)+'/samples');if(current!==generation||popupDevice?.serial!==serial)return;output.replaceChildren();const rows=Array.isArray(data)?data:[];if(!rows.length){output.append(node('p','No samples yet','muted'));return;}const channel=metrics.find(x=>String(x.id)===pick.value);if(['energy','gas_volume'].includes(channel?.quantity)&&rows.length>1){let amount=0,resets=0;for(let i=1;i<rows.length;i++){const delta=rows[i].value-rows[i-1].value;if(delta>=0)amount+=delta;else resets++;}output.append(node('p','Recorded increase: '+amount.toFixed(3)+' '+channel.unit+(resets?' · meter reset / discontinuity excluded':'')));}const table=node('div');for(const row of rows.slice(-60).reverse())table.append(node('p',new Date(row.observed_at*1000).toLocaleString()+' · '+row.value+' '+(channel?.unit||''),'muted'));output.append(table);}catch(e){output.textContent=e.message;}};history.append(node('h4','Measurement history'),pick,button,output);panel.append(history);
 }
 async function hapUnpair(a,bridge){
@@ -2371,9 +2470,9 @@ function renderRoomCards(){
     const editing=roomDashboardDraft!==null,prefs=roomDashboardDraft||roomDashboardPrefs;
     const button=(label,action)=>{const b=node('button',label,'page-secondary');b.type='button';b.onclick=action;return b;};
     if(editing){
-        actions.append(node('span','Select visible rooms and reorder within each floor.','muted'),button('Cancel',()=>{roomDashboardDraft=null;roomDashboardMessage='';renderRoomCards();}),button('Save dashboard',()=>{roomDashboardPrefs=roomDashboardDraft;roomDashboardDraft=null;roomDashboardMessage='Dashboard preferences saved';try{if(dashboardPreferenceKey)localStorage.setItem(dashboardPreferenceKey+'-rooms',JSON.stringify(roomDashboardPrefs));else roomDashboardMessage='Dashboard updated for this session';}catch(e){roomDashboardMessage='Dashboard updated for this session; browser storage unavailable';}renderRoomCards();}));
-    }else{if(roomDashboardMessage){const status=node('span',roomDashboardMessage,'muted');status.setAttribute('role','status');actions.append(status);}actions.append(button('Edit dashboard',()=>{roomDashboardMessage='';roomDashboardDraft=JSON.parse(JSON.stringify(roomDashboardPrefs));renderRoomCards();}));}
-    if(!roomList.length){grid.append(node('p','No physical rooms configured. Create rooms and assign devices in Device Management.','muted'));return;}
+        actions.append(node('span','Select visible rooms and reorder within each floor.','muted'),button('Cancel',()=>{roomDashboardDraft=null;roomDashboardMessage='';renderRoomCards();}),button('Save dashboard',()=>{roomDashboardPrefs=roomDashboardDraft;roomDashboardDraft=null;roomDashboardMessage='Dashboard preferences saved';try{if(dashboardPreferenceKey)localStorage.setItem(dashboardPreferenceKey+'-rooms',JSON.stringify(roomDashboardPrefs));else roomDashboardMessage='Dashboard updated for this session';}catch(e){roomDashboardMessage='Dashboard updated for this session; browser storage unavailable';}setNotification('dashboard-saved','info','system','Dashboard preferences',roomDashboardMessage);renderRoomCards();}));
+    }else{actions.append(button('Edit dashboard',()=>{roomDashboardMessage='';roomDashboardDraft=JSON.parse(JSON.stringify(roomDashboardPrefs));renderRoomCards();}));}
+    if(!roomList.length){if(!notificationRecords.get('rooms-unavailable')?.active)grid.append(node('p','No physical rooms configured. Create rooms and assign devices in Device Management.','muted'));return;}
     const groups=new Map();for(const r of roomList){const key=roomFloorKey(r);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}
     let visible=0;
     for(const [id,group] of groups){
@@ -2392,10 +2491,10 @@ function renderRoomCards(){
 }
 async function loadRoomList(force=false){
     const seq=++roomListSequence,current=generation;try{const {data}=await rawRequest('/api/v1/rooms?verbose=yes');if(current!==generation||seq!==roomListSequence||!sessionActive)return false;
-        if(!Array.isArray(data.rooms))throw Error('Room inventory unavailable');roomList=data.rooms;renderRoomCards();$('room-status').textContent=data.environment==='beta'?(data.thermostat_sync_enabled?'Beta · thermostat setpoint testing enabled; CoCoS equipment control disabled':'Beta · room demand for validation only; physical control disabled'):'';
+        if(!Array.isArray(data.rooms))throw Error('Room inventory unavailable');roomList=data.rooms;resolveNotification('rooms-unavailable');renderRoomCards();$('room-status').textContent=data.environment==='beta'?(data.thermostat_sync_enabled?'Beta · thermostat setpoint testing enabled; CoCoS equipment control disabled':'Beta · room demand for validation only; physical control disabled'):'';
         if(popupRoom){const r=roomList.find(x=>x.id===popupRoom.id);if(!r){closeEntity();return true;}popupRoom=r;if(roomConfigEditor?.refresh)roomConfigEditor.refresh(r,force);if(detailTab==='control'&&(force||(!$('entity-control').dataset.editPending&&!$('entity-control').dataset.controlLocked))){if(force)$('entity-control').dataset.roomSignature='';renderPhysicalRoomControl(r);}}
         return true;
-    }catch(e){if(current===generation&&seq===roomListSequence){$('room-status').textContent='Rooms unavailable: '+e.message;roomList=[];renderRoomCards();}return false;}
+    }catch(e){if(current===generation&&seq===roomListSequence){setNotification('rooms-unavailable','error','system','Rooms unavailable',e.message);roomList=[];renderRoomCards();}return false;}
 }
 function renderPhysicalRoomControl(r,panel=$('entity-control')){
     const model=roomModel(r);const signature=JSON.stringify({...model,calculated_at:0,temperature_forecast:null,power_demand_details:null});if(panel.dataset.roomSignature===signature)return;
@@ -2416,7 +2515,7 @@ function showRoomDetail(tab){
     restoreRoomWorkspace();roomConfigEditor=null;
     const setup=advanced&&userRole==='admin';if(setup)tab='configuration';else if(!['control','graphs'].includes(tab))tab='control';detailTab=tab;detailRevision++;$('entity-dialog').dataset.view=tab;$('entity-dialog').classList.toggle('control-view',tab==='control');
     for(const b of document.querySelectorAll('[data-detail]')){b.hidden=setup||!['control','graphs'].includes(b.dataset.detail);b.setAttribute('aria-pressed',String(b.dataset.detail===tab));if(b.dataset.detail==='control')b.textContent='Control';}
-    for(const id of ['entity-control','entity-room-config','entity-device-name','entity-topology','entity-connections','entity-tile','entity-raw','entity-audit','performance'])$(id).hidden=true;
+    for(const id of ['entity-control','entity-room-config','entity-device-name','entity-topology','entity-connections','entity-tile','entity-raw','entity-notifications','entity-audit','performance'])$(id).hidden=true;
     $('entity-config').hidden=true;$('report-note').hidden=true;$('performance-result').hidden=tab!=='metrics';$('trend-view').hidden=tab!=='graphs';$('trend-toolbar').hidden=!['graphs','metrics'].includes(tab);$('trend-full').hidden=tab!=='graphs';
     if(tab!=='graphs')setTrendFull(false);if(tab==='control'){$('entity-control').hidden=false;$('entity-control').dataset.roomSignature='';renderPhysicalRoomControl(popupRoom);}
     if(tab==='configuration'){$('entity-dialog').classList.add('room-advanced-workspace');$('entity-tabs').hidden=true;$('entity-room-config').hidden=false;void renderRoomConfiguration();}
