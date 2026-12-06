@@ -83,8 +83,8 @@ final class HapInventory
                 'observed_at'=>$source['observed_at'],'fresh'=>$fresh,'missing'=>$missing,
                 'temperature'=>null,'humidity'=>null,'control_enabled'=>false,
             ];
-            if($valid&&!$missing)foreach(['temperature','humidity','target_temperature'] as $field){
-                if(is_numeric($a[$field]??null)&&is_finite((float)$a[$field]))$devices[$serial][$field]=(float)$a[$field];
+            if($valid&&!$missing)foreach(['temperature','humidity','target_temperature','target_state','heating_state','heating_demand'] as $field){
+                if(is_numeric($a[$field]??null)&&is_finite((float)$a[$field]))$devices[$serial][$field]=in_array($field,['target_state','heating_state'],true)?(int)$a[$field]:(float)$a[$field];
             }
         }
         ksort($devices,SORT_STRING);

@@ -171,7 +171,7 @@ final class LocalProviders
             while(microtime(true)<$deadline){$h=self::exact($s,2,$deadline);$opcode=ord($h[0])&15;$size=ord($h[1])&127;if((ord($h[0])&0x70)||(ord($h[1])&128))throw new \DomainException('Unsupported P1 frame');if($size===126)$size=unpack('n',self::exact($s,2,$deadline))[1];elseif($size===127){$v=unpack('Nhi/Nlo',self::exact($s,8,$deadline));if($v['hi']!==0)throw new \DomainException('P1 frame too large');$size=$v['lo'];}if($size>262144)throw new \DomainException('P1 frame too large');$payload=self::exact($s,$size,$deadline);
                 if(in_array($opcode,[8,9,10],true)){$diagnostics['control_frames']++;if($opcode===8){$diagnostics['close_received']=true;throw new \DomainException('P1 WebSocket closed; check connection limit and Local API');}if($opcode===9){$diagnostics['ping_frames']++;if($size>125)throw new \DomainException('Invalid P1 ping');self::wsControl($s,10,$payload);continue;}$diagnostics['pong_frames']++;continue;}if(!in_array($opcode,[0,1,2],true)||$payload==='')continue;
                 $diagnostics['frames']++;$diagnostics['bytes']+=strlen($payload);$diagnostics['received_at']=time();$capture=substr($capture.$payload,-65536);$buffer.=$payload;if(strlen($buffer)>524288)throw new \DomainException('P1 telegram too large');
-                while(($telegram=self::p1Telegram($buffer))!==null){try{$result=self::telegram($telegram,time());$diagnostics['parse_error']=null;$result['raw']=['telegram'=>$telegram,'diagnostics'=>$diagnostics];return $result;}catch(\DomainException $e){$diagnostics['parse_error']=$e->getMessage();$diagnostics['last_rejection']=$e->getMessage();$diagnostics['rejected_telegrams']++;}}
+                while(($telegram=self::p1Telegram($buffer))!==null){try{$result=self::telegram($telegram,time());$diagnostics['parse_error']=null;$diagnostics['valid_telegram_at']=$at;$result['received_at']=$at;$result['raw']=['telegram'=>$telegram,'diagnostics'=>$diagnostics];return $result;}catch(\DomainException $e){$diagnostics['parse_error']=$e->getMessage();$diagnostics['last_rejection']=$e->getMessage();$diagnostics['rejected_telegrams']++;}}
             }throw new \DomainException('P1 read deadline reached; no complete telegram received');
         }catch(\DomainException $e){
             if($diagnostics['parse_error'])throw new \DomainException('P1 data received; '.$diagnostics['parse_error'],0,$e);
@@ -185,6 +185,33 @@ final class LocalProviders
             if($diagnostics['handshake']&&!feof($s)){stream_set_blocking($s,false);try{$diagnostics['close_sent']=@self::wsControl($s,8,'');}catch(\Throwable $ignored){/* best effort close */}}
             fclose($s);
         }
+    }
+    /** Persistent collector owns the WebSocket; PHP validates identity and stores measurements. */
+    private static function p1Service(array $settings,string $ip,?array &$diagnostics): array
+    {
+        $socket='/run/climate-control-'.Environment::name().'-p1/control.sock';
+        $lease=max(180,min(10800,(int)($settings['interval_seconds']??60)*3));
+        $deadline=microtime(true)+18;$lastError='P1 collector starting';
+        do {
+            $stream=@stream_socket_client('unix://'.$socket,$errno,$error,1);
+            if(!$stream)throw new \DomainException('P1 collector service unavailable');
+            try{stream_set_timeout($stream,2);$request=json_encode(['action'=>'sample','ip'=>$ip,'port'=>(int)$settings['port'],'lease'=>$lease],JSON_THROW_ON_ERROR)."\n";
+                if(fwrite($stream,$request)!==strlen($request))throw new \DomainException('P1 collector request failed');
+                $line=fgets($stream,600001);if(!$line||!str_ends_with($line,"\n"))throw new \DomainException('P1 collector response unavailable');
+                $state=json_decode($line,true,32,JSON_THROW_ON_ERROR);
+            }finally{fclose($stream);}
+            $diagnostics=array_diff_key($state,array_flip(['candidates','received_b64']));$diagnostics['attempted_at']=time();
+            $diagnostics['handshake']=($state['connected']??false)===true;$diagnostics['parse_error']=null;
+            if(isset($state['received_b64'])){$raw=base64_decode($state['received_b64'],true);if($raw!==false){$diagnostics['received_text']=preg_match('//u',$raw)?$raw:null;if(preg_match('/[^\x09\x0a\x0d\x20-\x7e]/',$raw))$diagnostics['received_hex']=bin2hex($raw);}}
+            $lastError=$state['error']??'P1 collector connected; waiting for data frames';
+            if(($state['heartbeat']??0)>=time()-10){
+                foreach(array_reverse($state['candidates']??[]) as $item){$at=$item['at']??0;if(!is_int($at)||$at>time()||$at<time()-90)continue;$telegram=base64_decode($item['telegram']??'',true);if($telegram===false)continue;
+                    try{$result=self::telegram($telegram,$at);$result['raw']=['telegram'=>$telegram,'diagnostics'=>$diagnostics];return $result;}catch(\DomainException $e){$diagnostics['parse_error']=$e->getMessage();$lastError='P1 data received; '.$e->getMessage();}}
+            }else $lastError='P1 collector starting or heartbeat outdated';
+            if(!empty($state['received_at'])&&empty($state['candidates'])&&empty($state['error']))$lastError='P1 data received; no complete telegram';
+            usleep(500000);
+        }while(microtime(true)<$deadline);
+        throw new \DomainException($lastError);
     }
     public static function collect(array $s,?array &$diagnostics=null): array
     {
@@ -200,7 +227,7 @@ final class LocalProviders
                 if(++$targetAttempts>1)break;try{$cfg=self::rpc($s,$ip,'Thermostat.GetConfig?id='.$m[1]);if(($cfg['enable']??true)!==false&&is_numeric($cfg['target_C']??null)){$value['target_C']=(float)$cfg['target_C'];$targets[$component]=['target_C'=>$value['target_C']];}}catch(\Throwable $e){/* optional capability, do not fail other readings */}
                 if(count($targets)>=4)break;
             }unset($value);
-            return self::shelly($info,$status,time())+['raw'=>HttpProvider::redact(['device_info'=>$info,'status'=>$rawStatus,'thermostat_setpoints'=>$targets],[$s['password']])];}$deadline=microtime(true)+20;
+            return self::shelly($info,$status,time())+['raw'=>HttpProvider::redact(['device_info'=>$info,'status'=>$rawStatus,'thermostat_setpoints'=>$targets],[$s['password']])];}if(Environment::name()!=='legacy')return self::p1Service($s,$ip,$diagnostics);$deadline=microtime(true)+20;
         for($attempt=0;;$attempt++)try{$result=self::p1($s,$ip,$deadline,$diagnostics);$result['raw']['diagnostics']=$diagnostics;return $result;}catch(\DomainException $e){
             // Retry an early transport close once, without extending the polling budget.
             if($attempt!==0||!empty($diagnostics['bytes'])||$deadline-microtime(true)<3||!preg_match('/connection failed|peer closed|WebSocket closed|socket read failed/',$e->getMessage()))throw $e;
@@ -216,7 +243,7 @@ final class LocalProviders
             $channel=$db->lastInsertId();Measurements::ingest($db,$tenant,$channel,['value'=>$m['value'],'observed_at'=>$m['observed_at']],time());
         }
         if(isset($result['raw']))self::storeRaw($db,$tenant,$id,$result['raw'],$result['forecasts']??[]);
-        $db->prepare('UPDATE local_provider_settings SET last_success=?,last_error=NULL,consecutive_failures=0 WHERE tenant_id=? AND account_id=?')->execute([time(),$tenant,$id]);
+        $db->prepare('UPDATE local_provider_settings SET last_success=?,last_error=NULL,consecutive_failures=0 WHERE tenant_id=? AND account_id=?')->execute([$result['received_at']??time(),$tenant,$id]);
     }
     private static function storeRaw(\PDO $db,string $tenant,string $id,array $raw,array $forecasts=[]): void
     {
@@ -325,7 +352,7 @@ final class LocalProviders
         $q=$db->prepare('SELECT l.*,a.name,a.enabled,r.forecasts_json,r.payload AS raw_payload,r.observed_at AS raw_observed_at FROM local_provider_settings l JOIN provider_accounts a USING(tenant_id,account_id) LEFT JOIN provider_raw_snapshots r USING(tenant_id,account_id) WHERE l.tenant_id=?');$q->execute([$tenant]);$channels=Measurements::channels($db,$tenant);$devices=[];
         foreach($q->fetchAll(\PDO::FETCH_ASSOC) as $s){$fresh=(bool)$s['enabled']&&(int)$s['last_success']>0&&time()-(int)$s['last_success']<=max(300,(int)$s['interval_seconds']*3);$metrics=array_values(array_filter($channels,static fn($c)=>$c['provider']===$s['kind']&&$c['device_key']===$s['device_key']));
             if($s['kind']==='http_api'){try{$config=json_decode(self::password($s['credential_box']),true,32,JSON_THROW_ON_ERROR);$map=array_column($config['mappings'],null,'key');$metrics=array_values(array_filter($metrics,static fn($c)=>isset($map[$c['component_key']])));foreach($metrics as &$metric){$metric['configured_role']=$map[$metric['component_key']]['role']??'';$metric['tile_primary']=$map[$metric['component_key']]['tile_primary']??null;}unset($metric);}catch(\Throwable $e){$metrics=[];}}
-            $d=['serial'=>$s['device_key'],'name'=>$s['name'],'device_type'=>$s['model'],'device_type_label'=>$s['model'],'local_provider'=>$s['kind'],'provider_account_id'=>(string)$s['account_id'],'cloud'=>false,'hap'=>false,'fresh'=>$fresh,'online'=>$fresh,'battery_powered'=>false,'observed_at'=>(int)$s['last_success'],'provider_paths'=>[($s['kind']==='shelly'?'Shelly-Local-API':($s['kind']==='http_api'?'Generic-HTTP-API':'Homey-P1-Local-API')).' / '.$s['name'].' / '.$s['device_key']],'metrics'=>$metrics,'tile_metrics'=>$includeTileMetrics&&$s['kind']==='homey_p1'?self::dailyMetrics($db,$metrics):[],'consecutive_failures'=>(int)$s['consecutive_failures'],'forecasts'=>json_decode($s['forecasts_json']??'[]',true)?:[],'temperature'=>null,'humidity'=>null,'control_enabled'=>false];foreach($metrics as $c)if(in_array($c['quantity'],['temperature','humidity'],true)&&$d[$c['quantity']]===null&&$fresh&&$c['observed_at']!==null&&time()-$c['observed_at']<=$c['max_age_seconds'])$d[$c['quantity']]=$c['latest_value'];if($s['kind']==='shelly'){$raw=json_decode($s['raw_payload']??'[]',true)?:[];$status=$raw['status']??[];foreach($raw['thermostat_setpoints']??[] as $k=>$v)if(isset($status[$k])&&is_array($status[$k])&&is_array($v))$status[$k]+=$v;
+            $d=['serial'=>$s['device_key'],'name'=>$s['name'],'device_type'=>$s['model'],'device_type_label'=>$s['model'],'local_provider'=>$s['kind'],'provider_enabled'=>(bool)$s['enabled'],'provider_account_id'=>(string)$s['account_id'],'cloud'=>false,'hap'=>false,'fresh'=>$fresh,'online'=>$fresh,'battery_powered'=>false,'observed_at'=>(int)$s['last_success'],'provider_paths'=>[($s['kind']==='shelly'?'Shelly-Local-API':($s['kind']==='http_api'?'Generic-HTTP-API':'Homey-P1-Local-API')).' / '.$s['name'].' / '.$s['device_key']],'metrics'=>$metrics,'tile_metrics'=>$includeTileMetrics&&$s['kind']==='homey_p1'?self::dailyMetrics($db,$metrics):[],'consecutive_failures'=>(int)$s['consecutive_failures'],'forecasts'=>json_decode($s['forecasts_json']??'[]',true)?:[],'temperature'=>null,'humidity'=>null,'control_enabled'=>false];foreach($metrics as $c)if(in_array($c['quantity'],['temperature','humidity'],true)&&$d[$c['quantity']]===null&&$fresh&&$c['observed_at']!==null&&time()-$c['observed_at']<=$c['max_age_seconds'])$d[$c['quantity']]=$c['latest_value'];if($s['kind']==='shelly'){$raw=json_decode($s['raw_payload']??'[]',true)?:[];$status=$raw['status']??[];foreach($raw['thermostat_setpoints']??[] as $k=>$v)if(isset($status[$k])&&is_array($status[$k])&&is_array($v))$status[$k]+=$v;
                 $cap=self::shellyThermostat($status);if($cap)$d['thermostat']=$cap+['observed_at'=>(int)$s['raw_observed_at'],'provider_enabled'=>(bool)$s['enabled']];}
             $devices[]=$d;
         }return $devices;

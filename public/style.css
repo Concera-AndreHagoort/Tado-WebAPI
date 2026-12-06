@@ -1097,3 +1097,5 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .room-shared-control[inert]{opacity:.65;}
 .room-overview-control[hidden],.room-overview-settings[hidden],.room-workspace-card[hidden]{display:none!important;}
 @media(max-width:980px){.room-workspace-cards.room-overview-layout{grid-template-columns:1fr;}}
+
+.floor-climate-value{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;color:var(--accent);font-size:.85rem;font-weight:600}.floor-climate-value svg{width:15px;height:15px;flex-shrink:0}

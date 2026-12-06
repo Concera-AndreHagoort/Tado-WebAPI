@@ -1,3 +1,10 @@
+# v0.5.48-dev
+
+- Floor temperature and humidity averages, independent room inclusion settings, floor API and dashboard header summaries. Equal weighting of fresh room aggregates.
+- Explain withheld room demand and expose a non-actuating estimate for disabled rooms with valid inputs; preserve the CoCoS safety contract.
+- Device-specific temperature/setpoint/humidity, diagnostic demand, tolerance, uptime and performance history with the shared trend renderer. Additive migration 022; no synthetic historical backfill or new device control.
+- Persistent Python P1 acquisition with local Unix socket, shared endpoint ownership across upgraded environments, bounded raw diagnostics, automatic reconnect and existing validated DSMR ingestion. Physical dongle acceptance remains required.
+
 # v0.5.47.3-dev
 
 - Shared room/zone tile source row and setpoint formatting; keep known setpoints visible without inventing calculated demand. Label actual room measurement provenance and configured manual fallback explicitly.

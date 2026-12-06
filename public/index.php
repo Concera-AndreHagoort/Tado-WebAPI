@@ -25,6 +25,7 @@ require_once __DIR__ . '/../src/LocalProviders.php';
 require_once __DIR__ . '/../src/DeviceTiles.php';
 require __DIR__ . '/../src/Topology.php';
 require_once __DIR__ . '/../src/Rooms.php';
+require_once __DIR__ . '/../src/DeviceHistory.php';
 use Climate\BrowserSession;
 use Climate\Core;
 use Climate\UserAccounts;
@@ -244,6 +245,12 @@ try {
         if (($_GET['visible_only'] ?? '') === '1') $filters['hidden_homes']=Climate\Accounts::hidden($db,(string)$user['user_id']);
         reply(Climate\Audit::read($db,(string)$tenant,$home,$scope,$entity,$cursor,$filters));
     }
+    if ($path==='/api/v1/floors' || preg_match('~^/api/v1/floors/([a-f0-9]{32})$~D',$path,$floorMatch)) {
+        if($method!=='GET')fail(405,'Method not allowed');
+        $now=time();$floors=Climate\Rooms::floorAverages(Climate\Rooms::list($db,(string)$tenant,$now),$now,Climate\TopologyLayout::normalize(Climate\Topology::read($db,(string)$tenant))['nodes']);
+        if(isset($floorMatch[1])){foreach($floors as $floor)if($floor['id']===$floorMatch[1])reply($floor);fail(404,'Floor not found');}
+        reply(['floors'=>$floors,'calculated_at'=>$now]);
+    }
     if ($path==='/api/v1/rooms' || preg_match('~^/api/v1/rooms/([a-f0-9]{32})(?:/(demand|history|configuration|setpoint|mode))?$~D',$path,$roomMatch)) {
         $tenant=(string)$tenant;$now=time();$id=$roomMatch[1]??null;$action=$roomMatch[2]??null;
         $config=require Climate\Environment::configFile();$physical=Climate\Rooms::physicalAllowed($config);
@@ -320,6 +327,11 @@ try {
         if($user['role']!=='admin'||$bearer!=='')fail(403,'Administrator browser session required');
         if($method!=='PUT')fail(405,'Method not allowed');
         reply(Climate\DeviceTiles::save($db,(string)$tenant,accountBody(16384)));
+    }
+    if($path==='/api/v1/devices/history'){
+        if($method!=='GET')fail(405,'Method not allowed');$serial=$_GET['serial']??'';$home=$_GET['home_id']??null;$account=$_GET['account_id']??null;$minutes=$_GET['minutes']??'1440';
+        if(!is_string($serial)||$serial===''||strlen($serial)>128||($home!==null&&(!is_string($home)||!ctype_digit($home)))||($account!==null&&(!is_string($account)||!ctype_digit($account)))||!in_array($minutes,['15','30','60','360','720','1440','10080','43200'],true))fail(422,'Invalid device history request');
+        $now=time();reply(Climate\DeviceHistory::history($db,(string)$tenant,$serial,$home,$account,$now-(int)$minutes*60,$now));
     }
     if($path==='/api/v1/devices/raw'){
         if($user['role']!=='admin'||$bearer!=='')fail(403,'Administrator browser session required');
@@ -636,7 +648,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.47.3-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.48-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\AccountException $e) {

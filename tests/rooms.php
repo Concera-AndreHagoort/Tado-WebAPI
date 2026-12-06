@@ -62,3 +62,10 @@ $full=['id'=>'test','temperature'=>20.1,'power_demand'=>null,'demand_valid'=>fal
 $compact=R::listResponse([$full],false)[0];
 ok(array_keys($compact)===['id','temperature','power_demand','demand_valid','actuation_allowed','valid_until_unix'],'Compact list fields and null safety preserved');
 ok(R::listResponse([$full],true)===[$full]&&R::listResponse([],false)===[],'Verbose list and empty inventory');
+$bath=$r;$bath['sources']['temperature']['channel:temp']['value']=21.3;$bs=$s;$bs['sources']['temperature']=['channel:temp'];$bs['target_temperature']=22.0;$bs['priority']=[];$bs['setpoint_devices']=[];
+$bp=R::project($bath,$bs,[],$now);ok($bp['demand_valid']&&$bp['power_demand']===25,'Bathroom valid temperature and target independently produce demand');
+$bs['enabled']=false;$bd=R::project($bath,$bs,[],$now);ok(!$bd['demand_valid']&&$bd['power_demand']===null&&$bd['advisory_power_demand']===25,'Disabled room has diagnostic estimate only');
+$bath['sources']['temperature']['channel:temp']['observed_at']=$now-301;ok(R::project($bath,$bs,[],$now)['advisory_power_demand']===null,'Stale temperature cannot produce advisory demand');
+$otherRoom=$bp;$otherRoom['id']=$other;$otherRoom['measurements']['temperature']['value']=18.7;$otherRoom['measurements']['humidity']['value']=48;
+$floors=R::floorAverages([$bp,$otherRoom],$now);ok($floors[0]['temperature']===20.0&&$floors[0]['humidity']===50.0&&$floors[0]['room_count']===2,'Floor average weights rooms equally');
+$otherRoom['floor_include_temperature']=false;$otherRoom['measurements']['humidity']['valid_until']=$now-1;$floors=R::floorAverages([$bp,$otherRoom],$now);ok($floors[0]['temperature']===21.3&&$floors[0]['humidity']===52.0&&$floors[0]['temperature_room_count']===1&&$floors[0]['humidity_room_count']===1,'Floor exclusions and expiry are independent');

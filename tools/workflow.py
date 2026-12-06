@@ -155,7 +155,7 @@ def run_tests(root, ui=None, report=None, screenshots=None):
             except (SyntaxError,OSError) as exc:
                 results.append({'test':'Python syntax '+str(f.relative_to(root)), 'status':'fail','seconds':round(time.monotonic()-start,2),'output':str(exc)})
                 print(f'FAIL: {f}: {exc}',flush=True)
-        for f in ('hap_environment.py','hap_pairing_management.py','p1_polling.py'):
+        for f in ('hap_environment.py','hap_pairing_management.py','p1_polling.py','p1_service.py'):
             run('Local integration '+f, [sys.executable, application/'tests/integration'/f])
         run('Deployment suite', [sys.executable,'-m','unittest','discover','-v','-s',root/'deployment','-p','test_*.py'])
         run('Launcher suite', [sys.executable,'-m','unittest','discover','-v','-s',root/'validation','-p','test_*.py'])

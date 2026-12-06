@@ -207,7 +207,15 @@ try {
         if($inspect021())throw new RuntimeException('Incomplete migration 021');
         echo "Migration 021 applied.\n";
     }
-    echo "Required schema present for 0.5.47.3-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
+    $stage='inspecting migration 022';
+    $exists=(int)$db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='device_climate_samples'")->fetchColumn();
+    if(!$exists){
+        if($mode!=='--upgrade'){echo "Migration 022 required: device climate history.\n";exit(in_array($mode,['--dry-run','--status'],true)?0:1);}
+        $stage='applying migration 022';$db->exec(file_get_contents(__DIR__.'/../migrations/022.sql'));echo "Migration 022 applied.\n";
+    }
+    $columns=$db->query('SHOW COLUMNS FROM device_climate_samples')->fetchAll(PDO::FETCH_COLUMN);
+    if(array_diff(['tenant_id','device_key','observed_at','sample_json'],$columns))throw new RuntimeException('Invalid device climate history schema');
+    echo "Required schema present for 0.5.48-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException

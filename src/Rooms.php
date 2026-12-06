@@ -19,7 +19,7 @@ final class Rooms
     const FIELDS=['temperature'=>'temperature','humidity'=>'humidity','air_quality'=>'co2'];
     const DEFAULTS=['enabled'=>false,'target_temperature'=>20.0,'mode'=>'manual','timer_until'=>null,
         'lower_tolerance'=>0.2,'upper_tolerance'=>0.2,'settling_minutes'=>30,'comfort_minimum'=>10.0,'maximum_setpoint'=>25.0,
-        'max_age_seconds'=>300,'sources'=>['temperature'=>[],'humidity'=>[],'air_quality'=>[]],
+        'max_age_seconds'=>300,'floor_include_temperature'=>true,'floor_include_humidity'=>true,'sources'=>['temperature'=>[],'humidity'=>[],'air_quality'=>[]],
         'aggregation'=>['temperature'=>'average','humidity'=>'average','air_quality'=>'average'],
         'priority'=>[],'setpoint_devices'=>[],'prediction'=>PredictionSettings::DEFAULTS];
 
@@ -36,6 +36,7 @@ final class Rooms
         $s=self::DEFAULTS;
         foreach($body as $k=>$v)if(!array_key_exists($k,$s))throw new \InvalidArgumentException('Unknown room setting: '.$k);
         $s=array_replace($s,$body);
+        if(!is_bool($s['floor_include_temperature'])||!is_bool($s['floor_include_humidity']))throw new \InvalidArgumentException('Invalid floor contribution');
         if(!is_bool($s['enabled'])||!in_array($s['mode'],['manual','schedule','off','timer'],true))throw new \InvalidArgumentException('Invalid room mode');
         if($s['timer_until']!==null&&(!is_int($s['timer_until'])||$s['timer_until']<1))throw new \InvalidArgumentException('Invalid timer');
         if($s['mode']==='timer'&&$s['timer_until']===null)throw new \InvalidArgumentException('Missing timer');
@@ -140,12 +141,13 @@ final class Rooms
         if($power!==null&&!$effectiveOff&&$target!==null&&$t['value']>$target+$s['upper_tolerance']){$power=0;$enriched['power_demand_details']['power_demand']=0;$enriched['power_demand_details']['upper_tolerance_guard']=true;}
         if(($power===null||$validUntil===null||$validUntil<=$now)&&$reason===null)$reason='calculation_unavailable';
         if($reason!==null)$power=null;
+        if($reason==='room_disabled')$enriched['power_demand_details']['advisory_power_demand']=(!$effectiveOff&&$target!==null&&$t['value']!==null&&$t['value']>$target+$s['upper_tolerance'])?0:$enriched['power_demand'];
         if($reason!==null){foreach(['power_demand','current_demand','predicted_demand'] as $key)$enriched['power_demand_details'][$key]=null;foreach($enriched['temperature_forecast']['hours'] as &$point)$point['power_demand']=null;unset($point);}
         return ['id'=>$r['id'],'name'=>$r['name'],'home'=>$r['home'],'home_id'=>$r['home_id'],'floor'=>$r['floor'],'floor_id'=>$r['floor_id'],
             'temperature'=>$t['value'],'target_temperature'=>$target,'humidity'=>$measured['humidity']['value'],'air_quality'=>$measured['air_quality']['value'],'air_quality_unit'=>'ppm',
             'mode'=>strtoupper($mode),'power'=>$effectiveOff?'OFF':'ON','heating_demand'=>$reported,'heating_demand_source'=>$reportedFrom,'heating_demand_at'=>$demandAt,'thermostat_output'=>$reportedActive,
             'power_demand'=>$power,'predicted_power_demand'=>$reason===null?$enriched['power_demand_details']['predicted_demand']:null,'power_demand_details'=>$enriched['power_demand_details'],
-            'demand_valid'=>$reason===null,'demand_reason'=>$reason,'online'=>$t['value']!==null,'observed_at'=>$t['observed_at']?gmdate('c',$t['observed_at']):null,'observed_at_unix'=>$t['observed_at'],
+            'demand_valid'=>$reason===null,'demand_reason'=>$reason,'advisory_power_demand'=>$reason==='room_disabled'&&$selectionOk&&$syncOk&&$validUntil!==null&&$validUntil>$now?$enriched['power_demand_details']['advisory_power_demand']??null:null,'floor_include_temperature'=>$s['floor_include_temperature'],'floor_include_humidity'=>$s['floor_include_humidity'],'online'=>$t['value']!==null,'observed_at'=>$t['observed_at']?gmdate('c',$t['observed_at']):null,'observed_at_unix'=>$t['observed_at'],
             'valid_until'=>$reason===null&&$validUntil!==null?gmdate('c',$validUntil):null,'valid_until_unix'=>$reason===null?$validUntil:null,'calculated_at'=>$now,'measurements'=>$measured,
             'temperature_forecast'=>$enriched['temperature_forecast'],'source_signature'=>$signature,'sync'=>$sync];
     }
@@ -173,6 +175,18 @@ final class Rooms
         $rooms=self::context($db,$tenant,$now);$settings=self::readSettings($db,$tenant);$history=$settings?self::samples($db,$tenant,$now-21600,$now,$id):[];$out=[];
         foreach($rooms as $rid=>$r){if($id!==null&&$rid!==$id)continue;$stored=self::stored($settings,$rid);$value=self::project($r,$stored['settings'],$stored['sync'],$now,$history[$rid]??[]);$value['revision']=$stored['revision'];$value['enabled']=$stored['settings']['enabled'];$value['comfort_minimum']=$stored['settings']['comfort_minimum'];$value['maximum_setpoint']=$stored['settings']['maximum_setpoint'];$value['manual_target']=$stored['settings']['target_temperature'];$value['manual_sync_only']=false;foreach($stored['settings']['setpoint_devices'] as $did)if(($r['thermostats'][$did]['provider']??null)==='shelly')$value['manual_sync_only']=true;$value['schedule_available']=!$value['manual_sync_only']&&self::scheduleAvailable($r,$stored['settings']);$value['timer_until']=$stored['settings']['timer_until'];$out[]=$value;}
         return $out;
+    }
+    /** Equal weight per physical room, independent of dashboard visibility or regulation. */
+    public static function floorAverages(array $rooms,int $now,array $nodes=[]): array {
+        $floors=[];$byId=array_column($nodes,null,'id');
+        foreach($nodes as $n)if($n['type']==='floor'){$h=$byId[$n['parent']]??[];$floors[$n['id']]=['id'=>$n['id'],'name'=>$n['name'],'home'=>$h['name']??null,'home_id'=>$h['id']??null,'room_count'=>0,'temperature_values'=>[],'humidity_values'=>[]];}
+        foreach($rooms as $r){$id=$r['floor_id']??null;if(!$id)continue;
+            if(!isset($floors[$id]))$floors[$id]=['id'=>$id,'name'=>$r['floor'],'home'=>$r['home'],'home_id'=>$r['home_id'],'room_count'=>0,'temperature_values'=>[],'humidity_values'=>[]];
+            $floors[$id]['room_count']++;
+            foreach(['temperature','humidity'] as $f){$m=$r['measurements'][$f]??[];if(($r['floor_include_'.$f]??true)&&is_numeric($m['value']??null)&&($m['observed_at']??0)>0&&$m['observed_at']<=$now&&($m['valid_until']??0)>$now)$floors[$id][$f.'_values'][]=(float)$m['value'];}
+        }
+        foreach($floors as &$floor)foreach(['temperature','humidity'] as $f){$v=$floor[$f.'_values'];$floor[$f]=count($v)?round(array_sum($v)/count($v),2):null;$floor[$f.'_room_count']=count($v);unset($floor[$f.'_values']);}unset($floor);
+        return array_values($floors);
     }
     public static function configuration(\PDO $db,string $tenant,string $id,int $now): array {
         $rooms=self::context($db,$tenant,$now);if(!isset($rooms[$id]))throw new AccountException(404,'Room not found');$r=$rooms[$id];$stored=self::stored(self::readSettings($db,$tenant),$id);

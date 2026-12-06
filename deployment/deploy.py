@@ -248,6 +248,22 @@ TimeoutStartSec=300
         prefix+'-monitor.timer':f'[Unit]\nDescription=Climate Control {target} Cloud monitoring schedule\n'+timer,
     }
     if venv:
+        result[prefix+'-p1.service']=f'''[Unit]
+Description=Climate Control {target} P1 stream collector
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=simple
+{common}RuntimeDirectory={prefix}-p1 climate-control-p1-shared
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ExecStart={venv}/bin/python {app}/services/p1/service.py
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=multi-user.target
+'''
+        result[prefix+'-monitor.service']=result[prefix+'-monitor.service'].replace('After=network-online.target mysql.service',f'After=network-online.target mysql.service {prefix}-p1.service\nWants={prefix}-p1.service')
         result[prefix+'-hap.service']=f'''[Unit]
 Description=Climate Control {target} local HAP
 After=network-online.target
@@ -437,7 +453,7 @@ class Engine:
                 self.find_vhosts()
                 self.http_probe(a.target)
                 return {'operation':'verify-and-repair','environment':a.target,'version':a.version,'installed':installed['installed'],'package_sha256':a.package_sha256,'status':'exact package is active; apply verifies schema and repairs missing monitoring units or HAP runtime without reinstalling application data'}
-            self.selected_units=[f'climate-control-{a.target}-'+suffix for suffix in ['monitor.timer','monitor.service','hap-monitor.timer','hap-monitor.service','hap.service']]
+            self.selected_units=[f'climate-control-{a.target}-'+suffix for suffix in ['monitor.timer','monitor.service','hap-monitor.timer','hap-monitor.service','hap.service','p1.service']]
         server_uuid,server_version=self.db_auth()
         if not re.match(r'^8\.(0|4)\.',server_version): fail('This deployment requires the existing MySQL/Percona 8.0 or 8.4 server')
         if not has_process_privilege(self.sql('SHOW GRANTS FOR CURRENT_USER();')):
@@ -476,7 +492,7 @@ class Engine:
         self.http_probe(a.target,legacy=a.initialize)
         listed=self.command(['systemctl','list-units','--all','--no-legend','--plain']).splitlines()
         allowed=set(LEGACY_UNITS)
-        allowed.update(f'climate-control-{target}-'+suffix for target in ENVIRONMENTS for suffix in ['monitor.timer','monitor.service','hap-monitor.timer','hap-monitor.service','hap.service'])
+        allowed.update(f'climate-control-{target}-'+suffix for target in ENVIRONMENTS for suffix in ['monitor.timer','monitor.service','hap-monitor.timer','hap-monitor.service','hap.service','p1.service'])
         unknown=[]
         for line in listed:
             parts=line.split()
@@ -707,10 +723,10 @@ class Engine:
             for child in (path/'bin',path/'lib'):
                 root_protected(child,directory=True)
             requirements=(self.package/'application/services/hap/requirements.txt').read_text().strip()
-            if not re.fullmatch(r'aiohomekit==[0-9.]+',requirements): fail('Unsupported HAP requirements format')
-            version=requirements.split('==')[1]
+            if not re.fullmatch(r'aiohomekit==[0-9.]+\nwebsockets==[0-9.]+',requirements): fail('Unsupported local collector requirements format')
+            version,ws_version=[line.split('==')[1] for line in requirements.splitlines()]
             self.command(['runuser','-u','www-data','--',path/'bin/python','-c',
-                          'import aiohomekit, zeroconf.asyncio, importlib.metadata as m, sys; sys.exit(m.version("aiohomekit") != sys.argv[1])',version],timeout=30)
+                          'import aiohomekit, zeroconf.asyncio, websockets.sync.client, importlib.metadata as m, sys; sys.exit(m.version("aiohomekit") != sys.argv[1] or m.version("websockets") != sys.argv[2])',version,ws_version],timeout=30)
             self.command(['runuser','-u','www-data','--',path/'bin/python','-m','pip','check'],timeout=60)
             return True
         except (Failure,OSError,subprocess.TimeoutExpired): return False
@@ -767,8 +783,19 @@ class Engine:
             time.sleep(.25)
         self.hap_socket_probe(target)
 
+    def wait_p1(self,target):
+        code="""$s=@stream_socket_client('unix://'.$argv[1],$n,$e,1);if(!$s)exit(1);stream_set_timeout($s,2);fwrite($s,json_encode(['action'=>'health'])."\\n");$r=json_decode(fgets($s)?:'',true);fclose($s);exit(($r['ok']??false)===true?0:1);"""
+        deadline=time.monotonic()+15
+        while True:
+            try:
+                self.command(['runuser','-u','www-data','--',self.php,'-r',code,f'/run/climate-control-{target}-p1/control.sock'],timeout=4)
+                return
+            except (Failure,subprocess.TimeoutExpired):
+                if time.monotonic()>=deadline: fail(f'P1 collector socket not ready for {target}')
+                time.sleep(.25)
+
     def verify_monitor_units(self,target):
-        for suffix in ('hap.service','hap-monitor.timer','monitor.timer'):
+        for suffix in ('hap.service','p1.service','hap-monitor.timer','monitor.timer'):
             name=f'climate-control-{target}-'+suffix
             status=self.unit_status(name)
             if not status['enabled'] or not status['active']: fail(f'{name} is not enabled and active')
@@ -802,6 +829,8 @@ class Engine:
         except (Failure,subprocess.TimeoutExpired):
             self.command(['systemctl','restart',hap],timeout=330)
             self.wait_hap(target)
+        ensure(prefix+'-p1.service',prefix+'-p1.service' in changed)
+        self.wait_p1(target)
         ensure(prefix+'-hap-monitor.timer',prefix+'-hap-monitor.timer' in changed)
         ensure(prefix+'-monitor.timer',prefix+'-monitor.timer' in changed)
         self.verify_monitor_units(target)
@@ -892,7 +921,10 @@ try {if(PHP_VERSION_ID<80200 || !extension_loaded('pdo_mysql') || !extension_loa
                     while not Path(env_values(target,self.base)['CLIMATE_HAP_SOCKET']).exists():
                         if time.monotonic()>deadline: fail('HAP daemon did not create its isolated control socket')
                         time.sleep(.2)
-                if not self.args.initialize: self.wait_hap(target)
+                if not self.args.initialize:
+                    self.wait_hap(target)
+                    resume_unit(prefix+'-p1.service',True,True)
+                    self.wait_p1(target)
                 resume_unit(prefix+'-hap-monitor.timer',enable_timer,run_timer)
             if not self.args.initialize:
                 resume_unit(prefix+'-monitor.timer',cloud['enabled'],cloud['active'])
@@ -998,7 +1030,7 @@ State record: {PRIVATE/'deployment.json'}
                     atomic_write(APACHE/'maintenance.conf',render_gate('all' if self.args.initialize else self.args.target),0o644)
                     self.command(['apache2ctl','configtest']); self.command(['systemctl','reload','apache2'])
                 for target in self.info:
-                    for suffix in ['monitor.timer','monitor.service','hap-monitor.timer','hap-monitor.service','hap.service']:
+                    for suffix in ['monitor.timer','monitor.service','hap-monitor.timer','hap-monitor.service','hap.service','p1.service']:
                         with contextlib.suppress(Exception): self.command(['systemctl','stop',f'climate-control-{target}-{suffix}'],timeout=330)
             self.recovery_file()
             message=str(error) if isinstance(error,(Failure,OSError,ValueError,subprocess.TimeoutExpired)) else type(error).__name__

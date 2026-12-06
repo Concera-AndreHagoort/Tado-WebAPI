@@ -1,1 +1,2 @@
 aiohomekit==3.2.20
+websockets==16.0

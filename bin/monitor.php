@@ -6,7 +6,7 @@ use Climate\Core;
 use Climate\MonitorRunner;
 use Climate\Tado;
 
-foreach (['Core', 'ProviderConfig', 'Tado', 'Inventory', 'Monitoring', 'MonitorRunner', 'Audit', 'LocalProviders', 'Rooms'] as $class) {
+foreach (['Core', 'ProviderConfig', 'Tado', 'Inventory', 'Monitoring', 'MonitorRunner', 'Audit', 'LocalProviders', 'Rooms', 'DeviceHistory'] as $class) {
     require_once __DIR__ . '/../src/' . $class . '.php';
 }
 $log = static fn(string $message) => fwrite(STDERR, $message . "\n");
@@ -15,7 +15,7 @@ try {
     $config = Climate\ProviderConfig::load(require Climate\Environment::configFile());
     $localResult=Climate\LocalProviders::monitor($db,$log);
     $recordRooms=static function()use($db,$log):int{
-        $failed=0;foreach($db->query('SELECT DISTINCT tenant_id FROM room_control_settings')->fetchAll(PDO::FETCH_COLUMN) as $tenant){try{Climate\Rooms::record($db,(string)$tenant,time());}catch(Throwable $e){$failed=1;$log('ERROR: Room monitoring failed for tenant '.(string)$tenant.': '.MonitorRunner::reason($e));}}return $failed;
+        $failed=0;foreach($db->query('SELECT DISTINCT tenant_id FROM room_control_settings')->fetchAll(PDO::FETCH_COLUMN) as $tenant){try{Climate\Rooms::record($db,(string)$tenant,time());}catch(Throwable $e){$failed=1;$log('ERROR: Room monitoring failed for tenant '.(string)$tenant.': '.MonitorRunner::reason($e));}}foreach($db->query('SELECT DISTINCT tenant_id FROM provider_accounts')->fetchAll(PDO::FETCH_COLUMN) as $tenant){try{Climate\DeviceHistory::record($db,(string)$tenant,time());}catch(Throwable $e){$failed=1;$log('ERROR: Device climate monitoring failed for tenant '.(string)$tenant.': '.MonitorRunner::reason($e));}}return $failed;
     };
     if (!$config['enabled']) exit(max($localResult,$recordRooms()));
     $stateDir = Climate\Environment::monitorState();

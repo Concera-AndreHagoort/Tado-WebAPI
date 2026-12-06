@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.47.3-dev",
+  "version": "0.5.48-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.47.2-dev",
-  "previous_adapted_version": "0.5.47.2-dev",
-  "schema_revision": 21,
+  "application_baseline": "0.5.47.3-dev",
+  "previous_adapted_version": "0.5.47.3-dev",
+  "schema_revision": 22,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Shared room/zone tile source row and setpoint formatting; keep known setpoints visible without inventing calculated demand. Label actual room measurement provenance and configured manual fallback explicitly. Reuse the normal temperature control in Advanced Overview beside collapsible configuration groups; persist disclosure preferences per browser, user and environment. Prevent conflicting dial writes and unsaved configuration changes. No change to demand calculation, physical control authorization or schema.",
-  "source_archive_sha256": "adc88e538da10b36c9691712567b6e0c5ab4cf5a443784964c769e78466ce965"
+  "notes": "Floor temperature and humidity averages, independent room inclusion settings, floor API and dashboard header summaries. Equal weighting of fresh room aggregates. Explain withheld room demand and expose a non-actuating estimate for disabled rooms with valid inputs; preserve the CoCoS safety contract. Device-specific temperature/setpoint/humidity, diagnostic demand, tolerance, uptime and performance history with the shared trend renderer. Additive migration 022; no synthetic historical backfill or new device control. Persistent Python P1 acquisition with local Unix socket, shared endpoint ownership across upgraded environments, bounded raw diagnostics, automatic reconnect and existing validated DSMR ingestion. Physical dongle acceptance remains required.",
+  "source_archive_sha256": "3258e02ae7ccde77c28437c1d0db77bbf5ade77bb6a18c9ebca68ab0a47fc664"
 }
