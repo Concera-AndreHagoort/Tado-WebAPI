@@ -1004,10 +1004,10 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 #device-filters .device-filter-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;width:100%;}
 #device-filters button{flex:0 0 auto;}
 #device-list .device-provider-group{margin:12px 0;}
-.management-device-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;}
+.management-device-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
 .physical-layout.device-management-full{grid-template-columns:minmax(0,1fr);}
 .physical-layout.device-management-full .topology-locations{display:none;}
-.device-management-full .management-device-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));}
+.device-management-full .management-device-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));}
 #topology-location-editor{display:grid;gap:10px;}
 #topology-location-editor[hidden],#device-browser[hidden]{display:none;}
 #topology-location-editor>input,#topology-location-editor>select{width:100%;margin-bottom:5px;}
@@ -1018,7 +1018,7 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 #topology-editor .device-primary-item strong{font-size:1.04rem;}
 #topology-editor .device-card-status{padding-top:6px;border-top:0;}
 #topology-editor .device-card-status>span{padding:2px 6px;}
-@media(max-width:800px){#topology .page-overview{grid-template-columns:repeat(2,minmax(0,1fr));}.device-management-heading .topology-toolbar{flex-wrap:wrap;}.physical-layout .topology-panel{max-height:max(300px,var(--topology-height,65vh));}.management-device-grid{grid-template-columns:minmax(0,1fr);}}
+@media(max-width:800px){#topology .page-overview{grid-template-columns:repeat(2,minmax(0,1fr));}.device-management-heading .topology-toolbar{flex-wrap:wrap;}.physical-layout .topology-panel{max-height:max(300px,var(--topology-height,65vh));}.management-device-grid,.device-management-full .management-device-grid{grid-template-columns:minmax(0,1fr);}}
 
 /* Advanced room workspace. The normal control/trend dialog is intentionally unchanged. */
 #entity-dialog.room-advanced-workspace:not(.control-view){--detail-width:1480px;width:min(1480px,calc(100vw - 24px));max-width:1480px;height:min(1000px,calc(100dvh - 24px));max-height:calc(100dvh - 24px);padding:16px;overflow:auto;}
@@ -1113,3 +1113,11 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 .room-demand-strategy label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;font-size:.85rem;}
 .room-demand-strategy select{max-width:100%;width:auto;}
 .room-source-group>label:not(.room-source-option){display:grid;gap:5px;font-size:.8rem;}
+
+/* Device tiles share the zone status glyphs; keep connection and battery chips intact. */
+.device-card-status.has-climate-status{align-items:center;justify-content:flex-start;}
+.device-card-status>.device-climate-status{margin-left:auto;flex:none;width:24px;height:24px;color:var(--muted);}
+.device-card-status>.device-climate-status.demand-waves{width:32px;height:24px;}
+.device-card-status>.device-climate-satisfied,.device-card-status>.device-climate-measurement{color:var(--accent);}
+.device-card-status>.device-climate-offline{color:#df8985;}
+:root[data-theme=light] .device-card-status>.device-climate-offline{color:#a82432;}
