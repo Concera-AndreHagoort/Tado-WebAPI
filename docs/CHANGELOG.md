@@ -1,3 +1,11 @@
+# v0.5.41-dev
+
+- Add verified Tado Cloud / local HAP bridge association and an Internet Bridge Connections tab.
+- Isolate new standalone HAP accessory identities by provider and bridge; legacy HAP associations migrate only after authenticated identity verification.
+- Prefer fresh verified HAP temperature/humidity over unavailable or older Cloud measurements where the zone membership is unambiguous.
+- Add locally bundled schematic device illustrations and guided provider setup.
+- Additive schema 018. Generic HTTP provider planned separately.
+
 # v0.5.40-dev
 
 - Add read-only Homey Energy Dongle P1 and generic Shelly local API providers, channel history, configuration and topology integration.

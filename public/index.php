@@ -19,6 +19,7 @@ require __DIR__ . '/../src/Audit.php';
 require __DIR__ . '/../src/Hap.php';
 require __DIR__ . '/../src/HapProviders.php';
 require __DIR__ . '/../src/HapInventory.php';
+require_once __DIR__ . '/../src/HapConnections.php';
 require __DIR__ . '/../src/Measurements.php';
 require_once __DIR__ . '/../src/LocalProviders.php';
 require __DIR__ . '/../src/Topology.php';
@@ -165,8 +166,8 @@ try {
         $channels=Climate\Measurements::channels($db,$tenant);
         if ($method==='GET') {
             $inventory=Climate\Accounts::inventory($db,$tenant);
-            $hap=Climate\HapInventory::snapshots(Climate\Accounts::rows($db,$tenant),$tenant);
-            $inventory=Climate\HapInventory::merge($inventory,$hap,time());
+            $hap=Climate\HapConnections::scope($inventory['homes'],Climate\HapInventory::snapshots(Climate\Accounts::rows($db,$tenant),$tenant));
+            $inventory=Climate\HapInventory::merge($inventory,$hap,time(),true);
             $doc=Climate\Topology::read($db,$tenant);
             if(isset($_GET['entity'])) { if(!is_string($_GET['entity'])) fail(422,'Invalid entity'); reply(['sources'=>Climate\Topology::sources($doc,$_GET['entity'],$channels,time()),'observations'=>Climate\Topology::observations($doc,$_GET['entity'],$inventory['homes'],$hap,time())]); }
             $discovery=array_merge(Climate\Topology::discovery($inventory['homes'],$hap),Climate\LocalProviders::devices($db,$tenant));
@@ -177,7 +178,7 @@ try {
         $body=accountBody();$homes=[];$hap=[];
         if (($body['op']??null)==='import' || (is_string($body['op']??null)&&str_starts_with($body['op'],'physical_'))) {
             $homes=Climate\Accounts::inventory($db,$tenant)['homes'];
-            $hap=Climate\HapInventory::snapshots(Climate\Accounts::rows($db,$tenant),$tenant);
+            $hap=Climate\HapConnections::scope($homes,Climate\HapInventory::snapshots(Climate\Accounts::rows($db,$tenant),$tenant));
             if (($body['history']??false)===true) $homes=array_merge($homes,Climate\Topology::historicalHomes($db,$tenant));
         }
         reply(Climate\Topology::mutate($db,$tenant,$body,Climate\Audit::context($user,true,$_SERVER),array_column($channels,'quantity','id'),$homes,$hap));
@@ -299,6 +300,13 @@ try {
         if(in_array($body['action']??'',['test','configure'],true))reply(Climate\LocalProviders::testConfiguration($db,(string)$tenant,$lm[1],$body,$body['action']==='configure',$auditContext));
         fail(422,'Invalid local provider action');
     }
+    if ($path === '/api/v1/providers/hap/link') {
+        if($user['role']!=='admin'||$bearer!=='')fail(403,'Administrator browser session required');
+        if($method!=='POST')fail(405,'Method not allowed');$body=accountBody();
+        foreach(['account','cloud_account','serial'] as $field)if(!is_string($body[$field]??null)||$body[$field]===''||strlen($body[$field])>128)fail(422,'Invalid connection association');
+        if(!ctype_digit($body['account'])||!ctype_digit($body['cloud_account']))fail(422,'Invalid account');
+        reply(Climate\HapConnections::attach($db,(string)$tenant,$body['account'],$body['cloud_account'],$body['serial'],$auditContext));
+    }
     if ($path === '/api/v1/providers/hap/status') {
         if ($user['role'] !== 'admin') fail(403,'Forbidden');
         if ($method !== 'GET') fail(405,'Method not allowed');
@@ -366,11 +374,11 @@ try {
             reply($result);
         }
         $result=Climate\Hap::call((string)$tenant,$hm[1],$body);
-        if (in_array($body['action'],['read','snapshot'],true)) {
+        if (in_array($body['action'],['read','snapshot'],true) && !empty($account['cloud_bridge_serial'])) {
             $inventory=Climate\Accounts::inventory($db,(string)$tenant);
             $matches=[];
             foreach ($inventory['homes'] ?? [] as $home) foreach ($home['devices'] ?? [] as $device) {
-                if (!empty($device['serial'])) $matches[$device['serial']][]=['home'=>$home['name']??'', 'zones'=>$device['zones']??[]];
+                if ((string)($home['account_id']??'')===(string)$account['cloud_account_id']&&!empty($device['serial'])) $matches[$device['serial']][]=['home'=>$home['name']??'', 'zones'=>$device['zones']??[]];
             }
             foreach ($result['accessories'] ?? [] as $i=>$accessory) $result['accessories'][$i]['cloud_matches']=$matches[$accessory['serial']??'']??[];
         }
@@ -521,8 +529,8 @@ try {
     if ($method === 'GET' && ($path === '/api/v1/inventory' || preg_match('~^/api/v1/(homes|zones|devices)(?:/([^/]+))?$~D', $path, $entityMatch))) {
         $inventory = Climate\Accounts::inventory($db,(string)$tenant);
         $config = require Climate\Environment::configFile();
-        $hapSnapshots=Climate\HapInventory::snapshots(Climate\Accounts::rows($db,(string)$tenant),(string)$tenant);
-        $inventory=Climate\HapInventory::merge($inventory,$hapSnapshots,time(),($_GET['hap']??'')==='true' || ($config['hap']['prefer_measurements']??false)===true);
+        $hapSnapshots=Climate\HapConnections::scope($inventory['homes'],Climate\HapInventory::snapshots(Climate\Accounts::rows($db,(string)$tenant),(string)$tenant));
+        $inventory=Climate\HapInventory::merge($inventory,$hapSnapshots,time(),($_GET['hap']??'')!=='false');
         // Frequent dashboard polling stays cheap; zone endpoints include forecasts by default.
         $includeForecast = ($entityMatch[1] ?? '') === 'zones' || ($_GET['forecast'] ?? '') === 'true';
         $measurementChannels=[];
@@ -578,7 +586,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.40-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.41-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\AccountException $e) {

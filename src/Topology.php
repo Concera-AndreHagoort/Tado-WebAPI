@@ -67,7 +67,7 @@ final class Topology
             $d['cloud_zones']=array_values($d['cloud_zones']??[]);
             $type=is_string($d['device_type']??null)?$d['device_type']:null;
             $d['device_type_label']=self::deviceTypeLabel($type);
-            foreach($d['hap_sources']??[] as $source){$bridge=($source['provider_name']??null)?: (($source['bridge_name']??null)?: (($source['bridge_serial']??null)?: (($source['bridge_id']??null)?:'Unknown bridge')));$path='Tado-HAP / '.$bridge.' / '.$d['device_type_label'].' '.$d['serial'];$d['provider_paths'][$path]=$path;}
+            foreach($d['hap_sources']??[] as $source){$bridge=($source['provider_name']??null)?: (($source['bridge_name']??null)?: (($source['bridge_serial']??null)?: (($source['bridge_id']??null)?:'Unknown bridge')));$path=(!empty($d['standalone_hap'])?'HAP / ':'Tado-HAP / ').$bridge.' / '.$d['device_type_label'].' '.($d['physical_serial']??$d['serial']);$d['provider_paths'][$path]=$path;}
             $d['provider_paths']=array_values($d['provider_paths']??[]);
             if(empty($d['name'])||$d['name']===$d['serial'])$d['name']=$d['device_type_label'];
         }unset($d);

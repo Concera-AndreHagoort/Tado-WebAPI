@@ -76,13 +76,11 @@ async def main():
             # Give mDNS time to populate it, including immediately after startup.
             for _ in range(5):
                 async for d in controller.async_discover(5):
-                    if not is_tado(d):
-                        continue
                     device = d.description.id.lower()
                     owned = prefix + device in controller.aliases
                     known = any(a.endswith(':'+device) for a in controller.aliases)
                     address = getattr(d.description, 'address', None)
-                    serial = re.search(r'IB[0-9]+', d.description.name, re.I)
+                    serial = re.search(r'IB[0-9]+', d.description.name, re.I) if is_tado(d) else None
                     key = serial.group(0).upper() if serial else device
                     candidate = {'id': device, 'name': d.description.name, 'address': str(address) if address else None, 'paired': bool(d.paired or known), 'owned': owned, 'managed': known}
                     old = found.get(key)
@@ -104,8 +102,8 @@ async def main():
             if any(a.endswith(':'+device) for a in controller.aliases):
                 raise ValueError('Bridge already paired in this environment')
             discovery = await controller.async_find(device, timeout=10)
-            if not is_tado(discovery) or not discovery.paired:
-                raise ValueError('Additional enrollment requires a paired Tado bridge')
+            if not discovery.paired:
+                raise ValueError('Additional enrollment requires a paired HAP accessory')
             pending = ROOT / ('enroll-' + scope.split('-')[0] + '-' + device.replace(':','-') + '.json')
             return prepare(pending, device)
         if scope.endswith('-0'):
@@ -133,8 +131,6 @@ async def main():
             if not isinstance(accessory_key, str) or not re.fullmatch(r'[0-9a-fA-F]{64}', accessory_key):
                 raise ValueError('Invalid accessory public key')
             discovery = await controller.async_find(device, timeout=10)
-            if not is_tado(discovery):
-                raise ValueError('Not a Tado bridge')
             desc = discovery.description
             credentials = {'AccessoryPairingID': device, 'AccessoryLTPK': accessory_key,
                            'iOSPairingId': identifier, 'iOSDeviceLTSK': data['secret'], 'iOSDeviceLTPK': public_key,
@@ -171,8 +167,6 @@ async def main():
             if alias in controller.aliases or any(a.endswith(':'+device) for a in controller.aliases):
                 raise ValueError('Already paired')
             discovery = await controller.async_find(device, timeout=10)
-            if not is_tado(discovery):
-                raise ValueError('Not a Tado bridge')
             finish = await discovery.async_start_pairing(alias)
             pairing = await finish(pin)
             # aiohomekit 3.2.20 IP discovery registers only the transport pairing.
@@ -236,7 +230,7 @@ async def main():
             # Read current values explicitly rather than relying on /accessories values.
             fields = {'11':'temperature','35':'target_temperature','10':'humidity',
                       'F':'heating_state','33':'target_state','23':'name','30':'serial',
-                      '21':'model','52':'firmware','68':'battery','79':'low_battery'}
+                      '21':'model','20':'manufacturer','52':'firmware','68':'battery','79':'low_battery'}
             def field(c):
                 return fields.get(c['type'].split('-')[0].lstrip('0').upper())
             ids = [(a['aid'], c['iid']) for a in accessories for s in a.get('services', [])
@@ -255,7 +249,7 @@ async def main():
                         reading = readings.get((a['aid'], c['iid']), {})
                         if 'value' in reading and reading.get('status', 0) == 0:
                             values[key] = reading['value']
-                        elif key in ('name','serial','model','firmware') and 'value' in c:
+                        elif key in ('name','serial','model','manufacturer','firmware') and 'value' in c:
                             values[key] = c['value']
                     if s['type'].split('-')[0].lstrip('0').upper() == '3E':
                         identity.update(values)

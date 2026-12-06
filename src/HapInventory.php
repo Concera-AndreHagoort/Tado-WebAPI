@@ -10,6 +10,7 @@ final class HapInventory
 {
     public static function snapshots(array $accounts,string $tenant): array
     {
+        require_once __DIR__.'/HapConnections.php';
         $result=[];
         if (!ctype_digit($tenant)) return $result;
         foreach ($accounts as $row) {
@@ -20,13 +21,17 @@ final class HapInventory
             if ($raw===false || strlen($raw)>8388608) continue;
             $data=json_decode($raw,true);
             if (!is_array($data) || !empty($data['error'])) continue;
+            $bridgeIdentity=HapConnections::identity($data,1);
             foreach ($data['accessories']??[] as $a) {
                 if(!is_array($a))continue;
                 $a['account_id']=$id;
                 $a['provider_name']=$row['name']??null;
                 $a['bridge_id']=$bridge;
-                $a['bridge_serial']=self::bridgeSerial($data);
+                $a['bridge_serial']=$bridgeIdentity['serial']??self::bridgeSerial($data);
                 $a['bridge_name']=$data['bridge_name']??null;
+                $a['manufacturer']=$a['manufacturer']??HapConnections::identity($data,(int)($a['aid']??0))['manufacturer']??null;
+                $a['bridge_manufacturer']=$bridgeIdentity['manufacturer']??null;
+                if(($row['linked_hap_bridge_id']??null)===$bridge){$a['cloud_account_id']=$row['cloud_account_id']??null;$a['cloud_bridge_serial']=$row['cloud_bridge_serial']??null;}
                 $result[]=$a;
             }
         }
@@ -71,7 +76,7 @@ final class HapInventory
             if(isset($selected[$serial])&&$rank<=$selected[$serial])continue;
             $selected[$serial]=$rank;
             $devices[$serial]=[
-                'serial'=>$serial,'name'=>is_string($a['name']??null)?$a['name']:$serial,
+                'serial'=>$serial,'physical_serial'=>$a['physical_serial']??$serial,'standalone_hap'=>isset($a['integrated'])&&!$a['integrated'],'name'=>is_string($a['name']??null)?$a['name']:$serial,
                 'device_type'=>$a['model']??null,'cloud'=>false,'hap'=>true,
                 'bridge_id'=>$source['bridge_id'],'bridge_name'=>$source['bridge_name'],'bridge_serial'=>$source['bridge_serial'],
                 'observed_at'=>$source['observed_at'],'fresh'=>$fresh,'missing'=>$missing,
@@ -90,10 +95,27 @@ final class HapInventory
         return array_values($devices);
     }
 
+    /** Select the freshest field from verified paths, rejecting equal-time conflicts. */
+    private static function observation(array $readings): ?array
+    {
+        if(count($readings)===1)return $readings[0];
+        if(!$readings||count(array_filter($readings,static fn($a)=>($a['integrated']??false)===true))!==count($readings))return null;
+        usort($readings,static fn($a,$b)=>$b['observed_at']<=>$a['observed_at']);
+        $out=$readings[0];$out['field_observed_at']=[];
+        foreach(['temperature','humidity','target_temperature','target_state','heating_state','firmware'] as $field){
+            unset($out[$field]);$c=array_values(array_filter($readings,static fn($r)=>isset($r[$field])));if(!$c)continue;
+            $latest=$c[0];$conflict=false;
+            foreach($c as $r)if($r['observed_at']===$latest['observed_at']&&$r[$field]!=$latest[$field]){$conflict=true;break;}
+            if(!$conflict){$out[$field]=$latest[$field];$out['field_observed_at'][$field]=$latest['observed_at'];}
+        }
+        return $out;
+    }
+
     public static function merge(array $inventory,array $readings,int $now,bool $prefer=false): array
     {
         $bySerial=[]; $sources=[];
         foreach ($readings as $a) {
+            if(isset($a['integrated'])&&!$a['integrated'])continue;
             $at=$a['observed_at']??0; $serial=$a['serial']??'';
             if (!is_string($serial)||$serial===''||!is_int($at)||$at>$now) continue;
             $fresh=$now-$at<=300 && empty($a['missing']);
@@ -130,9 +152,8 @@ final class HapInventory
                     $device['bridge_association']=count($registered)!==1 || !$freshKnown ? 'unknown' : (count(array_filter($freshKnown,static fn($s)=>$s['bridge_serial']===$registered[0]))===count($freshKnown) ? 'match' : 'mismatch');
                 }
                 $c=$bySerial[$device['serial']??'']??[];
-                if (count($c)===1) {
-                    $a=$c[0];
-                    $device['hap']=array_intersect_key($a,array_flip(['bridge_id','bridge_serial','bridge_name','observed_at','firmware','temperature','humidity','target_temperature','target_state','heating_state']));
+                if (($a=self::observation($c))!==null) {
+                    $device['hap']=array_intersect_key($a,array_flip(['bridge_id','bridge_serial','bridge_name','observed_at','firmware','temperature','humidity','target_temperature','target_state','heating_state','field_observed_at']));
                     if (isset($a['firmware'])) $device['firmware']=$a['firmware'];
                 }
             }
@@ -142,17 +163,19 @@ final class HapInventory
                 $serials=array_keys($members[$zone['id']]??[]);
                 if (count($serials)!==1 || count($serialZones[$serials[0]]??[])!==1) continue;
                 $c=$bySerial[$serials[0]]??[];
-                if (count($c)!==1) continue;
-                $a=$c[0];
-                $zone['hap']=array_intersect_key($a,array_flip(['serial','bridge_id','bridge_serial','bridge_name','observed_at','temperature','humidity','target_temperature','target_state','heating_state']));
-                if (!$prefer || ($zone['provider_enabled']??true)===false) continue;
+                if (($a=self::observation($c))===null) continue;
+                $zone['hap']=array_intersect_key($a,array_flip(['serial','bridge_id','bridge_serial','bridge_name','observed_at','temperature','humidity','target_temperature','target_state','heating_state','field_observed_at']));
+                if (!$prefer) continue;
                 foreach (['temperature','humidity'] as $field) {
                     if (!isset($a[$field]) || !is_numeric($a[$field]) || !is_finite((float)$a[$field])) continue;
+                    $at=$a['field_observed_at'][$field]??$a['observed_at'];
                     $cloudAt=strtotime((string)($zone[$field.'_at']??''));
-                    if ($cloudAt!==false && $cloudAt>$a['observed_at']) continue;
+                    $cloudUsable=($zone['provider_enabled']??true)&&empty($zone['data_stale'])&&empty($zone[$field.'_retained'])&&($zone['connectivity']??'ONLINE')==='ONLINE';
+                    if ($cloudUsable&&$cloudAt!==false && $cloudAt>$at&&$cloudAt<=$now) continue;
+                    if(($field==='humidity'&&($a[$field]<0||$a[$field]>100))||($field==='temperature'&&($a[$field]<-50||$a[$field]>100)))continue;
                     $zone[$field]=$a[$field]+0;
                     $zone[$field.'_source']='hap';
-                    $zone[$field.'_at']=gmdate('Y-m-d\TH:i:s\Z',$a['observed_at']);
+                    $zone[$field.'_at']=gmdate('Y-m-d\TH:i:s\Z',$at);
                     $zone[$field.'_timestamp_kind']='gateway_observation';
                     $zone[$field.'_retained']=false;
                 }

@@ -1,3 +1,7 @@
+## v0.5.41-dev
+
+Normal upgrades apply additive migration 018 for HAP bridge association metadata. No pairing or unpairing is performed by deployment. Existing target-only automatic monitoring repair remains in place. See START-HERE.md.
+
 ## v0.5.40-dev
 
 Normal upgrades apply additive migration 017 for local provider settings and retain the existing target-only automatic monitoring repair. No automatic HAP pairing or unpairing is performed. See START-HERE.md.

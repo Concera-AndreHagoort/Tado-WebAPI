@@ -159,7 +159,17 @@ try {
     }
     $columns=$db->query('SHOW COLUMNS FROM local_provider_settings')->fetchAll(PDO::FETCH_COLUMN);
     if(array_diff(['tenant_id','account_id','kind','host','port','device_key','model','credential_box','interval_seconds','last_attempt','last_success','last_error'],$columns))throw new RuntimeException('Invalid local provider schema');
-    echo "Required schema present for 0.5.40-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
+    $stage='inspecting migration 018';
+    $exists=(int)$db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='hap_connection_settings'")->fetchColumn();
+    if(!$exists){
+        if($mode!=='--upgrade'){echo "Migration 018 required: HAP connection associations. Back up before upgrading.\n";exit(in_array($mode,['--dry-run','--status'],true)?0:1);}
+        $stage='applying migration 018';$db->exec(file_get_contents(__DIR__.'/../migrations/018.sql'));
+        $db->exec("INSERT IGNORE INTO hap_connection_settings(tenant_id,account_id,bridge_id,legacy_candidate) SELECT tenant_id,account_id,hap_bridge_id,1 FROM provider_accounts WHERE connection_type='hap' AND hap_bridge_id IS NOT NULL");
+        echo "Migration 018 applied.\n";
+    }
+    $columns=$db->query('SHOW COLUMNS FROM hap_connection_settings')->fetchAll(PDO::FETCH_COLUMN);
+    if(array_diff(['tenant_id','account_id','bridge_id','cloud_account_id','cloud_bridge_serial','legacy_candidate'],$columns))throw new RuntimeException('Invalid HAP connection schema');
+    echo "Required schema present for 0.5.41-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException

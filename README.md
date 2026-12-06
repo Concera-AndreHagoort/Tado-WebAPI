@@ -1,3 +1,3 @@
-# Climate Gateway 0.5.40-dev
+# Climate Gateway 0.5.41-dev
 
-Experimental local providers and HAP pairing management. Additive migration 017. Use the existing data-preserving launcher; see [upgrade guide](docs/UPGRADE-0.5.40.md) and VALIDATION.md.
+Verified Tado bridge connections, standalone HAP inventory isolation and illustrated provider setup. Additive migration 018. Use the existing data-preserving launcher; see [upgrade guide](docs/UPGRADE-0.5.41.md) and VALIDATION.md.

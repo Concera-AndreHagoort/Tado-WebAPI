@@ -1,35 +1,39 @@
-# Climate Gateway v0.5.40-dev - beta upgrade
+# Climate Gateway v0.5.41-dev - beta upgrade
 
-Experimental local providers and HAP pairing management. Based on v0.5.39-dev. Full release, additive schema migration 017. No fresh start or launcher update. Keep production unchanged during beta validation.
+Full data-preserving release based on v0.5.40-dev. Additive migration 018 for HAP connection associations. No reset or launcher update. Leave production unchanged while testing beta.
 
 ## Install
 
-Copy ZIP and SHA256 into `/home/concera/tado/chatgpt` and run:
+Copy the full ZIP and checksum into the configured release source folder, then run:
 
 ```bash
 cd /home/concera/tado/chatgpt
-sha256sum -c climate-gateway-v0.5.40-dev.zip.sha256
+sha256sum -c climate-gateway-v0.5.41-dev.zip.sha256
 climate-control-upgrade --auto
 ```
 
-The existing installer backs up the selected database and applies required migrations. It provisions the monitoring infrastructure and HAP automatically. Existing provider authorization, pairing stores, topology and measurements are preserved. Never run the fresh-start helper on existing environments. On migration failure follow the deployment recovery output; do not restore an old SQL dump automatically.
+The normal upgrade backs up the selected environment, verifies and applies schema migrations, and checks its monitoring services. No pairing or unpairing takes place during deployment. Do not run the historical fresh-start helper on an existing installation. Follow installer recovery instructions if migration fails; do not restore an old SQL dump automatically.
 
-## Homey Energy Dongle P1
+## Tado Cloud and integrated HAP connections
 
-Enable Local API in the Homey app, then Providers > Add provider > Homey Energy Dongle. Enter a private IPv4 address or LAN hostname, port 80 by default, and interval (minimum 60 seconds). Test connection and add. The monitor opens a bounded WebSocket connection to `/ws`, reads one checksum-valid DSMR telegram, and closes it. This is periodic sampling, not continuous streaming. Subsequent monitor runs reconnect. Gas readings retain their meter timestamps. Electricity imports/exports, tariff counters, phase data and gas are collected when present. Assign the meter to a HOME. Concurrent connections depend on firmware; test beta without disrupting other clients.
+Cloud is the primary inventory and retains account and zone membership. Open a discovered Tado Internet Bridge in Devices or Topology and select Connections. Choose an already paired HAP provider and Verify and link, or configure a new HAP connection. The server verifies the authenticated bridge manufacturer and serial number against the unique cached Cloud bridge identity. The HAP account and private pairing keys remain in their original scope; a successfully linked provider is managed from the bridge rather than displayed as another provider tile while its Cloud provider is connected. The associated HAP account is still an internal provider record. The Connections tab provides refresh, enable/disable, additional controller authorization and explicit unpairing.
 
-## Shelly Wall Display X1 / XL
+Migration 018 creates association records for existing HAP providers; their next successful monitoring read can automatically link a uniquely verified Tado bridge. Non-matching or ambiguous bridges stay standalone. No pairing credentials or topology nodes are deleted. Previously merged standalone serials now get scoped identities; old assigned device records remain intact but may appear unavailable, and their assignments may need manual review/reassignment. Do not assume that a same-named room identifies the same device.
 
-Providers > Add provider > Shelly Local API. Enter LAN address and optional admin password. The collector reads Shelly.GetDeviceInfo and Shelly.GetStatus using HTTP JSON-RPC, optionally digest authenticated. It records only recognized, valid exposed measurements; XL does not have onboard temperature/humidity sensors. External sensors are supported only if valid readings are exposed in the supported status components. Assign the device to a home or room. No relay, thermostat or configuration writes are performed. Credentials are encrypted with the existing environment key.
+Verified Tado accessories match within the linked Cloud account by manufacturer and unique serial. For an unambiguous single-device zone, fresh local temperature/humidity can replace older or unavailable Cloud values; more recent valid Cloud values take precedence. Source and timestamp are retained, and local readings expire after 300 seconds. Cloud heating demand is not synthesized from HAP activity. Other HAP fields are exposed as supplemental device/zone data, not substituted for Cloud controls or schedules. Cloud connectivity/control is independent from local measurement freshness. Historical Cloud monitoring remains unchanged; automatic HAP-backed trend persistence and generalized per-field fallback require further work. Multi-device zone measurement selection and accessory-level manual matching are not included.
 
-Local devices appear in Devices and Topology for administrator browser sessions. The device popup displays available measurements and history from the existing measurement channels (last 24 hours view, recorded cumulative increase). The existing measurement-channel endpoints provide access to samples. The dashboard remains provider-home based; automated energy/heating correlation, per-room energy estimates, advanced charts and cost analysis are not implemented. Total gas may include hot water/cooking. No rate estimation from gas counters in this version. Local provider deletion is not exposed; disable retains history.
+## Standalone HAP
 
-## HAP enrollment and unpairing
+Providers > Add provider supports generic HAP discovery, not only Tado. New standalone providers are isolated by their provider, bridge and accessory identity; a shared serial alone never merges with Cloud. This version only interprets supported climate and battery characteristics, not all HomeKit device types. Use the existing additional-controller enrollment flow if already paired. It requires a compatible administrator environment; the approved controller is not an administrator. Physical access and firmware support must be verified. Never reset a working production bridge just to test beta. Explicit unpair requires risk acknowledgement; removing the last administrator can remove ALL pairings. Local credentials are retained on unconfirmed failure.
 
-Do not reset or unpair production to enroll beta. To enroll against an already paired Tado bridge, the administrator controller must support Add Pairing; for the Climate Gateway workflow it must also run v0.5.40-dev. Do not promote production until beta has been validated. In beta choose Enroll controller on the discovered paired bridge, copy its public enrollment request to the administrator environment's Authorize controller action, and paste the public approval back into beta. Private controller keys stay in their own environment. The new controller receives the regular User role, not Administrator; this role alone does not enforce read-only, but the application exposes no HAP accessory writes. Physical bridge firmware/session support requires verification. A failed completion after authorization can leave a registered controller on the bridge; retain the pending key and retry, do not reset.
+## Guided provider setup
 
-For explicit unpairing, expand the HAP provider and choose Unpair. Read the warning, check acknowledgement, then confirm. Removing the last administrator can remove ALL pairings, including Apple Home and other environments. Local pairing credentials are retained if the removal fails or cannot be confirmed. A successful response removes this environment's local credentials and disables its provider; measurements and topology are retained. The unpaired provider remains listed; re-enrollment creates a new provider account. There is no automatic unpairing during upgrade.
+The provider selection and setup dialogs include locally bundled schematic illustrations, expandable setup instructions and manufacturer help links where available. These are original illustrations, not official product photos or screenshots. Tado Cloud uses its authorization flow. Homey and Shelly use the existing connection test before registration. HAP requires authenticated pairing before its measurements can be read. Exact menu labels and capabilities depend on firmware.
 
-## Verification
+Homey Energy Dongle and Shelly Local API are unchanged from v0.5.40: read-only local P1 and RPC collectors, periodic sampling, history and topology assignments. See docs/UPGRADE-0.5.40.md in the application for connection requirements. Advanced heating/energy correlation remains deferred.
 
-Check `systemctl status climate-control-beta-hap.service --no-pager` and `systemctl list-timers --all 'climate-control-*' --no-pager`. Add and test the P1 and Shelly providers, verify values against the native apps, observe history across multiple synchronization intervals, test reconnects, and verify topology assignments. Validate real HAP controller enrollment on suitable hardware before testing unpair; avoid removing a production administrator. Physical HAP, Homey and Shelly connections and live migration have not been tested in the build environment.
+## Acceptance on beta
+
+Check the monitor journal for HAP reads and associations, and inspect provider and Internet Bridge Connections views. Compare fresh temperature/humidity against actual devices, then test a controlled loss of Cloud connectivity without disconnecting the account. Verify standalone devices remain distinct and inspect previous assignments before changing any. Confirm that HAP enrollment/unpairing remains safe on suitable test hardware. The live MySQL migration, real HomeKit communication and physical devices were not tested in this build environment.
+
+Generic HTTP API provider (GET/POST, JSON/XML, response field mapping) is planned for v0.5.42-dev and is not included in this archive.

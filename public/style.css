@@ -940,3 +940,21 @@ main > section:not([id=auth-form]) > h2,.page-heading h2 { font-size:1.2rem; mar
 #provider-choice .cloud-choice > span:nth-child(2) {display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere;}
 #app-action-body textarea {width:100%;min-height:84px;resize:vertical;font:inherit;overflow-wrap:anywhere;}
 #app-action-body input[type=password],#app-action-body input[type=number]{width:100%;}
+
+/* Provider onboarding: local illustrations and collapsible field help. */
+.provider-picture { display:block; width:84px; height:auto; aspect-ratio:320/190; object-fit:contain; border-radius:8px; flex:none; }
+#provider-cloud-icon { flex:none; }
+.provider-setup-guide { min-width:0; border:1px solid var(--line); border-radius:12px; padding:12px; background:var(--panel); }
+.provider-setup-guide summary { cursor:pointer; font-weight:600; color:var(--accent); }
+.provider-guide-content { display:grid; gap:9px; margin-top:12px; overflow-wrap:anywhere; }
+.provider-guide-content .provider-picture { width:100%; max-width:320px; margin:auto; }
+.provider-guide-content p { margin:0 0 6px; font-size:.88rem; }
+.provider-guide-fields { display:grid; gap:10px; align-content:start; min-width:0; }
+.provider-guide-split { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; align-items:start; }
+#app-action-dialog.guided-dialog { width:min(860px,calc(100vw - 24px)); }
+#hap-setup-guide,#cloud-setup-guide { margin:12px 0; }
+#entity-connections:not([hidden]) { display:grid; gap:16px; }
+.provider-connection-card { display:grid; gap:12px; padding:16px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
+.provider-connection-card h3,.provider-connection-card p { margin:0; }
+.provider-connection-card .actions { display:flex; flex-wrap:wrap; gap:12px; }
+@media (max-width:640px) { .provider-guide-split { grid-template-columns:1fr; } .provider-picture { width:64px; } }

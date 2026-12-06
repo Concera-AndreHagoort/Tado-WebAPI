@@ -1,20 +1,18 @@
-# Validation - Climate Gateway v0.5.40-dev
+# Validation - Climate Gateway v0.5.41-dev
 
-Baseline v0.5.39-dev ZIP verified against SHA256 42926995eab971ef0b6b5d613264b4e2caa75af53f4140aa7143021d455bba82. Additive migration 017; existing deployment launcher protocol 1.
+Baseline v0.5.40-dev ZIP SHA256: 7d4fa5a9658c6544ce040d894c626ba286a6e99966ffb5cc252b00699884e003. Additive schema 018. Existing deployment protocol 1.
 
 ## Executed tests
 
-- 28 PHP unit test files passed, including new DSMR CRC, units, gas timestamps, rejection of non-gas M-Bus measurements, Shelly placeholder rejection, identity and LAN validation.
-- 37 runtime PHP files passed syntax checks. Application JavaScript syntax and Python AST checks passed.
-- Six JavaScript fixture suites passed, including no-native-dialog policy and revised HAP tile expectation (no physical paths).
-- HAP pairing-management mock tests passed: independent keys, approval, last-administrator detection, acknowledgement, failure preservation and selective removal.
-- Chromium HAP discovery/PIN setup/read fixtures passed in light and dark desktop and dark mobile layouts. HAP-only inventory fixture passed at desktop/mobile with 11 unique devices.
-- Chromium action-dialog fixtures passed in both themes and desktop/mobile. New provider registration and HAP risk confirmation fixture passed at light 1280px and dark 390px, using simulated provider HTTP responses.
-- Real PHP WebSocket collector passed against a local simulated server with handshake and fragmented DSMR telegram, including gas counter. No physical Homey meter was used.
-- Deployment tests: 57 executed, 55 passed, 2 skipped. Launcher/publication tests: 27 passed.
+- 29 PHP unit suites passed, including verified bridge identity, unique account and manufacturer matching, ambiguity rejection, standalone isolation, freshest verified observation and expiration/fallback tests.
+- 38 runtime PHP files passed syntax checks. Application JavaScript syntax and HAP service Python compilation passed.
+- Six JavaScript fixture suites passed, including no-native-dialog policy, frontend refresh, sensor readings and local discovery.
+- Chromium HAP discovery/PIN setup/read passed at dark/light 1024px and dark 390px. HAP-only inventory fixture passed at 1280px and 390px with 11 distinct simulated accessories.
+- New Connections browser fixture passed at light 1280px and dark 390px; verified explicit link request, opening and closing nested provider configuration, and integrated controls after a simulated successful link.
+- New provider registration and mandatory HAP unpair acknowledgement browser fixtures passed at light 1280px and dark 390px.
+- HAP pairing management mock tests passed (independent keys, approval, last-administrator detection, acknowledgement, failure preservation, selective removal).
+- 57 deployment tests: 55 passed, 2 skipped. 27 launcher/publication tests passed.
 
-## Limitations and remaining acceptance checks
+## Limitations
 
-No live MySQL/Percona migration or PHP 8.2/FPM activation was tested. PHP runtime here lacks cURL and PDO MySQL; Shelly transport and persistence require live validation. No real HAP bridge, pinned aiohomekit runtime or firmware interoperability test was performed; pairing management was tested with mocks. Check enrollment, list/remove semantics and concurrent connections on suitable test hardware. Removing the last administrator can erase ALL pairings. Never reset a working production bridge to test beta.
-
-Homey uses periodic WebSocket sampling (minimum 60 seconds), not a persistent stream. Device capabilities depend on firmware and exposed RPC data; XL external temperature/humidity sensors are not guaranteed to appear. Local provider inventory and topology are admin browser views. Histories use existing measurement-channel API; automated heating/energy correlation, advanced charts, gas flow derivation and costs are deferred. The unpaired provider remains disabled and listed; a distinct Remove operation is not exposed. No production deployment or GitHub push performed. Existing configured publication behavior remains unchanged.
+No live MySQL/Percona migration, PHP 8.2/FPM activation, actual hardware or pinned aiohomekit firmware interoperability test. PHP 8.4 CLI used for local tests. No production deployment or GitHub push. Backend identity/fallback tested with fixtures, and UI linking tested with simulated API responses, not a physical bridge. Original schematic illustrations replace proposed official photos; device/menu variants must be checked on the actual hardware. Standalone HAP currently exposes recognized climate/battery characteristics only, not general accessory control. Existing unmatched legacy topology records are retained, but their new scoped device identities may require manual reassignment. Accessory-level manual mapping, detach/reclassify UI and full per-measurement persistence/fallback (beyond temperature/humidity in unambiguous zones) are deferred. Cloud-only data is not invented from HAP; do not confuse fresh local observations with live Cloud control. The generic HTTP provider is not part of this release.

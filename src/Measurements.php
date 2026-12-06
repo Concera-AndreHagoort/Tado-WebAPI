@@ -129,7 +129,7 @@ final class Measurements
         foreach(['temperature'=>'room_temperature','humidity'=>'room_humidity'] as $field=>$role){
             $at=strtotime((string)($zone[$field.'_at']??''));$v=$zone[$field]??null;
             $source=($zone[$field.'_source']??'')==='hap'?'tado_hap':'tado_gen1';
-            $roles[$role][]=['source_id'=>'native:'.$zone['id'].':'.$field,'provider'=>$source,'name'=>'Native room '.$field,'priority'=>100,'value'=>is_numeric($v)&&is_finite((float)$v)?(float)$v:null,'unit'=>self::QUANTITIES[$field]['unit'],'observed_at'=>$at===false?null:$at,'max_age_seconds'=>900,'timestamp_kind'=>$zone[$field.'_timestamp_kind']??'provider_observation','eligible'=>($zone['provider_enabled']??true)&&!($zone['data_stale']??false)&&!($zone[$field.'_retained']??false)&&($source==='tado_hap'||($zone['connectivity']??null)==='ONLINE')];
+            $roles[$role][]=['source_id'=>'native:'.$zone['id'].':'.$field,'provider'=>$source,'name'=>'Native room '.$field,'priority'=>100,'value'=>is_numeric($v)&&is_finite((float)$v)?(float)$v:null,'unit'=>self::QUANTITIES[$field]['unit'],'observed_at'=>$at===false?null:$at,'max_age_seconds'=>$source==='tado_hap'?300:900,'timestamp_kind'=>$zone[$field.'_timestamp_kind']??'provider_observation','eligible'=>!($zone[$field.'_retained']??false)&&($source==='tado_hap'||(($zone['provider_enabled']??true)&&!($zone['data_stale']??false)&&($zone['connectivity']??null)==='ONLINE'))];
         }
         $out=[];foreach($roles as $role=>$sources)$out[$role]=self::resolve($sources,$now);return $out;
     }
