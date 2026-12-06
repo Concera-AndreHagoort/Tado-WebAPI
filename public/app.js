@@ -36,12 +36,12 @@ function authUI(connected) { $('tado').hidden = !connected; $('navigation').hidd
 else if (['dashboard', 'providers', 'api', 'audit', 'topology'].every(p => $(p).hidden))
     showPage('dashboard'); $('auth-form').hidden = connected; $('disconnect').hidden = !connected; $('account-open').hidden = !connected; $('dashboard-refresh').hidden = !connected; $('sync-message').hidden = !connected; }
 /** Clear in-memory credentials and rendered account data. */
-function resetAuth() { roomListSequence++;roomList=[];hapLinkTarget=null;if(activeAppDialog)activeAppDialog(null); dashboardPreferenceKey=null; dashboardCollapsed.clear();roomGroupPrefs={};roomDashboardPrefs={hidden:[],order:{}};roomDashboardDraft=null;roomDashboardMessage='';devicePreferenceKey=null;deviceCollapsed.clear();deviceHomes=[];deviceLocals=[];deviceTilePrefs={};$('device-search').value='';$('device-type-filter').value='all'; clearTopology(); closeMeasurements(); clearAccountDialog(); $('login-password').value=''; providerStatuses.clear(); expandedProviders.clear(); hapAccounts.clear(); hapHealth.clear(); pageHomes=[]; for(const id of ['provider-cards','zone-overview','device-overview']) $(id).replaceChildren(); $('provider-cards').dataset.signature=''; $('audit-home').replaceChildren(new Option('All homes','')); delete $('audit-home').dataset.signature; $('provider-feedback').textContent=''; $('provider-warning').replaceChildren(); $('provider-warning').hidden=true; if ($('provider-dialog').open) $('provider-dialog').close(); providerMode='manage'; providerAccount=''; homePreferences=[]; homeProviders=[]; homeSaving=false; providerSequence++; homeLabels.clear(); $('home-options').dataset.signature=''; $('home-options').replaceChildren(); $('provider-account').replaceChildren(); $('provider-name').value=''; $('home-message').textContent=''; $('home-settings').hidden=true; closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('sync-message').textContent = ''; $('inventory-sync').textContent = ''; $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren();$('room-dashboard-actions').replaceChildren(); $('inventory').replaceChildren(); $('device-list').replaceChildren(); $('audit-events').replaceChildren(); $('audit-more').hidden = true; $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
+function resetAuth() { roomListSequence++;roomList=[];hapLinkTarget=null;if(activeAppDialog)activeAppDialog(null); dashboardPreferenceKey=null; dashboardCollapsed.clear();roomGroupPrefs={};roomDashboardPrefs={hidden:[],order:{}};roomDashboardDraft=null;roomDashboardMessage='';devicePreferenceKey=null;deviceCollapsed.clear();deviceHomes=[];deviceLocals=[];deviceTilePrefs={};$('device-search').value='';$('device-type-filter').value='all'; clearTopology(); closeMeasurements(); clearAccountDialog(); $('login-password').value=''; providerStatuses.clear(); expandedProviders.clear(); hapAccounts.clear(); hapHealth.clear(); pageHomes=[]; for(const id of ['provider-cards','device-overview']) $(id).replaceChildren(); $('provider-cards').dataset.signature=''; $('audit-home').replaceChildren(new Option('All homes','')); delete $('audit-home').dataset.signature; $('provider-feedback').textContent=''; $('provider-warning').replaceChildren(); $('provider-warning').hidden=true; if ($('provider-dialog').open) $('provider-dialog').close(); providerMode='manage'; providerAccount=''; homePreferences=[]; homeProviders=[]; homeSaving=false; providerSequence++; homeLabels.clear(); $('home-options').dataset.signature=''; $('home-options').replaceChildren(); $('provider-account').replaceChildren(); $('provider-name').value=''; $('home-message').textContent=''; $('home-settings').hidden=true; closeEntity(); advanced = false; userRole = ''; generation++; key = ''; sessionActive = false; applyMode(); $('sync-message').textContent = ''; $('inventory-sync').textContent = ''; $('copy').disabled = true; $('tado-data').textContent = ''; $('tado-status').textContent = ''; $('tado-link').hidden = true; $('tado-message').textContent = ''; authUI(false); $('rooms').replaceChildren();$('room-dashboard-actions').replaceChildren(); $('device-list').replaceChildren(); $('audit-events').replaceChildren(); $('audit-more').hidden = true; $('performance-entity').replaceChildren(); $('performance-result').replaceChildren(); $('tolerance-status').textContent = ''; $('performance-lower').value = '0.2'; $('performance-upper').value = '0.2'; clearPerformanceChart(); $('response').textContent = ''; $('response-meta').textContent = ''; $('body').value = ''; }
 /** Read and remove API key from the browser URL. */
 function urlKey() { const url = new URL(window.location.href); const fragment = new URLSearchParams(url.hash.slice(1)); const present = fragment.has('api_key') || url.searchParams.has('api_key'); if (!present)
     return null; const value = fragment.get('api_key') ?? url.searchParams.get('api_key'); fragment.delete('api_key'); url.searchParams.delete('api_key'); url.hash = fragment.toString(); history.replaceState(null, '', url.pathname + url.search + url.hash); return value; }
 /** Validate credentials and load the dashboard. */
-async function connect(value) { resetAuth(); key = value.trim(); $('key').value = ''; $('rooms').replaceChildren(); $('inventory').replaceChildren(); $('device-list').replaceChildren(); $('response').textContent = ''; if (!/^[a-f0-9]{64}$/.test(key)) {
+async function connect(value) { resetAuth(); key = value.trim(); $('key').value = ''; $('rooms').replaceChildren(); $('device-list').replaceChildren(); $('response').textContent = ''; if (!/^[a-f0-9]{64}$/.test(key)) {
     key = '';
     $('status').textContent = 'Invalid API key format';
     return;
@@ -711,7 +711,6 @@ function renderThermostat(panel, zone) {
 /** Load tenant inventory from the local cache; never trigger cloud discovery. */
 async function loadInventory(refreshPopup = false, command = null) {
     const current = generation, sequence = ++inventorySequence;
-    const container = $('inventory');
     if(!$('dashboard').hidden||popupRoom)void loadRoomList();
     try {
         const [{data},{data:preferences}] = await Promise.all([request('/api/v1/inventory'),request('/api/v1/user/homes')]);
@@ -727,25 +726,8 @@ async function loadInventory(refreshPopup = false, command = null) {
         renderHomeOptions();
         pageHomes=data.homes;deviceTilePrefs=data.device_tile_preferences||{}; renderProviderCards(); updateAuditHomes();
         const visibleHomes=data.homes.filter(h=>!homePreferences.includes(h.id));
-        renderPageOverviews(visibleHomes,data.local_devices || []);if(popupDevice&&$('entity-dialog').open&&detailTab==='control'){const d=(data.local_devices||[]).find(x=>x.serial===popupDevice.serial);if(d&&$('entity-control').dataset.snapshot!==JSON.stringify(d))renderEntityControl('device',d);}
+        if(popupDevice&&$('entity-dialog').open&&detailTab==='control'){const d=(data.local_devices||[]).find(x=>x.serial===popupDevice.serial);if(d&&$('entity-control').dataset.snapshot!==JSON.stringify(d))renderEntityControl('device',d);}
         updatePerformanceEntities(visibleHomes);
-        container.replaceChildren();
-        for (const home of visibleHomes) {
-            const grid = node('div', '', 'inventory-grid');
-            container.append(dashboardHomeHeading(home,grid));
-            const source=homeProviders.find(a=>a.id===home.account_id); if(source?.enabled!==false && home.provider_enabled!==false && source?.health && !['operational','disabled'].includes(source.health.status)) container.append(node('p','Provider data may be outdated: '+providerHealthLabel(source.health.status),'provider-health-state'));
-            for (const zone of home.zones) {
-                const state = zoneTileState(zone), card=heatingTile(zone);
-                card.setAttribute('aria-label', zone.name + ', ' + tileLabel(state));
-                attachEntity(card, 'zone', home, zone);
-                grid.append(card);
-            }
-            if (!home.zones.length) grid.append(node('p','No rooms discovered yet.','muted'));
-            container.append(grid);
-
-        }
-        if (!visibleHomes.length) { const msg=data.homes.length?'All available provider homes are hidden. Review Visible homes in account settings.':'No provider homes discovered. Review provider connectivity.'; container.append(node('p',msg,'muted')); }
-        else if (!visibleHomes.some(h=>h.zones.length||h.devices.length)) { const msg='Provider inventory contains no zones or devices. Check provider discovery; saved topology remains available in Advanced mode.'; container.append(node('p',msg,'muted')); }
         deviceHomes=visibleHomes;deviceLocals=data.local_devices||[];if(!topologyDrag&&!document.activeElement?.closest('#device-list'))renderDeviceGroups();
         refreshOpenEntity(visibleHomes, refreshPopup, command);
         return true;
@@ -839,11 +821,6 @@ function pageHomeHeading(name,count) {
 }
 function overviewItem(label,value,glyph,state='normal') {
     const item=node('div','','overview-item state-'+state); item.append(icon(glyph,label),node('strong',String(value)),node('small',label));return item;
-}
-function renderPageOverviews(homes,localDevices=[]) {
-    const zones=homes.flatMap(h=>h.zones);
-    $('zone-overview').replaceChildren(overviewItem('Homes',homes.length,'house'),overviewItem('Heating',zones.filter(z=>zoneTileState(z)==='heating').length,'flame','warning'),overviewItem('Online zones',zones.filter(z=>z.connectivity==='ONLINE').length+'/'+zones.length,'wifi'),overviewItem('Offline',zones.filter(z=>z.connectivity==='OFFLINE').length,'wifi-off','alert'));
-    // Device Management derives its counts from the same inventory as its list.
 }
 function batteryPowered(d) {if(typeof d.battery_powered==='boolean')return d.battery_powered;const type=d.type||d.device_type||'';if(/^(IB|BR|WR)/.test(type))return false;return ['SU02','SU02B','RU02','VA02','ST01','SRT01'].includes(type)||['NORMAL','LOW','CRITICAL','VERY_LOW','OK','FULL'].includes(String(d.battery||'').toUpperCase());}
 function lowBattery(d) {return batteryPowered(d) && typeof d.battery==='string' && ['LOW','CRITICAL','VERY_LOW'].includes(d.battery.toUpperCase());}

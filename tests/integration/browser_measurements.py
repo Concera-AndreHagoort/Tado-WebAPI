@@ -34,7 +34,7 @@ with sync_playwright() as p:
   page.add_script_tag(content=(root/'app.js').read_text())
   assert page.locator('html').get_attribute('data-theme')==theme
   page.locator('#login-email').fill('admin@example.test');page.locator('#login-password').fill('example-password-long');page.locator('#password-connect').click()
-  expect(page.locator('#inventory .zone-tile')).to_have_count(1)
+  page.wait_for_function('pageHomes.length===1');expect(page.locator('#inventory, #zone-overview')).to_have_count(0)
   if role=='admin':
    if width<500:page.locator('#mobile-menu').click()
    page.locator('[data-page=topology]').click();page.locator('#measurement-open').click()
@@ -48,7 +48,7 @@ with sync_playwright() as p:
    page.locator('#measurement-dialog').screenshot(path=str(output/f'measurements-{theme}-{width}.png'))
    page.locator('#measurement-close').click()
    if width<500:page.locator('#mobile-menu').click()
-   page.locator('[data-page=dashboard]').click();page.locator('#inventory .zone-tile').click();expect(page.locator('#entity-control .room-measurements')).to_contain_text('21.4 °C');expect(page.locator('#entity-control .room-measurements')).to_contain_text('Kitchen floor')
+   page.locator('[data-page=dashboard]').click();page.wait_for_function('pageHomes.length===1');page.evaluate("openEntity('zone',pageHomes[0],pageHomes[0].zones[0])");expect(page.locator('#entity-control .room-measurements')).to_contain_text('21.4 °C');expect(page.locator('#entity-control .room-measurements')).to_contain_text('Kitchen floor')
   else:
    expect(page.locator('#measurement-open')).to_be_hidden();expect(page.locator('[data-page=topology]')).to_be_hidden()
   assert not errors,errors

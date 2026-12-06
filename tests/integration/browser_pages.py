@@ -23,18 +23,18 @@ with sync_playwright() as p:
    const event=(id,offset,before,after,action='setting_observed',origin='external_provider',outcome='observed')=>({id:String(id),observed_at:now-offset,home_id:'1',entity_scope:'zone',entity_id:'z1',origin,confidence:'observed',action,outcome,actor_id:null,api_key_id:null,ip_address:null,evidence:'provider_setting_transition',before,after,command_id:null});
    const events=[event(1,120,{target:20},{target:21.3},'command_result','gateway_webapp','verified'),event(2,3600,{mode:'schedule'},{mode:'manual'}),event(3,7200,{online:true},{online:false},'device_observed')];let hidden=[];window.fixtureWrites=[];window.fixturePaths=[];
    request=async(path,method='GET',body)=>{fixturePaths.push(path);if(method!=='GET')fixtureWrites.push([path,method,body]);let data={};if(path==='/api/v1/user/homes'){if(method==='PUT'){hidden=body.visible?hidden.filter(x=>x!==body.home_id):[...hidden,body.home_id];}data={hidden_homes:hidden,providers:accounts};}else if(path==='/api/v1/inventory')data={homes,cache_at:now};else if(path==='/api/v1/providers' && method==='POST'){accounts.push({id:'3',name:body.name,connected:false,cache_at:0,homes:[]});data={id:'3'};}else if(path.startsWith('/api/v1/providers/') && method==='PUT'){const a=accounts.find(a=>a.id===path.split('/').pop());Object.assign(a,body);if('enabled' in body)a.health=body.enabled?{status:'operational'}:{status:'disabled',reason:'Provider paused. Authorization retained.'};data={...body};}else if(path.startsWith('/api/v1/tado/start'))data={verification_uri:'https://example.com/authorize',user_code:'TEST'};else if(path.startsWith('/api/v1/tado/poll')){accounts.find(a=>a.id===path.split('=').pop()).connected=true;data={status:'connected'};}else if(path.startsWith('/api/v1/tado/disconnect')){accounts.find(a=>a.id===path.split('=').pop()).connected=false;data={status:'disconnected'};}else if(path.startsWith('/api/v1/tado/status'))data={enabled:accounts.find(a=>a.id===path.split('=').pop())?.enabled!==false,connected:accounts.find(a=>a.id===path.split('=').pop())?.connected??false,quota_used:accounts.find(a=>a.id===path.split('=').pop())?.health?.status==='budget_exhausted'?100:path.endsWith('=1')?84:26,quota_limit:100,minimum_refresh_interval:60,cache_at:now,allow_force_discovery:false,authorization_pending:true,health:accounts.find(a=>a.id===path.split('=').pop())?.health};else if(path.startsWith('/api/v1/audit'))data={events,next_cursor:null};else if(path==='/api/v1/zones')data=a.zones;else if(path.startsWith('/api/v1/tado/refresh'))data={status:'refreshed'};return {data,httpStatus:200,elapsed:34};};
-   rawRequest=async(path,method='GET',body)=>({data:path==='/api/v1/providers/hap'?[]:{}});
+   rawRequest=async(path,method='GET',body)=>({data:path==='/api/v1/providers/hap'?[]:path==='/api/v1/rooms?verbose=yes'?{rooms:[{id:'physical-room',name:'Physical living room',home:'Home',home_id:'physical',floor:'Ground',floor_id:'ground',temperature:20,target_temperature:21,humidity:43,online:true,enabled:true,demand_valid:true,power_demand:30,mode:'MANUAL',power:'ON'}]}:{}});
    await tadoStatus();await loadInventory();showPage('dashboard');
   }''',theme)
   for name in ['dashboard','topology','providers','audit','api']:
    if width<500:page.locator('#mobile-menu').click()
    page.locator(f'#navigation [data-page={name}]').click()
    if name=='dashboard':
-    expect(page.locator('#inventory .zone-tile')).to_have_count(12)
-    for idx,count in [(0,3),(1,2),(11,1)]:
-     expect(page.locator('#inventory .zone-tile').nth(idx).locator('.wave-active')).to_have_count(count)
-    expect(page.locator('#inventory .zone-tile').nth(10).locator('.zone-demand-value')).to_have_text('—')
-    expect(page.locator('#inventory .zone-tile').first.locator('.zone-demand-value')).to_have_text('100%')
+    expect(page.locator('#rooms .zone-tile')).to_have_count(1)
+    expect(page.locator('#rooms')).to_contain_text('Physical living room')
+    expect(page.locator('#inventory, #zone-overview')).to_have_count(0)
+    expect(page.get_by_text('Provider heating zones',exact=True)).to_have_count(0)
+    assert page.evaluate("""()=>{const cards=pageHomes.flatMap(h=>h.zones.map(heatingTile));return cards.length===12&&[[0,3],[1,2],[11,1]].every(([i,n])=>cards[i].querySelectorAll('.wave-active').length===n)&&cards[10].querySelector('.zone-demand-value').textContent==='—'&&cards[0].querySelector('.zone-demand-value').textContent==='100%'}""")
    if name=='topology':
     expect(page.locator('#device-list .device-card')).to_have_count(6)
     expect(page.locator('#device-list .device-card').first).to_contain_text('0 - Woonkamer')

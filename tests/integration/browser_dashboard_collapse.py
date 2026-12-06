@@ -1,6 +1,6 @@
 """Exercise real dashboard DOM with simulated API and localStorage (no server)."""
 from pathlib import Path
-import os
+import os,json
 from playwright.sync_api import sync_playwright, expect
 from browser_fixture import application_html
 
@@ -21,22 +21,23 @@ with sync_playwright() as p:
             climateEnvironment=()=>fixtureEnvironment;
             window.fixtureHomes=['Etage 0','Etage 1','Zolder'].map((name,i)=>({id:String(i+1),name,zones:[{id:'z'+i,name:'Room '+i,connectivity:'ONLINE',power:'OFF',temperature:20,target_temperature:19,humidity:45,heating_demand:0}],devices:[]}));
             request=async(path,method='GET')=>{if(method!=='GET')fixtureWrites.push([method,path]);return {data:path==='/api/v1/user/preferences'?{role:'viewer',interface_mode:'user',user_id:fixtureUser}:path==='/api/v1/user/homes'?{hidden_homes:[],providers:[]}:path==='/api/v1/inventory'?{homes:fixtureHomes}:{}};};
-            window.fixtureReload=async()=>{resetAuth();sessionActive=true;await load();};
+            window.fixtureRooms=fixtureHomes.map((h,i)=>({id:'r'+i,name:'Physical room '+i,home_id:'h',home:'Home',floor_id:h.id,floor:h.name,temperature:20,target_temperature:19,humidity:45,online:true,enabled:true,demand_valid:true,power_demand:0,power:'ON'}));rawRequest=async path=>({data:path==='/api/v1/rooms?verbose=yes'?{rooms:fixtureRooms}:[]});
+            window.fixtureReload=async()=>{resetAuth();sessionActive=true;await load();await loadRoomList();};
             await fixtureReload();
         }''',theme)
         def states():
             return page.locator('.dashboard-group-toggle').evaluate_all("els=>els.map(e=>e.getAttribute('aria-expanded'))")
         def shown():
-            return page.locator('#inventory .zone-tile:visible').count()
+            return page.locator('#rooms .zone-tile:visible').count()
         expect(page.locator('.dashboard-group-toggle')).to_have_count(3)
         assert states()==['true']*3 and shown()==3
         toggle=page.locator('.dashboard-group-toggle').nth(1)
         toggle.click();assert states()==['true','false','true'] and shown()==2
-        assert '3/3' in page.locator('#zone-overview').inner_text()
-        assert page.evaluate("JSON.parse(fixtureStore['climate-beta-dashboard-collapsed-v1-42'])")==['2']
-        page.evaluate('loadInventory()');assert states()==['true','false','true'] and shown()==2
+        expect(page.locator('#inventory, #zone-overview')).to_have_count(0)
+        assert page.evaluate("JSON.parse(fixtureStore['climate-beta-dashboard-collapsed-v1-42'])")==['room-floor:'+json.dumps(['h','2'],separators=(',',':'))]
+        page.evaluate('loadInventory().then(()=>loadRoomList())');assert states()==['true','false','true'] and shown()==2
         page.evaluate('fixtureReload()');assert states()==['true','false','true'] and shown()==2
-        page.evaluate("fixtureHomes[1].name='Renamed floor';fixtureHomes.push({id:'4',name:'New floor',zones:[],devices:[]});loadInventory()")
+        page.evaluate("fixtureRooms[1].floor='Renamed floor';fixtureRooms.push({...fixtureRooms[0],id:'r3',floor_id:'4',floor:'New floor'});loadInventory().then(()=>loadRoomList())")
         assert states()==['true','false','true','true']
         expect(page.locator('.dashboard-group-toggle').nth(1)).to_contain_text('Renamed floor')
         page.evaluate("fixtureEnvironment='production';fixtureReload()");assert states()==['true']*4
@@ -45,7 +46,7 @@ with sync_playwright() as p:
         page.locator('.dashboard-group-toggle').nth(1).focus();page.keyboard.press('Enter');assert states()==['true']*4
         page.evaluate("fixtureStore['climate-beta-dashboard-collapsed-v1-42']='invalid';fixtureReload()")
         assert states()==['true']*4
-        page.evaluate('fixtureStorageDisabled=true');page.locator('.dashboard-group-toggle').first.click();page.evaluate('loadInventory()');assert states()[0]=='false'
+        page.evaluate('fixtureStorageDisabled=true');page.locator('.dashboard-group-toggle').first.click();page.evaluate('loadInventory().then(()=>loadRoomList())');assert states()[0]=='false'
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
         assert not page.evaluate('fixtureWrites')
         assert not errors,errors

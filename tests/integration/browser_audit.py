@@ -85,17 +85,17 @@ with sync_playwright() as p:
    else: data={}
    r.fulfill(status=status,json={'data':data})
   page.route('**/api/v1/**',route)
-  page.goto(url); expect(page.locator('#inventory').get_by_text('Fixture room',exact=True)).to_be_visible()
-  expect(page.locator('#inventory').get_by_role('heading',name='Empty fixture home',exact=True)).to_be_visible()
+  page.goto(url); page.wait_for_function('pageHomes.length===2');expect(page.locator('#inventory, #zone-overview')).to_have_count(0)
+  assert page.evaluate("pageHomes.some(h=>h.name==='Empty fixture home')")
   mobile=size['width']<500
   if role!='admin':
-   mode[0]='advanced';page.reload();expect(page.locator('#inventory').get_by_text('Fixture room',exact=True)).to_be_visible()
+   mode[0]='advanced';page.reload();page.wait_for_function('pageHomes.length===2');expect(page.locator('#inventory, #zone-overview')).to_have_count(0)
    if mobile:page.locator('#mobile-menu').click()
    expect(page.locator('#interface-mode')).to_be_hidden();expect(page.locator('[data-page=providers]')).to_be_hidden();expect(page.locator('[data-page=audit]')).to_be_hidden()
    page.locator('#account-open').click();expect(page.locator('#account-dialog')).to_be_visible();expect(page.locator('#account-admin')).to_be_hidden();expect(page.locator('#account-password')).to_be_visible();expect(page.locator('#account-home-options').get_by_label('Fixture home',exact=True)).to_be_checked()
    page.locator('#account-home-options').get_by_label('Fixture home',exact=True).uncheck();expect(page.locator('#account-message')).to_have_text('Home visibility saved');assert hidden==['1']
    page.locator('#account-home-options').get_by_label('Fixture home',exact=True).check();expect(page.locator('#account-message')).to_have_text('Home visibility saved');assert hidden==[]
-   page.locator('#account-close').click();page.locator('#inventory').get_by_text('Fixture room',exact=True).click();expect(page.locator('[data-detail=configuration]')).to_be_hidden();expect(page.locator('[data-detail=graphs]')).to_be_visible();page.locator('#entity-close').click()
+   page.locator('#account-close').click();page.wait_for_function('pageHomes.length===2');page.evaluate("openEntity('zone',pageHomes[0],pageHomes[0].zones[0])");expect(page.locator('[data-detail=configuration]')).to_be_hidden();expect(page.locator('[data-detail=graphs]')).to_be_visible();page.locator('#entity-close').click()
    if mobile:page.locator('#mobile-menu').click()
    page.locator('#disconnect').click();expect(page.locator('#auth-form')).to_be_visible();assert not errors,errors
    print(f'Browser fixture: {role} protected user mode {size["width"]}x{size["height"]} passed');page.close();continue
@@ -109,8 +109,8 @@ with sync_playwright() as p:
   expect(page.locator('#provider-feedback')).to_have_text('Saved'); assert hidden==['1']
   if mobile: page.locator('#mobile-menu').click()
   page.locator('[data-page=dashboard]').click()
-  expect(page.locator('#inventory').get_by_text('Fixture room',exact=True)).to_have_count(0)
-  page.reload(); expect(page.locator('#inventory').get_by_text('Fixture room',exact=True)).to_have_count(0)
+  expect(page.locator('#inventory, #zone-overview')).to_have_count(0);page.wait_for_function("homePreferences.includes('1')")
+  page.reload(); expect(page.locator('#inventory, #zone-overview')).to_have_count(0);page.wait_for_function("homePreferences.includes('1')")
   if mobile: page.locator('#mobile-menu').click()
   page.locator('[data-page=providers]').click()
   page.locator('#provider-cards .provider-card-heading').first.click()
@@ -119,24 +119,24 @@ with sync_playwright() as p:
   expect(page.locator('#provider-feedback')).to_have_text('Saved'); assert hidden==[]
   if mobile: page.locator('#mobile-menu').click()
   page.locator('[data-page=dashboard]').click()
-  expect(page.locator('#inventory').get_by_text('Fixture room',exact=True)).to_be_visible()
+  page.wait_for_function('pageHomes.length===2');expect(page.locator('#inventory, #zone-overview')).to_have_count(0)
   if mobile: page.locator('#mobile-menu').click()
   page.locator('#interface-mode').click()
-  expect(page.locator('#inventory .temp')).to_have_text('20.0°'); expect(page.locator('#inventory .tile-indicator')).to_contain_text('45%')
+  assert page.evaluate("(()=>{const t=heatingTile(pageHomes[0].zones[0]);return t.querySelector('.temp').textContent==='20.0°'&&t.querySelector('.tile-indicator').textContent.includes('45%')})()")
   expect(page.locator('[data-page=audit]')).to_be_hidden()
   expect(page.get_by_text('Cached discovery:',exact=False)).to_have_count(0)
-  page.locator('#inventory').get_by_text('Fixture room',exact=True).click(); expect(page.locator('[data-detail=audit]')).to_be_hidden(); page.locator('#entity-close').click()
+  page.wait_for_function('pageHomes.length===2');page.evaluate("openEntity('zone',pageHomes[0],pageHomes[0].zones[0])"); expect(page.locator('[data-detail=audit]')).to_be_hidden(); page.locator('#entity-close').click()
   mobile=size['width']<500
   if mobile: page.locator('#mobile-menu').click()
   page.locator('#interface-mode').click(); expect(page.locator('#interface-mode')).to_have_attribute('aria-label','User mode')
   if role=='viewer':
-   expect(page.locator('[data-page=audit]')).to_be_hidden(); page.locator('#inventory').get_by_text('Fixture room',exact=True).click(); expect(page.locator('[data-detail=audit]')).to_be_hidden(); page.locator('#entity-close').click()
+   expect(page.locator('[data-page=audit]')).to_be_hidden(); page.wait_for_function('pageHomes.length===2');page.evaluate("openEntity('zone',pageHomes[0],pageHomes[0].zones[0])"); expect(page.locator('[data-detail=audit]')).to_be_hidden(); page.locator('#entity-close').click()
   else:
    if mobile: page.locator('#mobile-menu').click()
    page.locator('[data-page=audit]').click(); expect(page.locator('#audit-events')).to_contain_text('External provider'); expect(page.locator('#audit-events')).to_contain_text('Actor unknown'); expect(page.locator('#audit-events details')).not_to_have_attribute('open',''); page.locator('#audit-events summary').click(); expect(page.locator('#audit-events pre')).to_be_visible(); page.locator('#audit-events summary').click(); expect(page.locator('#audit-events pre')).to_be_hidden(); page.locator('#audit-more').click(); expect(page.locator('#audit-events article')).to_have_count(2)
    page.locator('#audit-origin').select_option('external_provider'); expect(page.locator('#audit-events article')).to_have_count(1); assert any(q.get('origin')==['external_provider'] for p,q in requests if p.endswith('/audit'))
    if mobile: page.locator('#mobile-menu').click()
-   page.locator('[data-page=dashboard]').click(); page.locator('#inventory').get_by_text('Fixture room',exact=True).click(); page.locator('[data-detail=audit]').click(); expect(page.locator('#entity-audit-events')).to_contain_text('Target temperature: 20°C → 21°C'); assert any(q.get('scope')==['zone'] and q.get('id')==['tado_gen1:1:2'] for p,q in requests if p.endswith('/audit')); page.locator('#entity-close').click()
+   page.locator('[data-page=dashboard]').click(); page.wait_for_function('pageHomes.length===2');page.evaluate("openEntity('zone',pageHomes[0],pageHomes[0].zones[0])"); page.locator('[data-detail=audit]').click(); expect(page.locator('#entity-audit-events')).to_contain_text('Target temperature: 20°C → 21°C'); assert any(q.get('scope')==['zone'] and q.get('id')==['tado_gen1:1:2'] for p,q in requests if p.endswith('/audit')); page.locator('#entity-close').click()
    if mobile: page.locator('#mobile-menu').click()
    page.locator('[data-page=topology]').click(); page.locator('#device-search').fill('BRIDGE1');page.locator('#device-list .device-card').click(); page.locator('[data-detail=audit]').click(); page.locator('#entity-audit-events summary').click(); expect(page.locator('#entity-audit-events')).to_contain_text('not proof of device initiation'); assert any(q.get('scope')==['device'] and q.get('id')==['BRIDGE1'] for p,q in requests if p.endswith('/audit')); page.locator('#entity-close').click()
    if mobile: page.locator('#mobile-menu').click()

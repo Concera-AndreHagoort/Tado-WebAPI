@@ -35,7 +35,7 @@ with sync_playwright() as p:
   expect(page.locator('#auth-form')).to_be_visible();expect(page.locator('#passkey-connect')).to_be_hidden()
   if role=='operator':page.locator('#remember-login').uncheck()
   page.locator('#login-email').fill('admin@example.test');page.locator('#login-password').fill('example-password-long');page.locator('#password-connect').click()
-  expect(page.locator('#inventory .zone-tile')).to_have_count(1)
+  page.wait_for_function('pageHomes.length===1');expect(page.locator('#inventory, #zone-overview')).to_have_count(0)
   assert page.locator('#login-password').input_value()==''
   assert page.evaluate("fixtureRequests.find(r=>r.path==='/api/v1/auth/password').body.remember")== (role!='operator')
   if width<500:page.locator('#mobile-menu').click()

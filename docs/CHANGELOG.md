@@ -1,3 +1,7 @@
+# v0.5.51-dev
+
+- Remove legacy provider heating zones and their overview counters from the Dashboard. Physical rooms remain the only climate tiles; provider inventory, diagnostics, device management and APIs remain available. No database changes.
+
 # v0.5.50-dev
 
 - Device Management uses two device tiles per row in the standard desktop view, a responsive full-width grid and one column on mobile. Reuse zone heating status glyphs at the bottom right, preserving connection and battery chips, existing measurement selection, colours, artwork, location tree and other pages. Stale or missing demand never appears as active heating; non-climate devices do not receive a heating indicator. No schema changes.

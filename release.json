@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.50-dev",
+  "version": "0.5.51-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.49-dev",
-  "previous_adapted_version": "0.5.49-dev",
+  "application_baseline": "0.5.50-dev",
+  "previous_adapted_version": "0.5.50-dev",
   "schema_revision": 22,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Device Management uses two device tiles per row in the standard desktop view, a responsive full-width grid and one column on mobile. Reuse zone heating status glyphs at the bottom right, preserving connection and battery chips, existing measurement selection, colours, artwork, location tree and other pages. Stale or missing demand never appears as active heating; non-climate devices do not receive a heating indicator. No schema changes.",
-  "source_archive_sha256": "774f11e3a61827a7b7a043075297721edd51e46f58138106b3804f4814195019"
+  "notes": "Remove legacy provider heating zones and their overview counters from the Dashboard. Physical rooms remain the only climate tiles; provider inventory, diagnostics, device management and APIs remain available. No database changes.",
+  "source_archive_sha256": "ef0372d0f9e1129f9a44c4a2e292793dc2a8139596a66fa55d0495b9389633b4"
 }
