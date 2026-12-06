@@ -169,7 +169,15 @@ try {
     }
     $columns=$db->query('SHOW COLUMNS FROM hap_connection_settings')->fetchAll(PDO::FETCH_COLUMN);
     if(array_diff(['tenant_id','account_id','bridge_id','cloud_account_id','cloud_bridge_serial','legacy_candidate'],$columns))throw new RuntimeException('Invalid HAP connection schema');
-    echo "Required schema present for 0.5.41-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
+    $stage='inspecting migration 019';
+    $exists=(int)$db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='provider_raw_snapshots'")->fetchColumn();
+    if(!$exists){
+        if($mode!=='--upgrade'){echo "Migration 019 required: provider raw snapshots. Back up before upgrading.\n";exit(in_array($mode,['--dry-run','--status'],true)?0:1);}
+        $stage='applying migration 019';$db->exec(file_get_contents(__DIR__.'/../migrations/019.sql'));echo "Migration 019 applied.\n";
+    }
+    $columns=array_column($db->query('SHOW COLUMNS FROM provider_raw_snapshots')->fetchAll(PDO::FETCH_ASSOC),'Field');
+    if(array_diff(['tenant_id','account_id','observed_at','payload','forecasts_json'],$columns))throw new RuntimeException('Invalid provider raw snapshot schema');
+    echo "Required schema present for 0.5.42-dev." . ($mode==='--upgrade'?'':' No data modified.') . "\n";
 } catch (Throwable $e) {
     // Connection errors can contain configuration details. Never print credentials.
     $detail = $e instanceof PDOException

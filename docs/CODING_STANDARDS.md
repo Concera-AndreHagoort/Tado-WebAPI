@@ -7,3 +7,7 @@ This release improves formatting and method documentation but does not certify P
 ## Release acceptance requirements (from 0.5.26)
 
 Every release must ship current `docs/INSTALL.md` and `public/INSTALL.html` for Debian 12/13; update dependencies, configuration, migration requirements, CLI tools, upgrade notes and acceptance report. Keep private tools under `bin/tools/`, never under `public/`; maintain interactive root-only administrator recovery. Never claim real-device authentication, PWA, or fresh-install support based solely on mocked tests. Report outstanding integration and acceptance tests explicitly.
+
+## Provider integration safety
+
+Generic HTTP requests must validate/pin destinations, disable redirects/proxies, verify TLS, bound responses and retain encrypted configuration. Require explicit acknowledgement for repeated POST requests. Never execute arbitrary user-supplied mapping code. Keep forecast data separate from actual measurements; scope raw response access to administrators and redact known secrets.

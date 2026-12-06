@@ -1,3 +1,10 @@
+# v0.5.42-dev
+
+- Generic HTTP API provider with GET/explicitly acknowledged POST, JSON/XML field mapping, numeric transformations, timestamps, forecast arrays and cached raw data.
+- Provider-account device grouping with persistent collapse, device type filtering, search and locally bundled illustrations.
+- Administrator-only cached raw-data tab across Cloud/HAP and local providers.
+- Additive migration 019; no destructive migration or launcher update.
+
 # v0.5.41-dev
 
 - Add verified Tado Cloud / local HAP bridge association and an Internet Bridge Connections tab.

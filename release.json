@@ -1,7 +1,7 @@
 {
   "protocol": 1,
   "product": "Climate Gateway",
-  "version": "0.5.41-dev",
+  "version": "0.5.42-dev",
   "deployment_revision": 1,
   "deployable": true,
   "targets": [
@@ -9,11 +9,11 @@
     "beta"
   ],
   "fresh_start_protocol": 1,
-  "application_baseline": "0.5.40-dev",
-  "previous_adapted_version": "0.5.40-dev",
-  "source_archive_sha256": "7d4fa5a9658c6544ce040d894c626ba286a6e99966ffb5cc252b00699884e003",
-  "schema_revision": 18,
+  "application_baseline": "0.5.41-dev",
+  "previous_adapted_version": "0.5.41-dev",
+  "source_archive_sha256": "62637327cd6dc5709dce29d7e03a48ca5568ddef81148946f09492f80b7de518",
+  "schema_revision": 19,
   "built_date": "2026-12-06",
   "launcher_protocol": 1,
-  "notes": "Verified Tado bridge associations, independent generic HAP discovery, local measurement fallback and illustrated provider setup; additive schema 018. Normal target-only upgrades preserve existing data."
+  "notes": "Generic HTTP JSON/XML provider, response field mapping, forecast snapshots, provider grouping, type filters, device thumbnails and cached raw data; additive schema 019. Normal target-only upgrades preserve existing data."
 }

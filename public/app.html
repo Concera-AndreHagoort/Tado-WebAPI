@@ -9,11 +9,11 @@
   <link rel="manifest" href="./manifest.php"/>
   <link rel="icon" type="image/png" href="./icons/climate-192.png"/>
   <link rel="apple-touch-icon" href="./icons/climate-180.png"/>
-  <script src="./pwa.js?v=0.5.41-dev" defer></script>
+  <script src="./pwa.js?v=0.5.42-dev" defer></script>
   <title>
    Climate Gateway
   </title>
-  <link href="./style.css?v=0.5.41-dev" rel="stylesheet"/>
+  <link href="./style.css?v=0.5.42-dev" rel="stylesheet"/>
  </head>
  <body>
   <main>
@@ -140,7 +140,7 @@
       <section class="topology-panel" id="topology-editor" aria-label="Selected location or devices"></section>
     </div>
    </section>
-   <section hidden id="devices"><h2>Devices</h2><div class="configuration-actions"><button id="measurement-open" type="button" hidden>Measurement channels</button></div><div id="device-overview" class="page-overview"></div><section id="device-list"></section></section>
+   <section hidden id="devices"><h2>Devices</h2><div class="configuration-actions"><button id="measurement-open" type="button" hidden>Measurement channels</button></div><div id="device-overview" class="page-overview"></div><div id="device-filters" class="device-filters"><input id="device-search" placeholder="Search devices…" aria-label="Search devices"><select id="device-type-filter" aria-label="Device type"><option value="all">All device types</option></select><button id="device-expand" type="button">Expand all</button><button id="device-collapse" type="button">Collapse all</button></div><section id="device-list"></section></section>
    <dialog id="measurement-dialog" aria-labelledby="measurement-title">
     <div class="entity-heading"><h2 id="measurement-title">Measurement channels</h2><button id="measurement-close" type="button" aria-label="Close measurements">×</button></div>
     <p class="muted">Assign individual sensor channels to rooms. Lower priority numbers are preferred; stale sources are skipped. Native room readings have priority 100. Existing thermostat controls are unchanged.</p>
@@ -155,9 +155,9 @@
    </dialog>
    <dialog id="topology-drop-dialog" aria-labelledby="topology-drop-title"><h2 id="topology-drop-title">Assign or move device</h2><div id="topology-drop-body"></div></dialog>
    <dialog id="entity-dialog" aria-labelledby="entity-title">
-   <div class="entity-heading"><h2 id="entity-title"></h2><button id="entity-close" type="button" aria-label="Close popup" title="Close">×</button></div>
-   <nav aria-label="Entity details" id="entity-tabs"><button data-detail="control">Control</button><button data-detail="graphs">Trend</button><button data-detail="metrics">Performance</button><button data-detail="configuration">Configuration</button><button data-detail="connections" hidden>Connections</button><button data-detail="topology" hidden>Topology</button><button data-detail="audit" hidden>Audit</button></nav>
-   <section id="entity-control"></section><section id="entity-device-name" hidden aria-label="Device name"></section><section id="entity-topology" hidden aria-label="Linked topology"></section><section id="entity-connections" hidden aria-label="Device connections"></section>
+   <div class="entity-heading"><span id="entity-device-picture" hidden></span><h2 id="entity-title"></h2><button id="entity-close" type="button" aria-label="Close popup" title="Close">×</button></div>
+   <nav aria-label="Entity details" id="entity-tabs"><button data-detail="control">Control</button><button data-detail="graphs">Trend</button><button data-detail="metrics">Performance</button><button data-detail="configuration">Configuration</button><button data-detail="connections" hidden>Connections</button><button data-detail="topology" hidden>Topology</button><button data-detail="raw" hidden>Raw data</button><button data-detail="audit" hidden>Audit</button></nav>
+   <section id="entity-control"></section><section id="entity-device-name" hidden aria-label="Device name"></section><section id="entity-topology" hidden aria-label="Linked topology"></section><section id="entity-connections" hidden aria-label="Device connections"></section><section id="entity-raw" hidden aria-label="Raw device data"></section>
    <section hidden id="performance">
     
     <div class="panel">
@@ -348,10 +348,10 @@
     </form>
    </dialog>
    <footer>
-    Climate Gateway · v0.5.41-dev · <a href="./INSTALL.html" target="_blank" rel="noopener noreferrer">Installation manual</a>
+    Climate Gateway · v0.5.42-dev · <a href="./INSTALL.html" target="_blank" rel="noopener noreferrer">Installation manual</a>
    </footer>
   </main>
-  <script src="./app.js?v=0.5.41-dev">
+  <script src="./app.js?v=0.5.42-dev">
   </script>
  </body>
 </html>

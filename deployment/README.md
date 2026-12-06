@@ -1,3 +1,7 @@
+## v0.5.42-dev
+
+Normal upgrades apply additive migration 019 for cached raw provider responses and forecast snapshots. Existing monitoring and launcher behavior are unchanged. See START-HERE.md.
+
 ## v0.5.41-dev
 
 Normal upgrades apply additive migration 018 for HAP bridge association metadata. No pairing or unpairing is performed by deployment. Existing target-only automatic monitoring repair remains in place. See START-HERE.md.

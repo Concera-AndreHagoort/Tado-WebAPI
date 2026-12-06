@@ -287,15 +287,28 @@ try {
         } elseif ($method !== 'GET') fail(405,'Method not allowed');
         reply(['hidden_homes'=>Climate\Accounts::hidden($db,(string)$user['user_id']), 'providers'=>Climate\Accounts::summaries(Climate\Accounts::rows($db,(string)$tenant),Climate\ProviderConfig::load(require Climate\Environment::configFile()))]);
     }
+    if($path==='/api/v1/devices/raw'){
+        if($user['role']!=='admin'||$bearer!=='')fail(403,'Administrator browser session required');
+        if($method!=='GET')fail(405,'Method not allowed');$serial=$_GET['serial']??'';$homeId=$_GET['home_id']??'';
+        if(!is_string($serial)||$serial===''||strlen($serial)>128||!is_string($homeId)||strlen($homeId)>128)fail(422,'Invalid device identity');$sources=[];
+        $homes=Climate\Accounts::homes($db,(string)$tenant);
+        foreach($homes as $h){if($homeId!==''&&(string)$h['id']!==$homeId)continue;foreach($h['devices']??[] as $d)if(($d['serialNo']??null)===$serial)$sources[]=['source'=>'Tado Cloud · '.$h['name'],'observed_at'=>$h['cache_at'],'payload'=>Climate\HttpProvider::redact($d)];}
+        $projected=Climate\Inventory::project(['homes'=>$homes],0);
+        $snapshots=Climate\HapConnections::scope($projected['homes'],Climate\HapInventory::snapshots(Climate\Accounts::rows($db,(string)$tenant),(string)$tenant,true));
+        foreach($snapshots as $a)if(($a['serial']??null)===$serial&&!empty($a['raw_accessory']))$sources[]=['source'=>'Local HAP · '.($a['provider_name']??$a['bridge_id']),'observed_at'=>$a['observed_at']??null,'payload'=>Climate\HttpProvider::redact($a['raw_accessory'])];
+        $q=$db->prepare('SELECT r.observed_at,r.payload,a.name FROM provider_raw_snapshots r JOIN local_provider_settings l USING(tenant_id,account_id) JOIN provider_accounts a USING(tenant_id,account_id) WHERE l.tenant_id=? AND l.device_key=?');$q->execute([(string)$tenant,$serial]);foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r)$sources[]=['source'=>$r['name'],'observed_at'=>(int)$r['observed_at'],'payload'=>json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR)];
+        reply(['sources'=>$sources]);
+    }
     if ($path === '/api/v1/providers/local') {
         if($user['role']!=='admin'||$bearer!=='')fail(403,'Administrator browser session required');
-        if($method!=='POST')fail(405,'Method not allowed');$body=accountBody();
+        if($method!=='POST')fail(405,'Method not allowed');$body=accountBody(131072);
         if(($body['test']??false)===true){$result=Climate\LocalProviders::collect(Climate\LocalProviders::settings($body));reply($result);}
         reply(Climate\LocalProviders::register($db,(string)$tenant,$body,$auditContext),201);
     }
     if(preg_match('~^/api/v1/providers/([0-9]{1,20})/local$~D',$path,$lm)){
         if($user['role']!=='admin'||$bearer!=='')fail(403,'Administrator browser session required');
-        if($method!=='POST')fail(405,'Method not allowed');$body=accountBody();
+        if($method==='GET')reply(Climate\LocalProviders::httpConfiguration($db,(string)$tenant,$lm[1]));
+        if($method!=='POST')fail(405,'Method not allowed');$body=accountBody(131072);
         if(($body['action']??'')==='refresh'){reply(['refreshed'=>Climate\LocalProviders::refresh($db,(string)$tenant,$lm[1],true)]);}
         if(in_array($body['action']??'',['test','configure'],true))reply(Climate\LocalProviders::testConfiguration($db,(string)$tenant,$lm[1],$body,$body['action']==='configure',$auditContext));
         fail(422,'Invalid local provider action');
@@ -586,7 +599,7 @@ try {
         fail(404, 'Entity not found');
     }
     if ($path === '/api/v1/system/health' && $method === 'GET') {
-        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.41-dev']);
+        reply(['status' => 'healthy', 'simulation_only' => false, 'environment' => Climate\Environment::name(), 'physical_control_enabled' => Climate\Control::enabled(require Climate\Environment::configFile()), 'application_version' => '0.5.42-dev']);
     }
     fail(404, 'Not found');
 } catch (Climate\AccountException $e) {

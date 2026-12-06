@@ -8,7 +8,7 @@ require_once __DIR__ . '/Environment.php';
 /** Read atomic local snapshots without adding network calls to inventory requests. */
 final class HapInventory
 {
-    public static function snapshots(array $accounts,string $tenant): array
+    public static function snapshots(array $accounts,string $tenant,bool $includeRaw=false): array
     {
         require_once __DIR__.'/HapConnections.php';
         $result=[];
@@ -32,6 +32,7 @@ final class HapInventory
                 $a['manufacturer']=$a['manufacturer']??HapConnections::identity($data,(int)($a['aid']??0))['manufacturer']??null;
                 $a['bridge_manufacturer']=$bridgeIdentity['manufacturer']??null;
                 if(($row['linked_hap_bridge_id']??null)===$bridge){$a['cloud_account_id']=$row['cloud_account_id']??null;$a['cloud_bridge_serial']=$row['cloud_bridge_serial']??null;}
+                if($includeRaw){foreach($data['diagnostics']['original_accessories']??[] as $original)if(isset($original['aid'],$a['aid'])&&$original['aid']===$a['aid']){$a['raw_accessory']=$original;break;}}
                 $result[]=$a;
             }
         }
